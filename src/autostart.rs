@@ -12,15 +12,32 @@ fn launch_path(appimage: Option<&OsStr>, exe: &Path) -> PathBuf {
     }
 }
 
+#[cfg(any(target_os = "linux", test))]
+fn desktop_exec(path: &Path) -> String {
+    let quoted = path
+        .to_string_lossy()
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('`', "\\`")
+        .replace('$', "\\$")
+        .replace('%', "%%");
+    format!("\"{quoted}\"")
+}
+
 pub fn launcher(exe: &Path) -> Result<AutoLaunch, String> {
     #[cfg(target_os = "linux")]
     let appimage = std::env::var_os("APPIMAGE");
+    #[cfg(target_os = "linux")]
+    let path = launch_path(appimage.as_deref(), exe);
     #[cfg(not(target_os = "linux"))]
-    let appimage = None;
-    let path = launch_path(appimage, exe);
+    let path = launch_path(None, exe);
+    #[cfg(target_os = "linux")]
+    let app_path = desktop_exec(&path);
+    #[cfg(not(target_os = "linux"))]
+    let app_path = path.to_string_lossy().into_owned();
     AutoLaunchBuilder::new()
         .set_app_name("werbot-tray")
-        .set_app_path(&path.to_string_lossy())
+        .set_app_path(&app_path)
         .set_macos_launch_mode(MacOSLaunchMode::LaunchAgent)
         .set_windows_enable_mode(WindowsEnableMode::CurrentUser)
         .set_linux_launch_mode(LinuxLaunchMode::XdgAutostart)
@@ -52,6 +69,18 @@ mod tests {
         assert_eq!(
             launch_path(Some(OsStr::new("")), Path::new("/opt/werbot-tray")),
             PathBuf::from("/opt/werbot-tray")
+        );
+    }
+
+    #[test]
+    fn exec_quotes_the_path() {
+        assert_eq!(
+            desktop_exec(Path::new("/tmp/my app/werbot-tray.AppImage")),
+            "\"/tmp/my app/werbot-tray.AppImage\""
+        );
+        assert_eq!(
+            desktop_exec(Path::new("/tmp/a\"b$c%d\\e")),
+            "\"/tmp/a\\\"b\\$c%%d\\\\e\""
         );
     }
 }
