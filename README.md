@@ -4,7 +4,7 @@ A tray app for macOS, Windows and Linux that wraps the `werbot` CLI: it lists th
 
 ## Status
 
-Early development. Build from source; the app requires `werbot` 1.2.0 or newer.
+Early development. Build from source; the app requires `werbot` 1.1.1 or newer.
 
 ## Configuration
 
@@ -35,7 +35,7 @@ cargo build --release
 cargo test
 ```
 
-The binary is `target/release/werbot-tray`. Debug builds accept `werbot dev`; release builds require a numbered version of 1.2.0 or newer.
+The binary is `target/release/werbot-tray`. Debug builds accept `werbot dev`; release builds require a numbered version of 1.1.1 or newer.
 
 ## Packaging
 

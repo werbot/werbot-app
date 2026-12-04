@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
-pub const MIN_WERBOT: (u32, u32, u32) = (1, 2, 0);
+pub const MIN_WERBOT: (u32, u32, u32) = (1, 1, 1);
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(60);
 // `status --all` bounds each server to 15 s, so the total grows with the
@@ -293,11 +293,11 @@ mod tests {
     #[test]
     fn check_version_rules() {
         let min = MIN_WERBOT;
-        assert!(check_version("werbot 1.2.0 (commit x, built y)", min, false).is_ok());
+        assert!(check_version("werbot 1.1.1 (commit x, built y)", min, false).is_ok());
         assert!(check_version("werbot v1.3.1 (commit x)", min, false).is_ok());
-        assert!(check_version("werbot 1.2.0-rc.1 (commit x)", min, false).is_ok());
+        assert!(check_version("werbot 1.1.1-rc.1 (commit x)", min, false).is_ok());
         let err = check_version("werbot 1.1.0 (commit x)", min, false).unwrap_err();
-        assert!(err.contains("1.2.0"), "{err}");
+        assert!(err.contains("1.1.1"), "{err}");
         assert!(check_version("werbot dev (commit x)", min, true).is_ok());
         assert!(check_version("werbot dev (commit x)", min, false).is_err());
         assert!(check_version("garbage", min, false).is_err());
