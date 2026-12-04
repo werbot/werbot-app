@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en" data-theme="system">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Werbot</title>
+    <link rel="stylesheet" href="base.css" />
+    <link rel="stylesheet" href="main.css" />
+  </head>
+  <body>
+    <div class="app">
+      <aside class="sidebar">
+        <div class="sidebar-brand">
+          <span class="brand-dot" aria-hidden="true"></span>
+          <span>Werbot</span>
+        </div>
+        <nav class="nav" aria-label="Main">
+          <button
+            type="button"
+            class="nav-item"
+            data-page="servers"
+            aria-current="page"
+          >
+            Servers
+          </button>
+          <button type="button" class="nav-item" data-page="tunnels">
+            Tunnels
+            <span class="nav-count" id="tunnel-count" hidden></span>
+          </button>
+          <button type="button" class="nav-item" data-page="settings">
+            Settings
+          </button>
+        </nav>
+        <div class="sidebar-footer">
+          <span class="muted" id="app-version"></span>
+          <button type="button" class="btn btn-ghost" data-action="quit">
+            Quit Werbot
+          </button>
+        </div>
+      </aside>
+
+      <main class="content">
+        <div
+          class="banner"
+          id="banner"
+          role="status"
+          aria-live="polite"
+          hidden
+        ></div>
+
+        <section class="page" data-page="servers">
+          <header class="page-header">
+            <h1>Servers</h1>
+            <button
+              type="button"
+              class="btn btn-primary"
+              data-action="add_server"
+            >
+              + Add server
+            </button>
+          </header>
+          <div class="server-list" id="server-list"></div>
+          <div class="empty" id="servers-empty" hidden>
+            <p class="empty-title">No servers yet</p>
+            <p class="muted">Add a server to get started.</p>
+            <button
+              type="button"
+              class="btn btn-primary"
+              data-action="add_server"
+            >
+              Add server
+            </button>
+          </div>
+        </section>
+
+        <section class="page" data-page="tunnels" hidden>
+          <header class="page-header">
+            <h1>Tunnels</h1>
+          </header>
+          <div class="tunnel-list" id="tunnel-list"></div>
+          <div class="empty" id="tunnels-empty" hidden>
+            <p class="empty-title">No active tunnels</p>
+            <p class="muted">Start a tunnel from a server resource.</p>
+          </div>
+        </section>
+
+        <section class="page" data-page="settings" hidden>
+          <header class="page-header">
+            <h1>Settings</h1>
+            <button
+              type="button"
+              class="btn"
+              id="refresh"
+              data-action="refresh"
+            >
+              Refresh
+            </button>
+          </header>
+
+          <div class="card settings-card">
+            <div class="setting-row">
+              <div class="setting-label">
+                <span>Theme</span>
+                <span class="muted">Applied immediately</span>
+              </div>
+              <div class="setting-control">
+                <select class="select" id="theme-select" aria-label="Theme">
+                  <option value="system">System</option>
+                  <option value="light">Light</option>
+                  <option value="dark">Dark</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div class="setting-label">
+                <span>Poll interval</span>
+                <span class="muted">10–3600 seconds</span>
+              </div>
+              <div class="setting-control">
+                <input
+                  type="number"
+                  class="input"
+                  id="poll-seconds"
+                  min="10"
+                  max="3600"
+                  step="1"
+                  aria-label="Poll interval in seconds"
+                />
+                <button
+                  type="button"
+                  class="btn"
+                  id="poll-save"
+                  data-action="save_poll"
+                >
+                  Save
+                </button>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div class="setting-label">
+                <span>Start at login</span>
+                <span class="muted" id="autostart-note"></span>
+              </div>
+              <div class="setting-control">
+                <input
+                  type="checkbox"
+                  class="checkbox"
+                  id="autostart"
+                  aria-label="Start at login"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div class="card settings-card">
+            <div class="setting-row">
+              <span class="setting-label">werbot</span>
+              <code class="path" id="werbot-path"></code>
+              <button
+                type="button"
+                class="btn"
+                data-action="copy_path"
+                data-which="werbot"
+              >
+                Copy
+              </button>
+            </div>
+            <div class="setting-row">
+              <span class="setting-label">Config</span>
+              <code class="path" id="config-path"></code>
+              <button
+                type="button"
+                class="btn"
+                data-action="copy_path"
+                data-which="config"
+              >
+                Copy
+              </button>
+            </div>
+            <div class="setting-row">
+              <span class="setting-label">Terminal</span>
+              <span class="setting-value" id="terminal"></span>
+            </div>
+            <div class="setting-row">
+              <span class="setting-label">App version</span>
+              <span class="setting-value" id="settings-app-version"></span>
+            </div>
+            <div class="setting-row">
+              <span class="setting-label">werbot version</span>
+              <span class="setting-value" id="werbot-version"></span>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script type="module" src="main.js"></script>
+  </body>
+</html>

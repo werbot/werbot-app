@@ -1,96 +1,17 @@
-import { h, relativeExpiry } from "./lib.js";
-
-const ACTION_LABELS = {
-  terminal: "Open",
-  connect: "Connect",
-  request: "Request",
-};
-
-const ACTION_TYPES = {
-  terminal: "open_terminal",
-  connect: "connect",
-  request: "request_access",
-};
-
-const ICONS = {
-  chevron: [["path", { d: "m9 6 6 6-6 6" }]],
-  copy: [
-    ["rect", { x: 9, y: 9, width: 10, height: 10, rx: 2 }],
-    [
-      "path",
-      { d: "M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" },
-    ],
-  ],
-  stop: [["rect", { x: 6, y: 6, width: 12, height: 12, rx: 2 }]],
-};
-
-function icon(name) {
-  return h(
-    "svg",
-    {
-      class: "icon",
-      viewBox: "0 0 24 24",
-      "aria-hidden": "true",
-      focusable: "false",
-    },
-    ...ICONS[name].map(([tag, attrs]) => h(tag, attrs)),
-  );
-}
-
-function serverLabel(server) {
-  try {
-    return new URL(server).host || server;
-  } catch {
-    return server;
-  }
-}
+import {
+  actionButtons,
+  h,
+  icon,
+  serverLabel,
+  serverMeta,
+  serverMetaClass,
+} from "./lib.js";
 
 function matches(value, query) {
   return Boolean(value) && value.toLowerCase().includes(query.toLowerCase());
 }
 
-function serverMeta(server) {
-  if (server.state === "error" && server.error) return server.error;
-  const parts = [];
-  if (server.state === "expired") parts.push("expired");
-  if (server.organization) parts.push(server.organization);
-  const token = relativeExpiry(server.tokenExpires);
-  if (token) parts.push(`token ${token}`);
-  const cert = relativeExpiry(server.certificateExpires);
-  if (cert) parts.push(`cert ${cert}`);
-  return parts.join(" · ");
-}
-
-function serverMetaClass(server) {
-  if (server.state === "error") return "server-meta error";
-  if (server.state === "expired") return "server-meta warn";
-  return "server-meta";
-}
-
-function actionButton(server, resource, action, disabled) {
-  const type = ACTION_TYPES[action];
-  return h(
-    "button",
-    {
-      type: "button",
-      class: "btn",
-      disabled: disabled || undefined,
-      dataset: {
-        action: type,
-        server: server.server,
-        resource: resource.name,
-        key: `r|${server.server}|${resource.name}|${type}`,
-        nav: "",
-      },
-    },
-    ACTION_LABELS[action],
-  );
-}
-
 function resourceRow(server, resource, disabled) {
-  const actions = (resource.actions || []).filter(
-    (action) => ACTION_LABELS[action] !== undefined,
-  );
   return h(
     "div",
     { class: "resource" },
@@ -100,9 +21,7 @@ function resourceRow(server, resource, disabled) {
     h(
       "span",
       { class: "resource-actions" },
-      ...actions.map((action) =>
-        actionButton(server, resource, action, disabled),
-      ),
+      ...actionButtons(resource, server.server, disabled),
     ),
   );
 }
@@ -314,20 +233,4 @@ export function tunnelList(tunnels) {
       ),
     ),
   );
-}
-
-export function bannerNodes(error) {
-  if (!error) return [];
-  return [
-    h("span", { class: "banner-text", text: error }),
-    h(
-      "button",
-      {
-        type: "button",
-        class: "btn",
-        dataset: { action: "refresh", key: "banner|retry", nav: "" },
-      },
-      "Retry",
-    ),
-  ];
 }

@@ -10,6 +10,18 @@ const SVG_TAGS = new Set([
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
+const ICONS = {
+  chevron: [["path", { d: "m9 6 6 6-6 6" }]],
+  copy: [
+    ["rect", { x: 9, y: 9, width: 10, height: 10, rx: 2 }],
+    [
+      "path",
+      { d: "M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" },
+    ],
+  ],
+  stop: [["rect", { x: 6, y: 6, width: 12, height: 12, rx: 2 }]],
+};
+
 export function post(message) {
   const ipc = window.ipc;
   if (ipc && typeof ipc.postMessage === "function") {
@@ -65,11 +77,101 @@ export function relativeExpiry(iso, now = Date.now()) {
   return `${Math.floor(seconds / 86400)}d`;
 }
 
+export function icon(name) {
+  return h(
+    "svg",
+    {
+      class: "icon",
+      viewBox: "0 0 24 24",
+      "aria-hidden": "true",
+      focusable: "false",
+    },
+    ...ICONS[name].map(([tag, attrs]) => h(tag, attrs)),
+  );
+}
+
+export function serverLabel(server) {
+  try {
+    return new URL(server).host || server;
+  } catch {
+    return server;
+  }
+}
+
+export function serverMeta(server) {
+  if (server.state === "error" && server.error) return server.error;
+  const parts = [];
+  if (server.state === "expired") parts.push("expired");
+  if (server.organization) parts.push(server.organization);
+  const token = relativeExpiry(server.tokenExpires);
+  if (token) parts.push(`token ${token}`);
+  const cert = relativeExpiry(server.certificateExpires);
+  if (cert) parts.push(`cert ${cert}`);
+  return parts.join(" · ");
+}
+
+export function serverMetaClass(server) {
+  if (server.state === "error") return "server-meta error";
+  if (server.state === "expired") return "server-meta warn";
+  return "server-meta";
+}
+
 export function applyTheme(theme, target = document.documentElement) {
   const next = ["system", "light", "dark"].includes(theme) ? theme : "system";
   if (target.getAttribute("data-theme") !== next) {
     target.setAttribute("data-theme", next);
   }
+}
+
+export const ACTION_LABELS = {
+  terminal: "Open",
+  connect: "Connect",
+  request: "Request",
+};
+
+export const ACTION_TYPES = {
+  terminal: "open_terminal",
+  connect: "connect",
+  request: "request_access",
+};
+
+export function actionButtons(resource, server, disabled) {
+  return (resource.actions || [])
+    .filter((action) => ACTION_LABELS[action] !== undefined)
+    .map((action) =>
+      h(
+        "button",
+        {
+          type: "button",
+          class: "btn",
+          disabled: disabled || undefined,
+          dataset: {
+            action: ACTION_TYPES[action],
+            server,
+            resource: resource.name,
+            key: `r|${server}|${resource.name}|${ACTION_TYPES[action]}`,
+            nav: "",
+          },
+        },
+        ACTION_LABELS[action],
+      ),
+    );
+}
+
+export function bannerNodes(error) {
+  if (!error) return [];
+  return [
+    h("span", { class: "banner-text", text: error }),
+    h(
+      "button",
+      {
+        type: "button",
+        class: "btn",
+        dataset: { action: "refresh", key: "banner|retry", nav: "" },
+      },
+      "Retry",
+    ),
+  ];
 }
 
 let toastTimer = 0;

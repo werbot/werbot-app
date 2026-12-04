@@ -1,9 +1,5 @@
-import { applyTheme, post, showToast } from "./lib.js";
-import {
-  bannerNodes,
-  serverList,
-  tunnelList,
-} from "./panel-view.js";
+import { applyTheme, bannerNodes, post, showToast } from "./lib.js";
+import { serverList, tunnelList } from "./panel-view.js";
 
 const root = document.documentElement;
 const panel = document.getElementById("panel");

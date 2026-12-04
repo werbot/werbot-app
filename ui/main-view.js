@@ -1,0 +1,232 @@
+import {
+  actionButtons,
+  h,
+  icon,
+  serverLabel,
+  serverMeta,
+  serverMetaClass,
+} from "./lib.js";
+
+function menuItem(label, action, server) {
+  return h(
+    "button",
+    {
+      type: "button",
+      class: "menu-item",
+      role: "menuitem",
+      dataset: {
+        action,
+        server,
+        key: `mm|${server}|${action}`,
+        nav: "",
+      },
+    },
+    label,
+  );
+}
+
+function serverMenu(server) {
+  return h(
+    "div",
+    { class: "menu", role: "menu" },
+    menuItem("Copy server URL", "copy_server_url", server),
+    menuItem("Re-login", "relogin", server),
+    menuItem("Log out", "logout", server),
+  );
+}
+
+function menuButton(server, open) {
+  return h(
+    "div",
+    { class: "menu-wrap" },
+    h(
+      "button",
+      {
+        type: "button",
+        class: "icon-btn menu-toggle",
+        "aria-label": "Server actions",
+        "aria-expanded": open ? "true" : "false",
+        dataset: {
+          action: "toggle_menu",
+          server,
+          key: `m|${server}`,
+          nav: "",
+        },
+      },
+      "⋯",
+    ),
+    open ? serverMenu(server) : null,
+  );
+}
+
+function resourceRow(server, resource, disabled) {
+  return h(
+    "div",
+    { class: "resource-row" },
+    h("span", { class: "resource-type", text: resource.type || "" }),
+    h("span", { class: "resource-name", text: resource.name }),
+    h("span", {
+      class: "resource-gateway",
+      text: resource.gateway || "",
+    }),
+    resource.access ? h("span", { class: "badge", text: resource.access }) : null,
+    h(
+      "span",
+      { class: "resource-actions" },
+      ...actionButtons(resource, server.server, disabled),
+    ),
+  );
+}
+
+function serverCard(server, menuOpen) {
+  const card = h("article", { class: "card server-card" });
+  card.append(
+    h(
+      "div",
+      { class: "server-head" },
+      h("span", {
+        class: `dot ${server.state || ""}`.trim(),
+        "aria-hidden": "true",
+      }),
+      h(
+        "div",
+        { class: "server-id" },
+        h(
+          "div",
+          { class: "server-title" },
+          h("span", {
+            class: "server-host",
+            text: serverLabel(server.server),
+          }),
+          server.login
+            ? h("span", { class: "server-login", text: server.login })
+            : null,
+        ),
+        h("div", {
+          class: serverMetaClass(server),
+          text: serverMeta(server),
+        }),
+      ),
+      menuButton(server.server, menuOpen),
+    ),
+  );
+
+  const resources = server.resources || [];
+  const disabled = server.state !== "ok";
+  const table = h("div", { class: "resource-table" });
+  if (resources.length) {
+    for (const resource of resources) {
+      table.append(resourceRow(server, resource, disabled));
+    }
+  } else {
+    table.append(h("p", { class: "muted", text: "No resources" }));
+  }
+  card.append(table);
+
+  const pending = (server.toApprove || []).length;
+  if (pending) {
+    card.append(
+      h(
+        "div",
+        { class: "approvals" },
+        h(
+          "button",
+          {
+            type: "button",
+            class: "link-btn",
+            dataset: {
+              action: "open_requests",
+              server: server.server,
+              key: `p|${server.server}`,
+              nav: "",
+            },
+          },
+          `${pending} ${pending === 1 ? "request" : "requests"} to approve`,
+        ),
+      ),
+    );
+  }
+  return card;
+}
+
+export function serverCards(servers, openMenu) {
+  return (servers || []).map((server) =>
+    serverCard(server, server.server === openMenu),
+  );
+}
+
+export function skeletonCards() {
+  return [0, 1, 2].map(() =>
+    h(
+      "div",
+      { class: "card server-card skeleton-card" },
+      h(
+        "div",
+        { class: "server-head" },
+        h("span", { class: "skeleton skeleton-dot" }),
+        h(
+          "div",
+          { class: "skeleton-lines" },
+          h("span", { class: "skeleton skeleton-line" }),
+          h("span", { class: "skeleton skeleton-line short" }),
+        ),
+      ),
+      h("div", { class: "skeleton skeleton-resource" }),
+      h("div", { class: "skeleton skeleton-resource" }),
+    ),
+  );
+}
+
+function tunnelRow(tunnel) {
+  return h(
+    "div",
+    { class: "tunnel-row" },
+    h("span", { class: "tunnel-resource", text: tunnel.resource }),
+    h("span", { class: "tunnel-server", text: serverLabel(tunnel.server) }),
+    h("span", {
+      class: "tunnel-addr",
+      text: tunnel.addr || "Starting…",
+    }),
+    h(
+      "div",
+      { class: "tunnel-actions" },
+      h(
+        "button",
+        {
+          type: "button",
+          class: "icon-btn",
+          "aria-label": `Copy address for ${tunnel.resource}`,
+          title: "Copy address",
+          disabled: tunnel.addr ? undefined : true,
+          dataset: {
+            action: "copy_address",
+            id: tunnel.id,
+            key: `t|${tunnel.id}|copy`,
+            nav: "",
+          },
+        },
+        icon("copy"),
+      ),
+      h(
+        "button",
+        {
+          type: "button",
+          class: "icon-btn",
+          "aria-label": `Stop tunnel ${tunnel.resource}`,
+          title: "Stop tunnel",
+          dataset: {
+            action: "stop_tunnel",
+            id: tunnel.id,
+            key: `t|${tunnel.id}|stop`,
+            nav: "",
+          },
+        },
+        icon("stop"),
+      ),
+    ),
+  );
+}
+
+export function tunnelRows(tunnels) {
+  return (tunnels || []).map(tunnelRow);
+}
