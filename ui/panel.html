@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en" data-theme="system">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Werbot</title>
+    <link rel="stylesheet" href="base.css" />
+    <link rel="stylesheet" href="panel.css" />
+  </head>
+  <body>
+    <div class="panel" id="panel">
+      <header class="panel-header">
+        <div class="brand">
+          <span class="brand-dot" aria-hidden="true"></span>
+          <span class="brand-name">Werbot</span>
+        </div>
+        <div class="header-actions">
+          <button
+            type="button"
+            class="icon-btn"
+            data-action="refresh"
+            aria-label="Refresh"
+            title="Refresh"
+          >
+            <svg
+              class="icon"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v6h-6" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="icon-btn"
+            data-action="open_main"
+            data-page="settings"
+            aria-label="Settings"
+            title="Settings"
+          >
+            <svg
+              class="icon"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+              <circle cx="15" cy="7" r="2" />
+              <circle cx="9" cy="17" r="2" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="search-row">
+        <input
+          id="search"
+          class="search"
+          type="search"
+          placeholder="Search resources…"
+          aria-label="Search resources"
+          autocomplete="off"
+          spellcheck="false"
+        />
+      </div>
+
+      <div class="panel-body" id="panel-body">
+        <div
+          class="banner"
+          id="banner"
+          role="status"
+          aria-live="polite"
+          hidden
+        ></div>
+
+        <section class="tunnels" id="tunnels" aria-label="Active tunnels" hidden>
+          <h2 class="section-title">Tunnels</h2>
+          <ul class="tunnel-list" id="tunnel-list"></ul>
+        </section>
+
+        <section class="servers" aria-label="Servers">
+          <h2 class="section-title">Servers</h2>
+          <ul class="server-list" id="server-list"></ul>
+          <div class="empty" id="empty" hidden>
+            <p class="empty-title" id="empty-title"></p>
+            <p class="muted" id="empty-text"></p>
+            <button
+              type="button"
+              class="btn btn-primary"
+              id="empty-action"
+              data-action="add_server"
+              data-nav
+              hidden
+            >
+              Add server
+            </button>
+          </div>
+        </section>
+      </div>
+
+      <footer class="panel-footer">
+        <button
+          type="button"
+          class="btn btn-ghost"
+          data-action="add_server"
+          data-nav
+        >
+          + Add server
+        </button>
+        <span class="spacer"></span>
+        <button
+          type="button"
+          class="btn btn-ghost"
+          data-action="open_main"
+          data-page="servers"
+          data-nav
+        >
+          Open Werbot
+        </button>
+        <button type="button" class="btn btn-ghost" data-action="quit" data-nav>
+          Quit
+        </button>
+      </footer>
+
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    </div>
+
+    <script type="module" src="panel.js"></script>
+  </body>
+</html>
