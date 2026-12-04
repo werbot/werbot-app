@@ -127,7 +127,7 @@ mod tests {
         let dir = temp("empty-terminal");
         fs::write(dir.join("config.json"), r#"{"terminal":[]}"#).unwrap();
         assert_eq!(
-            load(&dir, Path::new("/opt/werbot-tray")),
+            load(&dir, &dir.join("werbot-tray")),
             Err("terminal must not be empty".to_string())
         );
     }
@@ -137,7 +137,7 @@ mod tests {
         let dir = temp("short-poll");
         fs::write(dir.join("config.json"), r#"{"poll_seconds":9}"#).unwrap();
         assert_eq!(
-            load(&dir, Path::new("/opt/werbot-tray")),
+            load(&dir, &dir.join("werbot-tray")),
             Err("poll_seconds must be at least 10".to_string())
         );
     }
