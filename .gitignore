@@ -1,0 +1,8 @@
+.superpowers/
+/bin/
+/data/
+.env
+.DS_Store
+CLAUDE.md
+graphify-out/
+/target
