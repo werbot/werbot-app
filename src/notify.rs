@@ -16,7 +16,17 @@ pub fn text(ev: &Event) -> String {
 }
 
 pub fn tunnel_closed(resource: &str, last: &str) -> String {
-    format!("Tunnel {resource} closed: {last}")
+    let last = last.trim();
+    if last.is_empty() {
+        format!("Tunnel {resource} closed")
+    } else {
+        format!("Tunnel {resource} closed: {last}")
+    }
+}
+
+fn is_open(response: &notify_rust::NotificationResponse) -> bool {
+    response.is_default_action()
+        || matches!(response, notify_rust::NotificationResponse::Action(action) if action == "default")
 }
 
 pub fn show(body: &str) {
@@ -37,8 +47,10 @@ pub fn show_with_link(body: &str, url: String) {
         if let Ok(handle) = handle {
             let _ =
                 handle.wait_for_response(move |response: &notify_rust::NotificationResponse| {
-                    if response.is_default_action() {
-                        let _ = open::that_detached(&url);
+                    if is_open(response)
+                        && let Err(err) = open::that_detached(&url)
+                    {
+                        show(&err.to_string());
                     }
                 });
         }
@@ -87,5 +99,14 @@ mod tests {
             tunnel_closed("pg", "werbot: boom"),
             "Tunnel pg closed: werbot: boom"
         );
+        assert_eq!(tunnel_closed("pg", ""), "Tunnel pg closed");
+    }
+
+    #[test]
+    fn open_response_rules() {
+        use notify_rust::NotificationResponse::{Action, Default};
+        assert!(is_open(&Default));
+        assert!(is_open(&Action("default".to_string())));
+        assert!(!is_open(&Action("other".to_string())));
     }
 }

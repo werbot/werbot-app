@@ -168,7 +168,7 @@ impl App {
         let proxy = self.proxy.clone();
         let wake = self.wake.clone();
         std::thread::spawn(move || {
-            let body = match cli.run(Some(&server), &[command]) {
+            let body = match cli.run_auth(Some(&server), &[command]) {
                 Ok(_) => format!("{done} {server}"),
                 Err(err) => format!("{server}: {err}"),
             };

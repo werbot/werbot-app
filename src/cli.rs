@@ -9,6 +9,7 @@ use serde::de::DeserializeOwned;
 pub const MIN_WERBOT: (u32, u32, u32) = (1, 2, 0);
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(60);
+const AUTH_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 const WAIT_STEP: Duration = Duration::from_millis(25);
 
 #[derive(Deserialize, Clone, Debug, PartialEq)]
@@ -151,6 +152,10 @@ impl Cli {
 
     pub fn run(&self, server: Option<&str>, args: &[&str]) -> Result<String, CliError> {
         self.run_with_timeout(server, args, CALL_TIMEOUT)
+    }
+
+    pub fn run_auth(&self, server: Option<&str>, args: &[&str]) -> Result<String, CliError> {
+        self.run_with_timeout(server, args, AUTH_TIMEOUT)
     }
 
     fn run_with_timeout(
@@ -339,5 +344,10 @@ mod tests {
             Err(CliError::Failed("timed out".to_string()))
         );
         assert!(started.elapsed() < std::time::Duration::from_secs(2));
+    }
+
+    #[test]
+    fn auth_outlives_poll() {
+        assert!(AUTH_TIMEOUT > CALL_TIMEOUT);
     }
 }
