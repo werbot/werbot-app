@@ -1,10 +1,15 @@
+use std::io::Read;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
 pub const MIN_WERBOT: (u32, u32, u32) = (1, 2, 0);
+
+const CALL_TIMEOUT: Duration = Duration::from_secs(60);
+const WAIT_STEP: Duration = Duration::from_millis(25);
 
 #[derive(Deserialize, Clone, Debug, PartialEq)]
 pub struct Profile {
@@ -112,6 +117,14 @@ pub fn check_version(out: &str, min: (u32, u32, u32), allow_dev: bool) -> Result
     }
 }
 
+fn read_all(mut pipe: impl Read + Send + 'static) -> std::thread::JoinHandle<Vec<u8>> {
+    std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        let _ = pipe.read_to_end(&mut buf);
+        buf
+    })
+}
+
 #[derive(Clone)]
 pub struct Cli {
     path: PathBuf,
@@ -137,14 +150,51 @@ impl Cli {
     }
 
     pub fn run(&self, server: Option<&str>, args: &[&str]) -> Result<String, CliError> {
-        let output = self
+        self.run_with_timeout(server, args, CALL_TIMEOUT)
+    }
+
+    fn run_with_timeout(
+        &self,
+        server: Option<&str>,
+        args: &[&str],
+        timeout: Duration,
+    ) -> Result<String, CliError> {
+        let mut child = self
             .command(server, args)
-            .output()
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
             .map_err(|err| CliError::Spawn(err.to_string()))?;
-        if output.status.success() {
-            Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+        let stdout = child.stdout.take().map(read_all);
+        let stderr = child.stderr.take().map(read_all);
+        let deadline = Instant::now() + timeout;
+        let status = loop {
+            match child.try_wait() {
+                Ok(Some(status)) => break status,
+                Ok(None) if Instant::now() >= deadline => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    // Do not join the readers: a grandchild may hold the pipes open.
+                    return Err(CliError::Failed("timed out".to_string()));
+                }
+                Ok(None) => std::thread::sleep(WAIT_STEP),
+                Err(err) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(CliError::Failed(err.to_string()));
+                }
+            }
+        };
+        let out = stdout
+            .and_then(|reader| reader.join().ok())
+            .unwrap_or_default();
+        let err = stderr
+            .and_then(|reader| reader.join().ok())
+            .unwrap_or_default();
+        if status.success() {
+            Ok(String::from_utf8_lossy(&out).into_owned())
         } else {
-            Err(classify(&String::from_utf8_lossy(&output.stderr)))
+            Err(classify(&String::from_utf8_lossy(&err)))
         }
     }
 
@@ -277,5 +327,17 @@ mod tests {
             cli.run(Some("https://w.example.com"), &[]),
             Ok("https://w.example.com".to_string())
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn run_times_out() {
+        let cli = Cli::new(script("timeout", "#!/bin/sh\nexec sleep 5\n"));
+        let started = std::time::Instant::now();
+        assert_eq!(
+            cli.run_with_timeout(None, &[], std::time::Duration::from_millis(100)),
+            Err(CliError::Failed("timed out".to_string()))
+        );
+        assert!(started.elapsed() < std::time::Duration::from_secs(2));
     }
 }
