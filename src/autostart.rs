@@ -14,12 +14,14 @@ fn launch_path(appimage: Option<&OsStr>, exe: &Path) -> PathBuf {
 
 #[cfg(any(target_os = "linux", test))]
 fn desktop_exec(path: &Path) -> String {
+    // The desktop entry string unescape runs before Exec quoting, so every
+    // reserved character needs two backslashes in the file and `%` needs `%%`.
     let quoted = path
         .to_string_lossy()
-        .replace('\\', "\\\\")
-        .replace('"', "\\\"")
-        .replace('`', "\\`")
-        .replace('$', "\\$")
+        .replace('\\', r"\\\\")
+        .replace('"', r#"\\""#)
+        .replace('`', r"\\`")
+        .replace('$', r"\\$")
         .replace('%', "%%");
     format!("\"{quoted}\"")
 }
@@ -80,7 +82,8 @@ mod tests {
         );
         assert_eq!(
             desktop_exec(Path::new("/tmp/a\"b$c%d\\e")),
-            "\"/tmp/a\\\"b\\$c%%d\\\\e\""
+            r#""/tmp/a\\"b\\$c%%d\\\\e""#
         );
+        assert_eq!(desktop_exec(Path::new("/tmp/a`b")), r#""/tmp/a\\`b""#);
     }
 }
