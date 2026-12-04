@@ -1,0 +1,189 @@
+use std::collections::BTreeMap;
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::time::Duration;
+
+use crate::cli::{Cli, CliError, Profile, Request, Resource};
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ServerState {
+    pub login: String,
+    pub expired: bool,
+    pub error: Option<String>,
+    pub resources: Vec<Resource>,
+    pub to_approve: Vec<Request>,
+}
+
+pub type Snapshot = BTreeMap<String, ServerState>;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Event {
+    Granted {
+        server: String,
+        resource: String,
+    },
+    Ended {
+        server: String,
+        resource: String,
+    },
+    ApprovalWanted {
+        server: String,
+        requester: String,
+        resource: String,
+    },
+    SessionExpired {
+        server: String,
+    },
+}
+
+pub fn merge(
+    prev: Option<&ServerState>,
+    p: &Profile,
+    ls: Result<Vec<Resource>, CliError>,
+    reqs: Result<Vec<Request>, CliError>,
+) -> ServerState {
+    let expired = p.state == "expired" || matches!(&ls, Err(CliError::SessionExpired));
+    let error = if expired {
+        None
+    } else if p.state == "error" || ls.is_err() || reqs.is_err() {
+        Some(
+            p.error
+                .clone()
+                .or_else(|| ls.as_ref().err().map(ToString::to_string))
+                .or_else(|| reqs.as_ref().err().map(ToString::to_string))
+                .unwrap_or_else(|| "unknown error".to_string()),
+        )
+    } else {
+        None
+    };
+    if expired || error.is_some() {
+        let prev = prev.cloned().unwrap_or_default();
+        ServerState {
+            login: p.login.clone(),
+            expired,
+            error,
+            resources: prev.resources,
+            to_approve: prev.to_approve,
+        }
+    } else {
+        ServerState {
+            login: p.login.clone(),
+            expired: false,
+            error: None,
+            resources: ls.unwrap_or_default(),
+            to_approve: reqs.unwrap_or_default(),
+        }
+    }
+}
+
+pub fn diff(old: Option<&Snapshot>, new: &Snapshot) -> Vec<Event> {
+    let Some(old) = old else {
+        return Vec::new();
+    };
+    let mut events = Vec::new();
+    for (server, new_state) in new {
+        let Some(old_state) = old.get(server) else {
+            continue;
+        };
+        if !old_state.expired && new_state.expired {
+            events.push(Event::SessionExpired {
+                server: server.clone(),
+            });
+        }
+        if new_state.error.is_some() || new_state.expired {
+            continue;
+        }
+        let present: Vec<&str> = new_state
+            .resources
+            .iter()
+            .map(|r| r.name.as_str())
+            .collect();
+        for resource in &new_state.resources {
+            match (
+                old_access(old_state, &resource.name),
+                resource.access.as_str(),
+            ) {
+                (Some("request"), "yes") => events.push(Event::Granted {
+                    server: server.clone(),
+                    resource: resource.name.clone(),
+                }),
+                (Some("yes"), "request") => events.push(Event::Ended {
+                    server: server.clone(),
+                    resource: resource.name.clone(),
+                }),
+                _ => {}
+            }
+        }
+        for resource in &old_state.resources {
+            if resource.access == "yes" && !present.contains(&resource.name.as_str()) {
+                events.push(Event::Ended {
+                    server: server.clone(),
+                    resource: resource.name.clone(),
+                });
+            }
+        }
+        for request in &new_state.to_approve {
+            let known = old_state.to_approve.iter().any(|r| r.id == request.id);
+            if !known {
+                events.push(Event::ApprovalWanted {
+                    server: server.clone(),
+                    requester: request.requester.clone(),
+                    resource: request.resource.clone(),
+                });
+            }
+        }
+    }
+    events
+}
+
+fn old_access<'a>(state: &'a ServerState, name: &str) -> Option<&'a str> {
+    state
+        .resources
+        .iter()
+        .find(|resource| resource.name == name)
+        .map(|resource| resource.access.as_str())
+}
+
+pub fn poll_once(cli: &Cli, prev: &Snapshot) -> Result<Snapshot, CliError> {
+    let profiles = cli.profiles()?;
+    let mut snapshot = Snapshot::new();
+    for profile in profiles {
+        let (ls, reqs) = if profile.state == "expired" {
+            (Ok(Vec::new()), Ok(Vec::new()))
+        } else {
+            (
+                cli.resources(&profile.server),
+                cli.to_approve(&profile.server),
+            )
+        };
+        let state = merge(prev.get(&profile.server), &profile, ls, reqs);
+        snapshot.insert(profile.server.clone(), state);
+    }
+    Ok(snapshot)
+}
+
+pub fn spawn(
+    cli: Cli,
+    every: Duration,
+    wake: Receiver<()>,
+    send: impl Fn(Snapshot, Vec<Event>) + Send + 'static,
+) {
+    std::thread::spawn(move || {
+        let mut prev: Option<Snapshot> = None;
+        let empty = Snapshot::new();
+        loop {
+            if let Ok(snapshot) = poll_once(&cli, prev.as_ref().unwrap_or(&empty)) {
+                let events = diff(prev.as_ref(), &snapshot);
+                prev = Some(snapshot.clone());
+                send(snapshot, events);
+            }
+            match wake.recv_timeout(every) {
+                Ok(()) | Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => break,
+            }
+        }
+    });
+}
+
+#[cfg(test)]
+#[path = "poll/tests.rs"]
+mod tests;

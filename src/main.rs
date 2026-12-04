@@ -4,5 +4,6 @@
 mod cli;
 mod config;
 mod instance;
+mod poll;
 
 fn main() {}

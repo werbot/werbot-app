@@ -39,6 +39,15 @@ pub enum CliError {
     Json(String),
 }
 
+impl std::fmt::Display for CliError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::SessionExpired => f.write_str("session expired or revoked; run werbot login"),
+            Self::Failed(text) | Self::Spawn(text) | Self::Json(text) => f.write_str(text),
+        }
+    }
+}
+
 #[derive(Deserialize)]
 struct ProfilesDoc {
     profiles: Vec<Profile>,
