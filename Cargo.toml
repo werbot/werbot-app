@@ -1,0 +1,12 @@
+[package]
+name = "werbot-tray"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+description = "Tray app for the werbot CLI"
+license = "MIT"
+
+[dependencies]
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.154"
+dirs = "=7.0.0"
