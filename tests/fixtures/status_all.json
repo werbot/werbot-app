@@ -1,0 +1,5 @@
+{"profiles":[
+  {"server":"https://a.example.com","login":"alice","organization":"acme","token_expires":"2026-12-04T12:00:00Z","certificate_expires":"2026-12-11T12:00:00Z","state":"ok"},
+  {"server":"https://b.example.com","login":"alice","token_expires":"2026-12-04T12:00:00Z","state":"expired"},
+  {"server":"https://c.example.com","login":"alice","token_expires":"2026-12-04T12:00:00Z","state":"error","error":"connection refused"}
+]}

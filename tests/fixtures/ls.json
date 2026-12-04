@@ -1,0 +1,4 @@
+{"resources":[
+  {"name":"pg","type":"postgres","kinds":["stream"],"gateway":"gw.example.com:2222","access":"yes","requestable":false},
+  {"name":"web","type":"http","kinds":[],"gateway":"wss://gw.example.com/v1/ssh","access":"request","requestable":true}
+]}
