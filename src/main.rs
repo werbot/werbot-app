@@ -6,5 +6,6 @@ mod config;
 mod instance;
 mod poll;
 mod term;
+mod tunnels;
 
 fn main() {}
