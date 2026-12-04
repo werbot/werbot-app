@@ -13,6 +13,9 @@ dirs = "=7.0.0"
 notify-rust = "=4.19.0"
 auto-launch = "=0.6.0"
 open = "=5.4.5"
+arboard = "=3.7.0"
+tray-icon = "=0.26.1"
+tao = "=0.37.3"
 
 [target.'cfg(unix)'.dependencies]
 libc = "=0.2.191"
