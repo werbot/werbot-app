@@ -30,9 +30,10 @@ fi
 chmod +x "$app/Contents/MacOS/werbot-tray" "$app/Contents/MacOS/werbot"
 
 if [[ -n ${APPLE_SIGNING_IDENTITY:-} ]]; then
+    entitlements="$root/packaging/macos/werbot-tray.entitlements"
     codesign --force --options runtime --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$app/Contents/MacOS/werbot"
-    codesign --force --options runtime --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$app/Contents/MacOS/werbot-tray"
-    codesign --force --options runtime --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$app"
+    codesign --force --options runtime --timestamp --entitlements "$entitlements" --sign "$APPLE_SIGNING_IDENTITY" "$app/Contents/MacOS/werbot-tray"
+    codesign --force --options runtime --timestamp --entitlements "$entitlements" --sign "$APPLE_SIGNING_IDENTITY" "$app"
 fi
 
 rm -f "$zip"

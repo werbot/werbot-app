@@ -26,4 +26,6 @@ depends = "libayatana-appindicator3-1"
 assets = [
   ["target/release/werbot-tray", "usr/bin/werbot-tray", "755"],
   ["werbot", "usr/bin/werbot", "755"],
+  ["packaging/linux/werbot-tray.desktop", "usr/share/applications/werbot-tray.desktop", "644"],
+  ["packaging/linux/werbot-tray.svg", "usr/share/icons/hicolor/scalable/apps/werbot-tray.svg", "644"],
 ]

@@ -24,6 +24,8 @@
   <string>11.0</string>
   <key>LSUIElement</key>
   <true/>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>werbot uses Terminal to run werbot commands.</string>
   <key>NSHighResolutionCapable</key>
   <true/>
 </dict>
