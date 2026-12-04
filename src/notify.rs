@@ -29,7 +29,24 @@ fn is_open(response: &notify_rust::NotificationResponse) -> bool {
         || matches!(response, notify_rust::NotificationResponse::Action(action) if action == "default")
 }
 
+#[cfg(target_os = "macos")]
+const MACOS_BUNDLE_ID: &str = "com.werbot.tray";
+
+fn init() {
+    #[cfg(target_os = "macos")]
+    {
+        use std::sync::Once;
+        static INIT: Once = Once::new();
+        // notify-rust otherwise resolves the default application with AppleScript
+        // (`get id of application "use_default"`), which opens a blocking chooser.
+        INIT.call_once(|| {
+            let _ = notify_rust::set_application(MACOS_BUNDLE_ID);
+        });
+    }
+}
+
 pub fn show(body: &str) {
+    init();
     let _ = notify_rust::Notification::new()
         .summary("werbot")
         .body(body)
@@ -37,6 +54,7 @@ pub fn show(body: &str) {
 }
 
 pub fn show_with_link(body: &str, url: String) {
+    init();
     let body = body.to_string();
     std::thread::spawn(move || {
         let handle = notify_rust::Notification::new()
@@ -108,5 +126,17 @@ mod tests {
         assert!(is_open(&Default));
         assert!(is_open(&Action("default".to_string())));
         assert!(!is_open(&Action("other".to_string())));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_bundle_id_matches_info_plist() {
+        let plist = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/packaging/macos/Info.plist"
+        ))
+        .unwrap();
+        let entry = format!("<key>CFBundleIdentifier</key>\n  <string>{MACOS_BUNDLE_ID}</string>");
+        assert!(plist.contains(&entry));
     }
 }
