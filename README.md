@@ -36,3 +36,13 @@ cargo test
 ```
 
 The binary is `target/release/werbot-tray`. Debug builds accept `werbot dev`; release builds require a numbered version of 1.2.0 or newer.
+
+## Packaging
+
+Each package bundles the matching `werbot` CLI next to the tray binary. The pinned CLI version is `WERBOT_VERSION` in `.github/workflows/release.yml`.
+
+- macOS: `bash packaging/macos/bundle.sh <version>` builds a universal `.app`. Set `WERBOT_ARM64` and `WERBOT_X86_64` to the arm64 and amd64 `werbot` binaries. `APPLE_*` variables enable signing and notarization.
+- Windows: place `werbot.exe` in the repository root, copy `packaging/windows/main.wxs` to `wix/main.wxs`, then run `cargo wix`.
+- Linux: place `werbot` in the repository root, then run `cargo deb` and `bash packaging/linux/appimage.sh <version>`.
+
+The release workflow downloads the `werbot` archives and uploads the `.app` zip, `.msi`, `.deb` and `.AppImage` to the GitHub release.

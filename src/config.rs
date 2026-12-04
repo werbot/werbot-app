@@ -96,13 +96,15 @@ mod tests {
     #[test]
     fn load_full_file() {
         let dir = temp("full");
-        fs::write(
-            dir.join("config.json"),
-            r#"{"werbot_path":"/opt/werbot/bin/werbot","terminal":["alacritty","-e"],"poll_seconds":30}"#,
-        )
-        .unwrap();
+        let werbot = dir.join("werbot");
+        let file = serde_json::json!({
+            "werbot_path": werbot,
+            "terminal": ["alacritty", "-e"],
+            "poll_seconds": 30,
+        });
+        fs::write(dir.join("config.json"), file.to_string()).unwrap();
         let cfg = load(&dir, Path::new("/Applications/werbot-tray")).unwrap();
-        assert_eq!(cfg.werbot_path, PathBuf::from("/opt/werbot/bin/werbot"));
+        assert_eq!(cfg.werbot_path, werbot);
         assert_eq!(
             cfg.terminal,
             Some(vec!["alacritty".to_string(), "-e".to_string()])

@@ -47,7 +47,9 @@ fn main() {
     }
     let autostart = autostart::launcher(&exe).ok();
 
-    let mut event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
+    let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
+    #[cfg(target_os = "macos")]
+    let mut event_loop = event_loop;
     #[cfg(target_os = "macos")]
     {
         use tao::platform::macos::{ActivationPolicy, EventLoopExtMacOS};
