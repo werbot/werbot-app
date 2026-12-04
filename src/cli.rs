@@ -9,6 +9,9 @@ use serde::de::DeserializeOwned;
 pub const MIN_WERBOT: (u32, u32, u32) = (1, 2, 0);
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(60);
+// `status --all` bounds each server to 15 s, so the total grows with the
+// number of profiles; allow up to twenty servers instead of one call bound.
+const STATUS_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 const AUTH_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 const WAIT_STEP: Duration = Duration::from_millis(25);
 
@@ -204,7 +207,7 @@ impl Cli {
     }
 
     pub fn profiles(&self) -> Result<Vec<Profile>, CliError> {
-        let out = self.run(None, &["status", "--all", "--json"])?;
+        let out = self.run_with_timeout(None, &["status", "--all", "--json"], STATUS_TIMEOUT)?;
         Ok(parse::<ProfilesDoc>(&out)?.profiles)
     }
 
@@ -349,5 +352,10 @@ mod tests {
     #[test]
     fn auth_outlives_poll() {
         assert!(AUTH_TIMEOUT > CALL_TIMEOUT);
+    }
+
+    #[test]
+    fn status_allows_many_servers() {
+        assert!(STATUS_TIMEOUT >= Duration::from_secs(15 * 20));
     }
 }

@@ -42,8 +42,11 @@ pub fn merge(
     reqs: Result<Vec<Request>, CliError>,
 ) -> ServerState {
     let expired = p.state == "expired" || matches!(&ls, Err(CliError::SessionExpired));
+    let unknown = !matches!(p.state.as_str(), "ok" | "expired" | "error");
     let error = if expired {
         None
+    } else if unknown {
+        Some(format!("unknown state {:?}", p.state))
     } else if p.state == "error" || ls.is_err() || reqs.is_err() {
         Some(
             p.error

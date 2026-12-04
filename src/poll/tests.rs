@@ -165,3 +165,19 @@ fn merge_session_expired_from_ls() {
     assert_eq!(merged.resources, prev.resources);
     assert_eq!(merged.to_approve, prev.to_approve);
 }
+
+#[test]
+fn merge_unknown_state_is_error() {
+    let prev = state(vec![resource("pg", "yes")], vec![request("1", "pg")]);
+    let merged = merge(
+        Some(&prev),
+        &profile("renamed"),
+        Ok(vec![resource("db", "yes")]),
+        Ok(vec![]),
+    );
+    assert!(!merged.expired);
+    assert_eq!(merged.error.as_deref(), Some(r#"unknown state "renamed""#));
+    assert_eq!(merged.resources, prev.resources);
+    assert_eq!(merged.to_approve, prev.to_approve);
+    assert_eq!(diff(Some(&snapshot(prev)), &snapshot(merged)), vec![]);
+}
