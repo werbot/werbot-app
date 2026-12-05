@@ -22,7 +22,7 @@ fn temp(name: &str) -> std::path::PathBuf {
 }
 
 #[test]
-fn normalize_adds_https_and_strips_one_slash() {
+fn normalize_adds_https_and_strips_trailing_slashes() {
     assert_eq!(normalize("werbot.net"), Ok(CLOUD.to_string()));
     assert_eq!(normalize(" https://werbot.net/ "), Ok(CLOUD.to_string()));
     assert_eq!(normalize("https://werbot.net//"), Ok(CLOUD.to_string()));
