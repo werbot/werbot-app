@@ -108,9 +108,16 @@ impl App {
             Action::SetLightweight { enabled } => {
                 Outcome::Lightweight(self.set_lightweight(enabled))
             }
+            Action::SetLogging { enabled } => {
+                self.set_logging(enabled);
+                Outcome::State
+            }
             Action::SetPollSeconds { value } => self.set_poll_seconds(value),
             Action::SetTheme { value } => self.set_theme(value),
-            Action::OpenMain { page } => Outcome::OpenMain(page),
+            Action::OpenMain { page } => {
+                self.leave_lightweight();
+                Outcome::OpenMain(page)
+            }
         }
     }
 

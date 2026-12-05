@@ -97,6 +97,7 @@ pub enum Action {
     Quit,
     SetAutostart { enabled: bool },
     SetLightweight { enabled: bool },
+    SetLogging { enabled: bool },
     SetPollSeconds { value: u64 },
     SetTheme { value: Theme },
     OpenMain { page: Page },

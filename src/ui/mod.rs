@@ -164,7 +164,13 @@ impl Ui {
 
     pub fn set_lightweight(&mut self, enabled: bool) {
         self.lightweight = enabled;
-        if enabled && !self.panel_visible() {
+        if !enabled {
+            return;
+        }
+        if let Some(main) = self.main.as_ref() {
+            main.hide();
+        }
+        if !self.panel_visible() {
             self.drop_panel();
         }
     }

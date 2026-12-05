@@ -1,6 +1,7 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use serde::Serialize;
@@ -44,6 +45,7 @@ struct Inner {
 
 pub struct Logger {
     path: PathBuf,
+    enabled: AtomicBool,
     inner: Mutex<Inner>,
 }
 
@@ -63,6 +65,7 @@ impl Logger {
         }
         Self {
             path,
+            enabled: AtomicBool::new(true),
             inner: Mutex::new(Inner {
                 file,
                 bytes,
@@ -71,7 +74,18 @@ impl Logger {
         }
     }
 
+    fn set_enabled(&self, enabled: bool) {
+        self.enabled.store(enabled, Ordering::Release);
+    }
+
+    fn is_enabled(&self) -> bool {
+        self.enabled.load(Ordering::Acquire)
+    }
+
     fn write(&self, level: Level, message: String) {
+        if !self.is_enabled() {
+            return;
+        }
         let message = message.replace(['\r', '\n'], " ");
         let ts = OffsetDateTime::now_utc().unix_timestamp();
         let entry = Entry { ts, level, message };
@@ -205,6 +219,12 @@ pub fn init(path: Option<PathBuf>) {
     }
 }
 
+pub fn set_enabled(enabled: bool) {
+    if let Some(logger) = logger() {
+        logger.set_enabled(enabled);
+    }
+}
+
 fn logger() -> Option<&'static Logger> {
     GLOBAL.get()
 }
@@ -268,6 +288,22 @@ mod tests {
         assert_eq!(entries[0].level, Level::Info);
         assert_eq!(entries[0].message, "started");
         assert!(entries[0].ts > 0);
+    }
+
+    #[test]
+    fn disabled_logger_skips_writes() {
+        let path = temp("disabled");
+        let logger = Logger::new(path.clone());
+        logger.set_enabled(false);
+        logger.write(Level::Info, "hidden".into());
+
+        assert!(logger.entries().is_empty());
+        assert_eq!(fs::metadata(&path).unwrap().len(), 0);
+
+        logger.set_enabled(true);
+        logger.write(Level::Info, "visible".into());
+        assert_eq!(logger.entries().len(), 1);
+        assert!(fs::read_to_string(&path).unwrap().contains("visible"));
     }
 
     #[test]

@@ -16,7 +16,7 @@ Early development. Build from source; the app requires `werbot` 1.1.1 or newer.
 
 On macOS and Windows, click the tray icon to open the panel: it lists every server with its resources, pending access requests and open tunnels, and has a search field. Click outside the panel or press Esc to close it. The footer holds the `Lightweight mode` switch, `Open Werbot` and `Quit`. There is no separate tray menu; every tray action lives in this panel.
 
-In lightweight mode the panel WebView is unloaded when the panel closes and created again on the next click; polling, tunnels and notifications keep running. The `Lightweight mode` switch is also on the Settings page of the main window. The setting is stored in `config.json` and survives restarts.
+In lightweight mode the main window closes, and the panel WebView is unloaded when the panel closes and created again on the next click; polling, tunnels and notifications keep running. Opening the main window turns lightweight mode off again. The `Lightweight mode` switch is also on the Settings page of the main window. The setting is stored in `config.json` and survives restarts.
 
 On Linux, clicking the tray icon opens the main window directly; quit from the main window sidebar.
 
@@ -25,7 +25,7 @@ The main window has four pages:
 - **Servers:** the same server list as the panel, plus re-login, log out, copy server URL and add-server actions.
 - **Tunnels:** every `connect` tunnel with its local address, copy and stop actions.
 - **Logs:** the recent application journal with Copy and Clear actions.
-- **Settings:** theme, poll interval, autostart, lightweight mode, and the paths to the `werbot` binary, `config.json` and the log file.
+- **Settings:** theme, poll interval, autostart, logging, lightweight mode, and the paths to the `werbot` binary, `config.json` and the log file.
 
 Closing the main window hides it to the tray. On macOS, Quit is also available in the app menu and with Cmd+Q. Quitting stops every tunnel.
 
@@ -37,7 +37,7 @@ The app records startup, polling, tunnels, authentication and errors in a rotati
 - Linux: `$XDG_STATE_HOME/werbot-tray/werbot-tray.log` (fallback `~/.local/state/...`)
 - Windows: `%LOCALAPPDATA%\werbot-tray\logs\werbot-tray.log`
 
-The Logs page keeps the latest 500 entries of the session. The journal never contains tokens or access URLs. If the file cannot be opened, the app still runs and keeps entries in memory.
+The Logs page keeps the latest 500 entries of the session. The journal never contains tokens or access URLs. If the file cannot be opened, the app still runs and keeps entries in memory. Disable `Logging` in Settings to stop recording new entries; existing entries stay visible until cleared.
 
 ## Configuration
 
@@ -55,7 +55,8 @@ All fields are optional:
   "terminal": ["alacritty", "-e"],
   "poll_seconds": 60,
   "theme": "system",
-  "lightweight": false
+  "lightweight": false,
+  "logging": true
 }
 ```
 
@@ -63,9 +64,10 @@ All fields are optional:
 - `terminal`: terminal command prefix used on Linux and as a fallback on macOS. Defaults to `$TERMINAL` or the first installed terminal from a known list.
 - `poll_seconds`: polling interval in seconds, from 10 to 3600. Defaults to 60.
 - `theme`: `system`, `light` or `dark`. Defaults to `system`.
-- `lightweight`: drops the tray panel WebView when the panel closes; polling continues. Toggle it from the panel or Settings. Defaults to `false`.
+- `lightweight`: closes the main window and drops the tray panel WebView when the panel closes; polling continues. Opening the main window disables it. Toggle it from the panel or Settings. Defaults to `false`.
+- `logging`: records new journal entries to the file and the Logs page. Defaults to `true`.
 
-Theme, poll interval, autostart and lightweight mode can also be changed in the main window Settings page. Changes to theme, autostart and lightweight mode apply immediately; the poll interval applies when saved.
+Theme, poll interval, autostart, logging and lightweight mode can also be changed in the main window Settings page. Changes to theme, autostart, logging and lightweight mode apply immediately; the poll interval applies when saved.
 
 ## Build
 

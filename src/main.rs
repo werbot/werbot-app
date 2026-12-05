@@ -33,7 +33,7 @@ use crate::bridge::Message;
 use crate::cli::{Cli, MIN_WERBOT, check_version};
 use crate::tunnels::Tunnels;
 use crate::ui::panel;
-use crate::ui::{TrayAction, Ui, View, tray_action};
+use crate::ui::{TrayAction, Ui, View, panel_supported, tray_action};
 
 fn main() {
     log::init(log::default_path());
@@ -49,6 +49,7 @@ fn main() {
         Ok(cfg) => cfg,
         Err(err) => fail(&err),
     };
+    log::set_enabled(cfg.logging);
     let cli = Cli::new(cfg.werbot_path.clone());
     let version = match cli.version() {
         Ok(out) => out,
@@ -173,6 +174,10 @@ fn main() {
                     TrayAction::Hide => ui.hide_panel(),
                     TrayAction::Ignore => {}
                     TrayAction::Show => {
+                        if !panel_supported() {
+                            app.leave_lightweight();
+                            ui.set_lightweight(app.lightweight());
+                        }
                         let (anchor, monitor, scale) = match panel::area_from_tray(target, rect) {
                             Some((anchor, monitor, scale)) => (anchor, monitor, scale),
                             None => {
@@ -257,6 +262,7 @@ fn apply(
         Outcome::None => {}
         Outcome::State => ui.render(state),
         Outcome::OpenMain(page) => {
+            ui.set_lightweight(state.lightweight);
             ui.hide_panel();
             if let Err(err) = ui.show_main(target, page, state) {
                 notify::show(&err);

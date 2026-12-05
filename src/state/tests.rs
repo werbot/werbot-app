@@ -20,6 +20,7 @@ fn meta() -> Meta {
         autostart: true,
         autostart_available: true,
         lightweight: false,
+        logging: true,
     }
 }
 
@@ -65,6 +66,7 @@ fn serializes_camel_case_keys() {
     assert_eq!(state["pollSeconds"], json!(60));
     assert_eq!(state["autostartAvailable"], json!(true));
     assert_eq!(state["lightweight"], json!(false));
+    assert_eq!(state["logging"], json!(true));
     let server = &state["servers"][0];
     assert_eq!(server["tokenExpires"], json!("2026-12-04T12:00:00Z"));
     assert_eq!(server["certificateExpires"], json!("2026-12-11T12:00:00Z"));

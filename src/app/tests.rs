@@ -4,7 +4,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
 use super::*;
-use crate::action::Action;
+use crate::action::{Action, Page};
 use crate::config::{self, Theme};
 use crate::poll::{PollCommand, PollUpdate, ServerState, Snapshot};
 
@@ -23,6 +23,7 @@ fn app(name: &str) -> (App, Receiver<PollCommand>, PathBuf) {
         poll_seconds: 60,
         theme: Theme::System,
         lightweight: false,
+        logging: true,
     };
     let (commands, rx) = channel();
     let send: Arc<dyn Fn(UserEvent) + Send + Sync> = Arc::new(|_| {});
@@ -203,6 +204,80 @@ fn set_lightweight_returns_outcome() {
         Outcome::Lightweight(false)
     );
     assert!(!app.lightweight());
+}
+
+#[test]
+fn opening_main_leaves_lightweight() {
+    let (mut app, _, dir) = app("open-main-lightweight");
+    assert!(app.set_lightweight(true));
+
+    assert_eq!(
+        app.dispatch(Action::OpenMain {
+            page: Page::Settings
+        })
+        .unwrap(),
+        Outcome::OpenMain(Page::Settings)
+    );
+    assert!(!app.lightweight());
+    assert!(
+        !config::load(&dir, &dir.join("werbot-tray"))
+            .unwrap()
+            .lightweight
+    );
+}
+
+#[test]
+fn opening_main_leaves_lightweight_when_save_fails() {
+    let (mut app, _, dir) = app("open-main-lightweight-failure");
+    assert!(app.set_lightweight(true));
+    std::fs::create_dir_all(dir.join("config.json.tmp")).unwrap();
+
+    assert_eq!(
+        app.dispatch(Action::OpenMain {
+            page: Page::Settings
+        })
+        .unwrap(),
+        Outcome::OpenMain(Page::Settings)
+    );
+    assert!(!app.lightweight());
+}
+
+#[test]
+fn logging_setting_saves() {
+    let (mut app, _, dir) = app("logging");
+    assert_eq!(
+        app.dispatch(Action::SetLogging { enabled: false }).unwrap(),
+        Outcome::State
+    );
+    assert!(!app.state().logging);
+    assert!(
+        !config::load(&dir, &dir.join("werbot-tray"))
+            .unwrap()
+            .logging
+    );
+
+    assert_eq!(
+        app.dispatch(Action::SetLogging { enabled: true }).unwrap(),
+        Outcome::State
+    );
+    assert!(app.state().logging);
+    assert!(
+        config::load(&dir, &dir.join("werbot-tray"))
+            .unwrap()
+            .logging
+    );
+}
+
+#[test]
+fn logging_save_failure_keeps_state() {
+    let (mut app, _, dir) = app("logging-failure");
+    std::fs::create_dir_all(dir.join("config.json.tmp")).unwrap();
+
+    assert_eq!(
+        app.dispatch(Action::SetLogging { enabled: false }).unwrap(),
+        Outcome::State
+    );
+    assert!(app.state().logging);
 }
 
 #[test]

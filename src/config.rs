@@ -19,6 +19,7 @@ pub struct Config {
     pub poll_seconds: u64,
     pub theme: Theme,
     pub lightweight: bool,
+    pub logging: bool,
 }
 
 #[derive(Deserialize)]
@@ -29,6 +30,7 @@ struct FileConfig {
     poll_seconds: Option<u64>,
     theme: Option<Theme>,
     lightweight: Option<bool>,
+    logging: Option<bool>,
 }
 
 #[derive(Serialize)]
@@ -39,6 +41,7 @@ struct SavedConfig<'a> {
     poll_seconds: u64,
     theme: Theme,
     lightweight: bool,
+    logging: bool,
 }
 
 pub fn dir() -> Option<PathBuf> {
@@ -59,6 +62,7 @@ pub fn load(dir: &Path, exe: &Path) -> Result<Config, String> {
             poll_seconds: None,
             theme: None,
             lightweight: None,
+            logging: None,
         },
         Err(err) => return Err(format!("config.json: {err}")),
     };
@@ -93,6 +97,7 @@ pub fn load(dir: &Path, exe: &Path) -> Result<Config, String> {
         poll_seconds,
         theme: file.theme.unwrap_or_default(),
         lightweight: file.lightweight.unwrap_or(false),
+        logging: file.logging.unwrap_or(true),
     })
 }
 
@@ -106,6 +111,7 @@ pub fn save(dir: &Path, cfg: &Config) -> Result<(), String> {
         poll_seconds: cfg.poll_seconds,
         theme: cfg.theme,
         lightweight: cfg.lightweight,
+        logging: cfg.logging,
     };
     let text = serde_json::to_vec_pretty(&body).map_err(|err| format!("config.json: {err}"))?;
 

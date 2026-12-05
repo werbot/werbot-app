@@ -181,9 +181,25 @@
 
             <div class="setting-row">
               <div class="setting-label">
+                <span>Logging</span>
+                <span class="muted">Record app activity to the log file</span>
+              </div>
+              <div class="setting-control">
+                <input
+                  type="checkbox"
+                  class="checkbox"
+                  id="logging"
+                  aria-label="Logging"
+                />
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div class="setting-label">
                 <span>Lightweight mode</span>
                 <span class="muted">
-                  Unload the tray panel; polling and tunnels continue
+                  Close the main window and unload the tray panel; polling and
+                  tunnels continue
                 </span>
               </div>
               <div class="setting-control">

@@ -140,6 +140,10 @@ fn decodes_every_action() {
             Action::SetLightweight { enabled: true },
         ),
         (
+            json!({"type":"set_logging","enabled":false}),
+            Action::SetLogging { enabled: false },
+        ),
+        (
             json!({"type":"set_poll_seconds","value":120}),
             Action::SetPollSeconds { value: 120 },
         ),

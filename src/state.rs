@@ -19,6 +19,7 @@ pub struct Meta {
     pub autostart: bool,
     pub autostart_available: bool,
     pub lightweight: bool,
+    pub logging: bool,
 }
 
 #[derive(Serialize)]
@@ -39,6 +40,7 @@ pub struct UiState {
     pub autostart: bool,
     pub autostart_available: bool,
     pub lightweight: bool,
+    pub logging: bool,
     pub servers: Vec<ServerView>,
     pub tunnels: Vec<TunnelView>,
 }
@@ -105,6 +107,7 @@ pub fn build(meta: Meta, snap: &Snapshot, tunnels: &[Tunnel]) -> UiState {
         autostart: meta.autostart,
         autostart_available: meta.autostart_available,
         lightweight: meta.lightweight,
+        logging: meta.logging,
         servers: snap
             .iter()
             .map(|(server, state)| server_view(server, state))

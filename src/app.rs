@@ -95,6 +95,7 @@ impl App {
                 autostart: self.autostart_enabled(),
                 autostart_available: self.autostart.is_some(),
                 lightweight: self.cfg.lightweight,
+                logging: self.cfg.logging,
             },
             &self.snap,
             &self.tunnels.list(),
@@ -185,6 +186,38 @@ impl App {
             });
         }
         self.cfg.lightweight
+    }
+
+    pub fn leave_lightweight(&mut self) -> bool {
+        if !self.cfg.lightweight {
+            return false;
+        }
+        self.cfg.lightweight = false;
+        crate::log::info("lightweight mode off");
+        if let Err(err) = config::save(self.dir(), &self.cfg) {
+            crate::log::error(&err);
+            crate::notify::show(&err);
+        }
+        true
+    }
+
+    pub fn set_logging(&mut self, enabled: bool) -> bool {
+        let previous = self.cfg.logging;
+        self.cfg.logging = enabled;
+        if let Err(err) = config::save(self.dir(), &self.cfg) {
+            self.cfg.logging = previous;
+            crate::log::error(&err);
+            crate::notify::show(&err);
+        } else if enabled != previous {
+            if enabled {
+                crate::log::set_enabled(true);
+                crate::log::info("logging on");
+            } else {
+                crate::log::info("logging off");
+                crate::log::set_enabled(false);
+            }
+        }
+        self.cfg.logging
     }
 
     pub(super) fn autostart_enabled(&self) -> bool {

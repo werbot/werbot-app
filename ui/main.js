@@ -24,6 +24,7 @@ const pollInput = document.getElementById("poll-seconds");
 const pollSave = document.getElementById("poll-save");
 const autostartInput = document.getElementById("autostart");
 const autostartNote = document.getElementById("autostart-note");
+const loggingInput = document.getElementById("logging");
 const lightweightInput = document.getElementById("lightweight");
 const refreshButton = document.getElementById("refresh");
 const werbotPath = document.getElementById("werbot-path");
@@ -43,6 +44,7 @@ let pending = {
   theme: false,
   autostart: false,
   poll: false,
+  logging: false,
   lightweight: false,
 };
 
@@ -140,6 +142,11 @@ function renderSettings() {
   autostartNote.textContent = state.autostartAvailable
     ? ""
     : "Not available in this build.";
+
+  if (!pending.logging) {
+    loggingInput.checked = Boolean(state.logging);
+  }
+  loggingInput.disabled = pending.logging;
 
   if (!pending.lightweight) {
     lightweightInput.checked = Boolean(state.lightweight);
@@ -264,6 +271,12 @@ autostartInput.addEventListener("change", () => {
   post({ type: "set_autostart", enabled: autostartInput.checked });
 });
 
+loggingInput.addEventListener("change", () => {
+  pending.logging = true;
+  loggingInput.disabled = true;
+  post({ type: "set_logging", enabled: loggingInput.checked });
+});
+
 lightweightInput.addEventListener("change", () => {
   pending.lightweight = true;
   lightweightInput.disabled = true;
@@ -304,6 +317,7 @@ window.werbot = {
       theme: false,
       autostart: false,
       poll: false,
+      logging: false,
       lightweight: false,
     };
     if (document.activeElement !== pollInput) pollDirty = false;
