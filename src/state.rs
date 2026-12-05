@@ -18,6 +18,7 @@ pub struct Meta {
     pub terminal: Option<Vec<String>>,
     pub autostart: bool,
     pub autostart_available: bool,
+    pub lightweight: bool,
 }
 
 #[derive(Serialize)]
@@ -37,6 +38,7 @@ pub struct UiState {
     pub terminal: Option<String>,
     pub autostart: bool,
     pub autostart_available: bool,
+    pub lightweight: bool,
     pub servers: Vec<ServerView>,
     pub tunnels: Vec<TunnelView>,
 }
@@ -102,6 +104,7 @@ pub fn build(meta: Meta, snap: &Snapshot, tunnels: &[Tunnel]) -> UiState {
         terminal: meta.terminal.map(|prefix| prefix.join(" ")),
         autostart: meta.autostart,
         autostart_available: meta.autostart_available,
+        lightweight: meta.lightweight,
         servers: snap
             .iter()
             .map(|(server, state)| server_view(server, state))

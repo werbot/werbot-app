@@ -24,6 +24,7 @@ const pollInput = document.getElementById("poll-seconds");
 const pollSave = document.getElementById("poll-save");
 const autostartInput = document.getElementById("autostart");
 const autostartNote = document.getElementById("autostart-note");
+const lightweightInput = document.getElementById("lightweight");
 const refreshButton = document.getElementById("refresh");
 const werbotPath = document.getElementById("werbot-path");
 const configPath = document.getElementById("config-path");
@@ -38,7 +39,12 @@ let state = null;
 let page = "servers";
 let openMenu = null;
 let pollDirty = false;
-let pending = { theme: false, autostart: false, poll: false };
+let pending = {
+  theme: false,
+  autostart: false,
+  poll: false,
+  lightweight: false,
+};
 
 function activeKey() {
   const active = document.activeElement;
@@ -134,6 +140,11 @@ function renderSettings() {
   autostartNote.textContent = state.autostartAvailable
     ? ""
     : "Not available in this build.";
+
+  if (!pending.lightweight) {
+    lightweightInput.checked = Boolean(state.lightweight);
+  }
+  lightweightInput.disabled = pending.lightweight;
 
   if (!pollDirty && document.activeElement !== pollInput) {
     pollInput.value = String(state.pollSeconds ?? "");
@@ -253,6 +264,12 @@ autostartInput.addEventListener("change", () => {
   post({ type: "set_autostart", enabled: autostartInput.checked });
 });
 
+lightweightInput.addEventListener("change", () => {
+  pending.lightweight = true;
+  lightweightInput.disabled = true;
+  post({ type: "set_lightweight", enabled: lightweightInput.checked });
+});
+
 pollInput.addEventListener("input", () => {
   pollDirty = true;
   updatePollSave();
@@ -283,7 +300,12 @@ window.werbot = {
   setState(next) {
     if (!next || typeof next !== "object") return;
     state = next;
-    pending = { theme: false, autostart: false, poll: false };
+    pending = {
+      theme: false,
+      autostart: false,
+      poll: false,
+      lightweight: false,
+    };
     if (document.activeElement !== pollInput) pollDirty = false;
     render();
   },

@@ -13,6 +13,7 @@ const emptyTitle = document.getElementById("empty-title");
 const emptyText = document.getElementById("empty-text");
 const emptyAction = document.getElementById("empty-action");
 const refreshButton = document.querySelector('[data-action="refresh"]');
+const lightweightToggle = document.getElementById("lightweight-toggle");
 const toast = document.getElementById("toast");
 
 let state = null;
@@ -84,6 +85,10 @@ function render() {
   if (!state) return;
   const key = activeKey();
   applyTheme(state.theme, root);
+  lightweightToggle.setAttribute(
+    "aria-checked",
+    state.lightweight ? "true" : "false",
+  );
   renderRefresh();
   renderBanner();
   renderTunnels();
@@ -126,6 +131,10 @@ panel.addEventListener("click", (event) => {
       return;
     case "quit":
       post({ type: "quit" });
+      return;
+    case "set_lightweight":
+      if (!state) return;
+      post({ type: "set_lightweight", enabled: !state.lightweight });
       return;
     case "open_terminal":
     case "connect":

@@ -15,11 +15,15 @@ use crate::ui::View;
 
 pub enum UserEvent {
     Tray(tray_icon::Rect),
-    Ipc { view: View, body: String },
+    Ipc {
+        view: View,
+        body: String,
+    },
     Poll(PollUpdate),
     Tunnel(TunnelEvent),
-    Menu(crate::tray_menu::MenuAction),
     Done(String),
+    #[cfg(target_os = "macos")]
+    Quit,
 }
 
 #[derive(Debug, PartialEq)]
@@ -30,6 +34,7 @@ pub enum Outcome {
     HidePanel,
     Toast(String),
     Quit,
+    Lightweight(bool),
 }
 
 pub struct App {
@@ -89,6 +94,7 @@ impl App {
                 terminal: self.cfg.terminal.clone(),
                 autostart: self.autostart_enabled(),
                 autostart_available: self.autostart.is_some(),
+                lightweight: self.cfg.lightweight,
             },
             &self.snap,
             &self.tunnels.list(),
@@ -164,17 +170,19 @@ impl App {
         self.cfg.lightweight
     }
 
-    pub fn toggle_lightweight(&mut self) -> bool {
+    pub fn set_lightweight(&mut self, enabled: bool) -> bool {
         let previous = self.cfg.lightweight;
-        self.cfg.lightweight = !previous;
+        self.cfg.lightweight = enabled;
         if let Err(err) = config::save(self.dir(), &self.cfg) {
             self.cfg.lightweight = previous;
             crate::log::error(&err);
             crate::notify::show(&err);
-        } else if self.cfg.lightweight {
-            crate::log::info("lightweight mode on");
-        } else {
-            crate::log::info("lightweight mode off");
+        } else if enabled != previous {
+            crate::log::info(if enabled {
+                "lightweight mode on"
+            } else {
+                "lightweight mode off"
+            });
         }
         self.cfg.lightweight
     }

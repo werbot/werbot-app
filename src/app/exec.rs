@@ -105,6 +105,9 @@ impl App {
                 self.apply_autostart(enabled);
                 Outcome::State
             }
+            Action::SetLightweight { enabled } => {
+                Outcome::Lightweight(self.set_lightweight(enabled))
+            }
             Action::SetPollSeconds { value } => self.set_poll_seconds(value),
             Action::SetTheme { value } => self.set_theme(value),
             Action::OpenMain { page } => Outcome::OpenMain(page),

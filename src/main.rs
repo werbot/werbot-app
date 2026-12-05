@@ -14,7 +14,6 @@ mod notify;
 mod poll;
 mod state;
 mod term;
-mod tray_menu;
 mod tunnels;
 mod ui;
 
@@ -29,7 +28,6 @@ use tao::event::{Event, StartCause};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopWindowTarget};
 use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconEvent};
 
-use crate::action::Page;
 use crate::app::{App, Outcome, UserEvent};
 use crate::bridge::Message;
 use crate::cli::{Cli, MIN_WERBOT, check_version};
@@ -75,7 +73,6 @@ fn main() {
         event_loop.set_activation_policy(ActivationPolicy::Accessory);
     }
     let proxy = event_loop.create_proxy();
-    tray_menu::install_handler(proxy.clone());
 
     TrayIconEvent::set_event_handler(Some({
         let proxy = proxy.clone();
@@ -93,7 +90,7 @@ fn main() {
     }));
 
     #[cfg(target_os = "macos")]
-    let app_menu = match app_menu::install() {
+    let app_menu = match app_menu::install(proxy.clone()) {
         Ok(menu) => Some(menu),
         Err(err) => {
             log::error(format!("app menu: {err}"));
@@ -129,7 +126,6 @@ fn main() {
     let mut app = App::new(dir, cfg, cli, version, tunnels, commands, send, autostart);
 
     let mut tray: Option<TrayIcon> = None;
-    let mut tray_menu: Option<tray_menu::TrayMenu> = None;
     let mut ui: Option<Ui> = None;
 
     event_loop.run(move |event, target, control_flow| {
@@ -140,22 +136,7 @@ fn main() {
                 if let Some(menu) = &app_menu {
                     menu.init_for_nsapp();
                 }
-                let menu = if ui::panel_supported() {
-                    match tray_menu::TrayMenu::new(app.lightweight()) {
-                        Ok(menu) => Some(menu),
-                        Err(err) => {
-                            log::error(format!("tray menu: {err}"));
-                            notify::show(&format!("tray menu: {err}"));
-                            None
-                        }
-                    }
-                } else {
-                    None
-                };
-                match build_tray(
-                    menu.as_ref().map(tray_menu::TrayMenu::context),
-                    app.lightweight(),
-                ) {
+                match build_tray() {
                     Ok(icon) => tray = Some(icon),
                     Err(err) => {
                         log::error(format!("tray icon: {err}"));
@@ -164,7 +145,6 @@ fn main() {
                         return;
                     }
                 }
-                tray_menu = menu;
                 match Ui::new(target, proxy.clone(), app.lightweight()) {
                     Ok(created) => ui = Some(created),
                     Err(err) => {
@@ -185,9 +165,6 @@ fn main() {
                 handle_ipc(&mut app, ui.as_mut(), target, view, &body, control_flow);
             }
             Event::UserEvent(UserEvent::Tray(rect)) => {
-                if app.lightweight() && ui::panel_supported() {
-                    return;
-                }
                 let Some(ui) = ui.as_mut() else {
                     return;
                 };
@@ -225,33 +202,11 @@ fn main() {
                 }
             }
             Event::UserEvent(UserEvent::Done(body)) => app.done(body),
-            Event::UserEvent(UserEvent::Menu(action)) => match action {
-                tray_menu::MenuAction::ToggleLightweight => {
-                    let enabled = app.toggle_lightweight();
-                    if let Some(menu) = &tray_menu {
-                        menu.set_lightweight(enabled);
-                    }
-                    if let Some(icon) = &tray {
-                        icon.set_show_menu_on_left_click(enabled);
-                    }
-                    if enabled && let Some(ui) = ui.as_mut() {
-                        ui.drop_panel();
-                    }
-                }
-                tray_menu::MenuAction::OpenMain => {
-                    let Some(ui) = ui.as_mut() else {
-                        return;
-                    };
-                    if let Err(err) = ui.show_main(target, Page::Servers, &app.state()) {
-                        log::error(format!("main window: {err}"));
-                        notify::show(&err);
-                    }
-                }
-                tray_menu::MenuAction::Quit => {
-                    app.quit();
-                    *control_flow = ControlFlow::Exit;
-                }
-            },
+            #[cfg(target_os = "macos")]
+            Event::UserEvent(UserEvent::Quit) => {
+                app.quit();
+                *control_flow = ControlFlow::Exit;
+            }
             Event::LoopDestroyed => {
                 drop(ui.take());
                 drop(tray.take());
@@ -310,18 +265,15 @@ fn apply(
         Outcome::HidePanel => ui.hide_panel(),
         Outcome::Toast(message) => ui.toast(view, &message),
         Outcome::Quit => *control_flow = ControlFlow::Exit,
+        Outcome::Lightweight(enabled) => {
+            ui.set_lightweight(enabled);
+            ui.render(state);
+        }
     }
 }
 
-fn build_tray(
-    menu: Option<Box<dyn tray_icon::menu::ContextMenu>>,
-    lightweight: bool,
-) -> Result<TrayIcon, tray_icon::Error> {
-    let mut builder = tray_icon::TrayIconBuilder::new().with_tooltip("werbot");
-    builder = match menu {
-        Some(menu) => builder.with_menu(menu).with_menu_on_left_click(lightweight),
-        None => builder.with_menu_on_left_click(false),
-    };
+fn build_tray() -> Result<TrayIcon, tray_icon::Error> {
+    let builder = tray_icon::TrayIconBuilder::new().with_tooltip("werbot");
     #[cfg(target_os = "macos")]
     let builder = builder.with_icon_templated(icon::tray());
     #[cfg(not(target_os = "macos"))]

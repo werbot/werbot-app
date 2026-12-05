@@ -167,11 +167,11 @@ fn clear_logs_returns_state() {
 }
 
 #[test]
-fn lightweight_toggles_and_saves() {
+fn lightweight_setting_saves() {
     let (mut app, _, dir) = app("lightweight");
     assert!(!app.lightweight());
 
-    assert!(app.toggle_lightweight());
+    assert!(app.set_lightweight(true));
     assert!(app.lightweight());
     assert!(
         config::load(&dir, &dir.join("werbot-tray"))
@@ -179,7 +179,7 @@ fn lightweight_toggles_and_saves() {
             .lightweight
     );
 
-    assert!(!app.toggle_lightweight());
+    assert!(!app.set_lightweight(false));
     assert!(!app.lightweight());
     assert!(
         !config::load(&dir, &dir.join("werbot-tray"))
@@ -189,11 +189,28 @@ fn lightweight_toggles_and_saves() {
 }
 
 #[test]
+fn set_lightweight_returns_outcome() {
+    let (mut app, _, _) = app("set-lightweight");
+    assert_eq!(
+        app.dispatch(Action::SetLightweight { enabled: true })
+            .unwrap(),
+        Outcome::Lightweight(true)
+    );
+    assert!(app.lightweight());
+    assert_eq!(
+        app.dispatch(Action::SetLightweight { enabled: false })
+            .unwrap(),
+        Outcome::Lightweight(false)
+    );
+    assert!(!app.lightweight());
+}
+
+#[test]
 fn lightweight_save_failure_keeps_state() {
     let (mut app, _, dir) = app("lightweight-failure");
     std::fs::create_dir_all(dir.join("config.json.tmp")).unwrap();
 
-    assert!(!app.toggle_lightweight());
+    assert!(!app.set_lightweight(true));
     assert!(!app.lightweight());
     assert!(!dir.join("config.json.tmp").is_file());
 }

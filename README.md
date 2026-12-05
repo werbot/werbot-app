@@ -14,9 +14,9 @@ Early development. Build from source; the app requires `werbot` 1.1.1 or newer.
 
 ## Using the app
 
-On macOS and Windows, click the tray icon to open the panel: it lists every server with its resources, pending access requests and open tunnels, and has a search field. Click outside the panel or press Esc to close it. The footer opens the main window or quits the app.
+On macOS and Windows, click the tray icon to open the panel: it lists every server with its resources, pending access requests and open tunnels, and has a search field. Click outside the panel or press Esc to close it. The footer holds the `Lightweight mode` switch, `Open Werbot` and `Quit`. There is no separate tray menu; every tray action lives in this panel.
 
-Right-click the tray icon for the tray menu: `Lightweight mode`, `Open main window` and `Quit Werbot`. In lightweight mode the panel WebView is unloaded and left-click opens this menu instead; polling, tunnels and notifications keep running. The setting is stored in `config.json` and survives restarts.
+In lightweight mode the panel WebView is unloaded when the panel closes and created again on the next click; polling, tunnels and notifications keep running. The `Lightweight mode` switch is also on the Settings page of the main window. The setting is stored in `config.json` and survives restarts.
 
 On Linux, clicking the tray icon opens the main window directly; quit from the main window sidebar.
 
@@ -25,7 +25,7 @@ The main window has four pages:
 - **Servers:** the same server list as the panel, plus re-login, log out, copy server URL and add-server actions.
 - **Tunnels:** every `connect` tunnel with its local address, copy and stop actions.
 - **Logs:** the recent application journal with Copy and Clear actions.
-- **Settings:** theme, poll interval, autostart, and the paths to the `werbot` binary, `config.json` and the log file.
+- **Settings:** theme, poll interval, autostart, lightweight mode, and the paths to the `werbot` binary, `config.json` and the log file.
 
 Closing the main window hides it to the tray. On macOS, Quit is also available in the app menu and with Cmd+Q. Quitting stops every tunnel.
 
@@ -63,9 +63,9 @@ All fields are optional:
 - `terminal`: terminal command prefix used on Linux and as a fallback on macOS. Defaults to `$TERMINAL` or the first installed terminal from a known list.
 - `poll_seconds`: polling interval in seconds, from 10 to 3600. Defaults to 60.
 - `theme`: `system`, `light` or `dark`. Defaults to `system`.
-- `lightweight`: unloads the tray panel WebView while polling continues. Toggle it from the tray menu. Defaults to `false`.
+- `lightweight`: drops the tray panel WebView when the panel closes; polling continues. Toggle it from the panel or Settings. Defaults to `false`.
 
-Theme, poll interval and autostart can also be changed in the main window Settings page. Changes to theme and autostart apply immediately; the poll interval applies when saved.
+Theme, poll interval, autostart and lightweight mode can also be changed in the main window Settings page. Changes to theme, autostart and lightweight mode apply immediately; the poll interval applies when saved.
 
 ## Build
 

@@ -51,6 +51,7 @@ pub struct Ui {
     last_hide: Option<Instant>,
     page: Page,
     proxy: EventLoopProxy<UserEvent>,
+    lightweight: bool,
 }
 
 impl Ui {
@@ -72,6 +73,7 @@ impl Ui {
             last_hide: None,
             page: Page::Servers,
             proxy,
+            lightweight,
         })
     }
 
@@ -150,9 +152,20 @@ impl Ui {
     }
 
     pub fn hide_panel(&mut self) {
+        if self.lightweight {
+            self.drop_panel();
+            return;
+        }
         if let Some(panel) = self.panel.as_ref() {
             panel.hide();
             self.last_hide = Some(Instant::now());
+        }
+    }
+
+    pub fn set_lightweight(&mut self, enabled: bool) {
+        self.lightweight = enabled;
+        if enabled && !self.panel_visible() {
+            self.drop_panel();
         }
     }
 

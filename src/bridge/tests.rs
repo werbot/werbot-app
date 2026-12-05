@@ -136,6 +136,10 @@ fn decodes_every_action() {
             Action::SetAutostart { enabled: true },
         ),
         (
+            json!({"type":"set_lightweight","enabled":true}),
+            Action::SetLightweight { enabled: true },
+        ),
+        (
             json!({"type":"set_poll_seconds","value":120}),
             Action::SetPollSeconds { value: 120 },
         ),
