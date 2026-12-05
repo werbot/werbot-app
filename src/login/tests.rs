@@ -25,6 +25,7 @@ fn temp(name: &str) -> std::path::PathBuf {
 fn normalize_adds_https_and_strips_one_slash() {
     assert_eq!(normalize("werbot.net"), Ok(CLOUD.to_string()));
     assert_eq!(normalize(" https://werbot.net/ "), Ok(CLOUD.to_string()));
+    assert_eq!(normalize("https://werbot.net//"), Ok(CLOUD.to_string()));
     assert_eq!(
         normalize("http://127.0.0.1:8080"),
         Ok("http://127.0.0.1:8080".to_string())

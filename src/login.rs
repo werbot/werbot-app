@@ -65,7 +65,7 @@ pub fn normalize(input: &str) -> Result<String, String> {
     } else {
         format!("https://{input}")
     };
-    let server = server.strip_suffix('/').unwrap_or(&server).to_string();
+    let server = server.trim_end_matches('/').to_string();
     if !term::valid_server(&server) || server.len() > 2048 {
         return Err("Enter a server URL like https://werbot.net".to_string());
     }
@@ -80,11 +80,15 @@ pub enum Event {
 
 pub struct Job {
     cancel: Sender<()>,
+    worker: Option<std::thread::JoinHandle<()>>,
 }
 
 impl Drop for Job {
     fn drop(&mut self) {
         let _ = self.cancel.send(());
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
+        }
     }
 }
 
@@ -101,8 +105,11 @@ where
 {
     let (cancel, cancelled) = mpsc::channel();
     let send = Arc::new(send);
-    std::thread::spawn(move || run(cli, server, cancelled, send, timeout));
-    Job { cancel }
+    let worker = std::thread::spawn(move || run(cli, server, cancelled, send, timeout));
+    Job {
+        cancel,
+        worker: Some(worker),
+    }
 }
 
 fn run<F>(cli: Cli, server: String, cancelled: Receiver<()>, send: Arc<F>, timeout: Duration)
