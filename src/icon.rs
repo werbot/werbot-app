@@ -40,7 +40,7 @@ mod tests {
     fn tray_asset_has_the_retina_size() {
         let (rgba, width, height) = decode(TRAY);
         #[cfg(target_os = "macos")]
-        assert_eq!((width, height), (84, 44));
+        assert_eq!((width, height), (44, 44));
         #[cfg(not(target_os = "macos"))]
         assert_eq!((width, height), (48, 48));
         assert_eq!(rgba.len(), (width * height * 4) as usize);
@@ -66,9 +66,6 @@ mod tests {
 
     #[test]
     fn tray_asset_keeps_a_crisp_gap() {
-        #[cfg(target_os = "macos")]
-        const GAP: u32 = 4;
-        #[cfg(not(target_os = "macos"))]
         const GAP: u32 = 2;
 
         let (rgba, width, height) = decode(TRAY);
@@ -91,6 +88,46 @@ mod tests {
             }
         }
         assert_eq!(gaps, vec![GAP], "the mark must keep one crisp break");
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn tray_asset_keeps_the_lower_strokes_apart() {
+        let (rgba, width, height) = decode(TRAY);
+        let filled = |x: u32, y: u32| pixel(&rgba, width, x, y)[3] != 0;
+        let mut seen = vec![false; (width * height) as usize];
+        let mut components = 0;
+        for y in 0..height {
+            for x in 0..width {
+                if !filled(x, y) || seen[(y * width + x) as usize] {
+                    continue;
+                }
+                components += 1;
+                seen[(y * width + x) as usize] = true;
+                let mut stack = vec![(x, y)];
+                while let Some((cx, cy)) = stack.pop() {
+                    for (nx, ny) in [
+                        (cx.wrapping_sub(1), cy),
+                        (cx + 1, cy),
+                        (cx, cy.wrapping_sub(1)),
+                        (cx, cy + 1),
+                    ] {
+                        if nx >= width || ny >= height {
+                            continue;
+                        }
+                        let index = (ny * width + nx) as usize;
+                        if !seen[index] && filled(nx, ny) {
+                            seen[index] = true;
+                            stack.push((nx, ny));
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(
+            components, 4,
+            "the bar and the three lower strokes must stay apart"
+        );
     }
 
     #[test]
