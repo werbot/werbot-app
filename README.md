@@ -25,7 +25,9 @@ The main window has four pages:
 - **Servers:** the same server list as the panel, plus re-login, log out, copy server URL and add-server actions.
 - **Tunnels:** every `connect` tunnel with its local address, copy and stop actions.
 - **Logs:** the recent application journal with Copy and Clear actions.
-- **Settings:** theme, poll interval, autostart, logging, lightweight mode, and the paths to the `werbot` binary, `config.json` and the log file.
+- **Settings:** theme, poll interval, autostart, logging, lightweight mode, the default server, and the paths to the `werbot` binary, `config.json` and the log file.
+
+Adding a server opens a sign-in dialog instead of a terminal. The dialog offers Werbot Cloud (`https://werbot.net`) on first use and pre-fills the last successful server afterwards; replace the URL with your own self-hosted server to use it instead. The app runs the bundled `werbot login` in the background, opens the browser for authorization and waits in the dialog until the profile and SSH certificate are saved. Cancel stops the process; if the browser does not open, the dialog offers the sign-in link. Re-login uses the same dialog. The terminal is only used for `Open` and `Request`.
 
 Closing the main window hides it to the tray. On macOS, Quit is also available in the app menu and with Cmd+Q. Quitting stops every tunnel.
 
@@ -56,7 +58,8 @@ All fields are optional:
   "poll_seconds": 60,
   "theme": "system",
   "lightweight": false,
-  "logging": true
+  "logging": true,
+  "default_server": "https://werbot.net"
 }
 ```
 
@@ -66,8 +69,9 @@ All fields are optional:
 - `theme`: `system`, `light` or `dark`. Defaults to `system`.
 - `lightweight`: closes the main window and drops the tray panel WebView when the panel closes; polling continues. Opening the main window disables it. Toggle it from the panel or Settings. Defaults to `false`.
 - `logging`: records new journal entries to the file and the Logs page. Defaults to `true`.
+- `default_server`: server URL pre-filled in the sign-in dialog. Defaults to `https://werbot.net`. The app updates it after every successful sign-in. It must be an `http(s)` URL without a path or query; invalid values are rejected at startup. Settings has `Use Werbot Cloud` to reset it.
 
-Theme, poll interval, autostart, logging and lightweight mode can also be changed in the main window Settings page. Changes to theme, autostart, logging and lightweight mode apply immediately; the poll interval applies when saved.
+Theme, poll interval, autostart, logging and lightweight mode can also be changed in the main window Settings page. Changes to theme, autostart, logging and lightweight mode apply immediately; the poll interval applies when saved. The default server is changed by signing in and reset from Settings.
 
 ## Build
 
