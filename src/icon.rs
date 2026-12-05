@@ -185,6 +185,20 @@ mod tests {
     }
 
     #[test]
+    fn app_icon_is_a_tiled_mark() {
+        const ICON: &[u8] = include_bytes!("../packaging/icons/app-256.png");
+        let (rgba, width, height) = decode(ICON);
+        assert_eq!((width, height), (256, 256));
+        assert_eq!(pixel(&rgba, width, 2, 2)[3], 0, "corners stay transparent");
+        let centre = pixel(&rgba, width, width / 2, height / 2);
+        assert_eq!(centre[3], 255, "the tile is opaque");
+        assert!(centre[0] < 60 && centre[1] < 60, "the mark is graphite");
+        let tile = pixel(&rgba, width, 30, 128);
+        assert_eq!(tile[3], 255, "the tile fills the margin");
+        assert!(tile[0] > 220 && tile[2] < 90, "the tile is gold");
+    }
+
+    #[test]
     fn window_icon_builds() {
         assert!(window().is_some());
     }
