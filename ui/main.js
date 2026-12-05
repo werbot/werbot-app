@@ -317,7 +317,6 @@ document.addEventListener("click", (event) => {
     case "reset_default_server":
     case "refresh":
     case "add_server":
-    case "quit":
       post({ type: action });
       return;
     default:

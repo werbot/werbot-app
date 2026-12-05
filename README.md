@@ -18,7 +18,7 @@ On macOS and Windows, click the tray icon to open the panel: it lists every serv
 
 In lightweight mode the main window closes, and the panel WebView is unloaded when the panel closes and created again on the next click; polling, tunnels and notifications keep running. Opening the main window turns lightweight mode off again. The `Lightweight mode` switch is also on the Settings page of the main window. The setting is stored in `config.json` and survives restarts.
 
-On Linux, clicking the tray icon opens the main window directly; quit from the main window sidebar.
+On Linux, clicking the tray icon opens the main window directly; press Ctrl+Q to quit.
 
 The main window has four pages:
 
@@ -29,7 +29,7 @@ The main window has four pages:
 
 Adding a server opens a sign-in dialog instead of a terminal. The dialog offers Werbot Cloud (`https://werbot.net`) on first use and pre-fills the last successful server afterwards; replace the URL with your own self-hosted server to use it instead. The app runs the bundled `werbot login` in the background, opens the browser for authorization and waits in the dialog until the profile and SSH certificate are saved. Cancel stops the process; if the browser does not open, the dialog offers the sign-in link. Re-login uses the same dialog. The terminal is only used for `Open` and `Request`.
 
-Closing the main window hides it to the tray. On macOS, Quit is also available in the app menu and with Cmd+Q. Quitting stops every tunnel.
+Closing the main window hides it to the tray. Quit from the panel footer, with Cmd+Q on macOS, Ctrl+Q on Windows and Linux, or from the macOS app menu. Quitting stops every tunnel.
 
 ## Logs
 
