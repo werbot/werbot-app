@@ -57,11 +57,7 @@ impl Logger {
             rotate_files(&path);
             bytes = 0;
         }
-        let file = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&path)
-            .ok();
+        let file = open_file(&path);
         if file.is_none() {
             debug(&format!("cannot open {}", path.display()));
         }
@@ -109,11 +105,7 @@ impl Logger {
         let mut inner = self.lock();
         inner.file = None;
         rotate_files(&self.path);
-        inner.file = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&self.path)
-            .ok();
+        inner.file = open_file(&self.path);
         inner.bytes = 0;
     }
 
@@ -147,6 +139,17 @@ impl Logger {
     fn lock(&self) -> MutexGuard<'_, Inner> {
         self.inner.lock().unwrap_or_else(|err| err.into_inner())
     }
+}
+
+fn open_file(path: &Path) -> Option<File> {
+    let mut options = OpenOptions::new();
+    options.create(true).append(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options.open(path).ok()
 }
 
 fn format_line(entry: &Entry) -> String {
@@ -326,6 +329,19 @@ mod tests {
 
         let entries = logger.entries();
         assert_eq!(entries[0].message, "first second");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn log_file_is_private() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let path = temp("private");
+        let logger = Logger::new(path.clone());
+        logger.write(Level::Info, "one".into());
+
+        let mode = fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
     }
 
     #[test]

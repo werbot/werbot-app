@@ -15,15 +15,11 @@ use crate::ui::View;
 
 pub enum UserEvent {
     Tray(tray_icon::Rect),
-    Ipc {
-        view: View,
-        body: String,
-    },
+    Ipc { view: View, body: String },
     Poll(PollUpdate),
     Tunnel(TunnelEvent),
+    Menu(crate::tray_menu::MenuAction),
     Done(String),
-    #[cfg(target_os = "macos")]
-    Quit,
 }
 
 #[derive(Debug, PartialEq)]
@@ -162,6 +158,25 @@ impl App {
         crate::log::info("quit");
         self.tunnels.stop_all();
         Outcome::Quit
+    }
+
+    pub fn lightweight(&self) -> bool {
+        self.cfg.lightweight
+    }
+
+    pub fn toggle_lightweight(&mut self) -> bool {
+        let previous = self.cfg.lightweight;
+        self.cfg.lightweight = !previous;
+        if let Err(err) = config::save(self.dir(), &self.cfg) {
+            self.cfg.lightweight = previous;
+            crate::log::error(&err);
+            crate::notify::show(&err);
+        } else if self.cfg.lightweight {
+            crate::log::info("lightweight mode on");
+        } else {
+            crate::log::info("lightweight mode off");
+        }
+        self.cfg.lightweight
     }
 
     pub(super) fn autostart_enabled(&self) -> bool {

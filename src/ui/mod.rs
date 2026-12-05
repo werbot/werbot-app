@@ -57,8 +57,9 @@ impl Ui {
     pub fn new(
         target: &EventLoopWindowTarget<UserEvent>,
         proxy: EventLoopProxy<UserEvent>,
+        lightweight: bool,
     ) -> Result<Self, String> {
-        let panel = if panel_supported() {
+        let panel = if panel_supported() && !lightweight {
             Some(panel::Panel::new(target, proxy.clone())?)
         } else {
             None
@@ -107,8 +108,14 @@ impl Ui {
         scale: f64,
         state: &UiState,
     ) -> Result<(), String> {
-        let Some(panel) = self.panel.as_mut() else {
+        if !panel_supported() {
             return self.show_main(target, Page::Servers, state);
+        }
+        if self.panel.is_none() {
+            self.panel = Some(panel::Panel::new(target, self.proxy.clone())?);
+        }
+        let Some(panel) = self.panel.as_mut() else {
+            return Err("panel is unavailable".to_string());
         };
         panel.show(anchor, monitor, scale);
         self.render(state);
@@ -147,6 +154,15 @@ impl Ui {
             panel.hide();
             self.last_hide = Some(Instant::now());
         }
+    }
+
+    pub fn drop_panel(&mut self) {
+        if let Some(panel) = self.panel.take() {
+            panel.hide();
+            self.last_hide = Some(Instant::now());
+            drop(panel);
+        }
+        self.panel_ready = false;
     }
 
     pub fn panel_visible(&self) -> bool {

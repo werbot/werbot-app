@@ -22,6 +22,7 @@ fn app(name: &str) -> (App, Receiver<PollCommand>, PathBuf) {
         terminal: None,
         poll_seconds: 60,
         theme: Theme::System,
+        lightweight: false,
     };
     let (commands, rx) = channel();
     let send: Arc<dyn Fn(UserEvent) + Send + Sync> = Arc::new(|_| {});
@@ -163,4 +164,36 @@ fn quit_returns_quit() {
 fn clear_logs_returns_state() {
     let (mut app, _, _) = app("clear-logs");
     assert_eq!(app.dispatch(Action::ClearLogs).unwrap(), Outcome::State);
+}
+
+#[test]
+fn lightweight_toggles_and_saves() {
+    let (mut app, _, dir) = app("lightweight");
+    assert!(!app.lightweight());
+
+    assert!(app.toggle_lightweight());
+    assert!(app.lightweight());
+    assert!(
+        config::load(&dir, &dir.join("werbot-tray"))
+            .unwrap()
+            .lightweight
+    );
+
+    assert!(!app.toggle_lightweight());
+    assert!(!app.lightweight());
+    assert!(
+        !config::load(&dir, &dir.join("werbot-tray"))
+            .unwrap()
+            .lightweight
+    );
+}
+
+#[test]
+fn lightweight_save_failure_keeps_state() {
+    let (mut app, _, dir) = app("lightweight-failure");
+    std::fs::create_dir_all(dir.join("config.json.tmp")).unwrap();
+
+    assert!(!app.toggle_lightweight());
+    assert!(!app.lightweight());
+    assert!(!dir.join("config.json.tmp").is_file());
 }

@@ -17,6 +17,7 @@ fn base(dir: &Path) -> Config {
         terminal: None,
         poll_seconds: 60,
         theme: Theme::System,
+        lightweight: false,
     }
 }
 
@@ -36,6 +37,7 @@ fn load_defaults_when_missing() {
     assert_eq!(cfg.terminal, None);
     assert_eq!(cfg.poll_seconds, 60);
     assert_eq!(cfg.theme, Theme::System);
+    assert!(!cfg.lightweight);
 }
 
 #[test]
@@ -47,6 +49,7 @@ fn load_full_file() {
         "terminal": ["alacritty", "-e"],
         "poll_seconds": 30,
         "theme": "dark",
+        "lightweight": true,
     });
     fs::write(dir.join("config.json"), file.to_string()).unwrap();
     let cfg = load(&dir, Path::new("/Applications/werbot-tray")).unwrap();
@@ -57,6 +60,7 @@ fn load_full_file() {
     );
     assert_eq!(cfg.poll_seconds, 30);
     assert_eq!(cfg.theme, Theme::Dark);
+    assert!(cfg.lightweight);
 }
 
 #[test]
@@ -132,6 +136,7 @@ fn saves_full_file() {
     let mut cfg = base(&dir);
     cfg.terminal = Some(vec!["alacritty".into(), "-e".into()]);
     cfg.poll_seconds = 120;
+    cfg.lightweight = true;
     save(&dir, &cfg).unwrap();
     let loaded = load(&dir, &dir.join("werbot-tray")).unwrap();
     assert_eq!(loaded, cfg);
