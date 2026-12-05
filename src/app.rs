@@ -8,6 +8,7 @@ use crate::action::Action;
 use crate::bridge::{self, BridgeError};
 use crate::cli::Cli;
 use crate::config::{self, Config};
+use crate::login;
 use crate::poll::{Event, PollCommand, PollUpdate, Snapshot};
 use crate::state::{self, Meta, UiState};
 use crate::tunnels::{TunnelEvent, Tunnels};
@@ -21,6 +22,10 @@ pub enum UserEvent {
     },
     Poll(PollUpdate),
     Tunnel(TunnelEvent),
+    Login {
+        seq: u64,
+        event: login::Event,
+    },
     Done(String),
     #[cfg(target_os = "macos")]
     Quit,
@@ -50,6 +55,9 @@ pub struct App {
     loading: bool,
     refreshing: bool,
     poll_error: Option<String>,
+    auth: Option<login::Auth>,
+    auth_job: Option<login::Job>,
+    auth_seq: u64,
 }
 
 impl App {
@@ -77,6 +85,9 @@ impl App {
             loading: true,
             refreshing: false,
             poll_error: None,
+            auth: None,
+            auth_job: None,
+            auth_seq: 0,
         }
     }
 
@@ -96,6 +107,8 @@ impl App {
                 autostart_available: self.autostart.is_some(),
                 lightweight: self.cfg.lightweight,
                 logging: self.cfg.logging,
+                default_server: self.cfg.default_server.clone(),
+                auth: self.auth.clone(),
             },
             &self.snap,
             &self.tunnels.list(),

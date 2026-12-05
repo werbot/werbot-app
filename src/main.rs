@@ -207,6 +207,13 @@ fn main() {
                     ui.render(&app.state());
                 }
             }
+            Event::UserEvent(UserEvent::Login { seq, event }) => {
+                let outcome = app.login_event(seq, event);
+                if let (Some(outcome), Some(ui)) = (outcome, ui.as_mut()) {
+                    let state = app.state();
+                    apply(outcome, View::Main, ui, target, &state, control_flow);
+                }
+            }
             Event::UserEvent(UserEvent::Done(body)) => app.done(body),
             #[cfg(target_os = "macos")]
             Event::UserEvent(UserEvent::Quit) => {
@@ -270,7 +277,10 @@ fn apply(
             }
         }
         Outcome::HidePanel => ui.hide_panel(),
-        Outcome::Toast(message) => ui.toast(view, &message),
+        Outcome::Toast(message) => {
+            ui.render(state);
+            ui.toast(view, &message);
+        }
         Outcome::Quit => *control_flow = ControlFlow::Exit,
         Outcome::Lightweight(enabled) => {
             ui.set_lightweight(enabled);

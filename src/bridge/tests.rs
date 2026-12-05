@@ -128,6 +128,18 @@ fn decodes_every_action() {
         (json!({"type":"copy_logs"}), Action::CopyLogs),
         (json!({"type":"clear_logs"}), Action::ClearLogs),
         (json!({"type":"add_server"}), Action::AddServer),
+        (
+            json!({"type":"login","server":"https://self.example.com"}),
+            Action::Login {
+                server: "https://self.example.com".into(),
+            },
+        ),
+        (json!({"type":"cancel_login"}), Action::CancelLogin),
+        (json!({"type":"open_login_url"}), Action::OpenLoginUrl),
+        (
+            json!({"type":"reset_default_server"}),
+            Action::ResetDefaultServer,
+        ),
         (json!({"type":"refresh"}), Action::Refresh),
         (json!({"type":"hide_panel"}), Action::HidePanel),
         (json!({"type":"quit"}), Action::Quit),
@@ -237,6 +249,12 @@ fn accepts_tunnels_and_resources_that_exist() {
         },
         Action::Logout {
             server: "https://w.example.com".into(),
+        },
+        Action::CancelLogin,
+        Action::OpenLoginUrl,
+        Action::ResetDefaultServer,
+        Action::Login {
+            server: "https://self.example.com".into(),
         },
         Action::OpenRequests {
             server: "https://w.example.com".into(),

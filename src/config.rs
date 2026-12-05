@@ -20,6 +20,7 @@ pub struct Config {
     pub theme: Theme,
     pub lightweight: bool,
     pub logging: bool,
+    pub default_server: String,
 }
 
 #[derive(Deserialize)]
@@ -31,6 +32,7 @@ struct FileConfig {
     theme: Option<Theme>,
     lightweight: Option<bool>,
     logging: Option<bool>,
+    default_server: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -42,6 +44,7 @@ struct SavedConfig<'a> {
     theme: Theme,
     lightweight: bool,
     logging: bool,
+    default_server: &'a str,
 }
 
 pub fn dir() -> Option<PathBuf> {
@@ -63,6 +66,7 @@ pub fn load(dir: &Path, exe: &Path) -> Result<Config, String> {
             theme: None,
             lightweight: None,
             logging: None,
+            default_server: None,
         },
         Err(err) => return Err(format!("config.json: {err}")),
     };
@@ -91,6 +95,12 @@ pub fn load(dir: &Path, exe: &Path) -> Result<Config, String> {
     if poll_seconds > 3600 {
         return Err("poll_seconds must be at most 3600".to_string());
     }
+    let default_server = match file.default_server {
+        Some(server) => {
+            crate::login::normalize(&server).map_err(|err| format!("default_server: {err}"))?
+        }
+        None => crate::login::CLOUD.to_string(),
+    };
     Ok(Config {
         werbot_path,
         terminal: file.terminal,
@@ -98,6 +108,7 @@ pub fn load(dir: &Path, exe: &Path) -> Result<Config, String> {
         theme: file.theme.unwrap_or_default(),
         lightweight: file.lightweight.unwrap_or(false),
         logging: file.logging.unwrap_or(true),
+        default_server,
     })
 }
 
@@ -112,6 +123,7 @@ pub fn save(dir: &Path, cfg: &Config) -> Result<(), String> {
         theme: cfg.theme,
         lightweight: cfg.lightweight,
         logging: cfg.logging,
+        default_server: &cfg.default_server,
     };
     let text = serde_json::to_vec_pretty(&body).map_err(|err| format!("config.json: {err}"))?;
 

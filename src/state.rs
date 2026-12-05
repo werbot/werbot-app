@@ -20,6 +20,8 @@ pub struct Meta {
     pub autostart_available: bool,
     pub lightweight: bool,
     pub logging: bool,
+    pub default_server: String,
+    pub auth: Option<crate::login::Auth>,
 }
 
 #[derive(Serialize)]
@@ -41,6 +43,8 @@ pub struct UiState {
     pub autostart_available: bool,
     pub lightweight: bool,
     pub logging: bool,
+    pub default_server: String,
+    pub auth: Option<crate::login::Auth>,
     pub servers: Vec<ServerView>,
     pub tunnels: Vec<TunnelView>,
 }
@@ -108,6 +112,8 @@ pub fn build(meta: Meta, snap: &Snapshot, tunnels: &[Tunnel]) -> UiState {
         autostart_available: meta.autostart_available,
         lightweight: meta.lightweight,
         logging: meta.logging,
+        default_server: meta.default_server,
+        auth: meta.auth,
         servers: snap
             .iter()
             .map(|(server, state)| server_view(server, state))

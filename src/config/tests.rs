@@ -19,6 +19,7 @@ fn base(dir: &Path) -> Config {
         theme: Theme::System,
         lightweight: false,
         logging: true,
+        default_server: crate::login::CLOUD.into(),
     }
 }
 
@@ -40,6 +41,7 @@ fn load_defaults_when_missing() {
     assert_eq!(cfg.theme, Theme::System);
     assert!(!cfg.lightweight);
     assert!(cfg.logging);
+    assert_eq!(cfg.default_server, crate::login::CLOUD);
 }
 
 #[test]
@@ -53,6 +55,7 @@ fn load_full_file() {
         "theme": "dark",
         "lightweight": true,
         "logging": false,
+        "default_server": "https://self.example.com",
     });
     fs::write(dir.join("config.json"), file.to_string()).unwrap();
     let cfg = load(&dir, Path::new("/Applications/werbot-tray")).unwrap();
@@ -65,6 +68,27 @@ fn load_full_file() {
     assert_eq!(cfg.theme, Theme::Dark);
     assert!(cfg.lightweight);
     assert!(!cfg.logging);
+    assert_eq!(cfg.default_server, "https://self.example.com");
+}
+
+#[test]
+fn normalizes_default_server() {
+    let dir = temp("default-server-normalized");
+    fs::write(
+        dir.join("config.json"),
+        r#"{"default_server":"werbot.net/"}"#,
+    )
+    .unwrap();
+    let cfg = load(&dir, &dir.join("werbot-tray")).unwrap();
+    assert_eq!(cfg.default_server, crate::login::CLOUD);
+}
+
+#[test]
+fn rejects_invalid_default_server() {
+    let dir = temp("default-server-invalid");
+    fs::write(dir.join("config.json"), r#"{"default_server":"ftp://x"}"#).unwrap();
+    let err = load(&dir, &dir.join("werbot-tray")).unwrap_err();
+    assert!(err.starts_with("default_server: "), "{err}");
 }
 
 #[test]
@@ -142,6 +166,7 @@ fn saves_full_file() {
     cfg.poll_seconds = 120;
     cfg.lightweight = true;
     cfg.logging = false;
+    cfg.default_server = "https://self.example.com".into();
     save(&dir, &cfg).unwrap();
     let loaded = load(&dir, &dir.join("werbot-tray")).unwrap();
     assert_eq!(loaded, cfg);

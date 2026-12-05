@@ -21,6 +21,8 @@ fn meta() -> Meta {
         autostart_available: true,
         lightweight: false,
         logging: true,
+        default_server: crate::login::CLOUD.into(),
+        auth: None,
     }
 }
 
@@ -67,6 +69,8 @@ fn serializes_camel_case_keys() {
     assert_eq!(state["autostartAvailable"], json!(true));
     assert_eq!(state["lightweight"], json!(false));
     assert_eq!(state["logging"], json!(true));
+    assert_eq!(state["defaultServer"], json!(crate::login::CLOUD));
+    assert_eq!(state["auth"], Value::Null);
     let server = &state["servers"][0];
     assert_eq!(server["tokenExpires"], json!("2026-12-04T12:00:00Z"));
     assert_eq!(server["certificateExpires"], json!("2026-12-11T12:00:00Z"));
