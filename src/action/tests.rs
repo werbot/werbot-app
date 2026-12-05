@@ -1,0 +1,90 @@
+use super::*;
+
+fn resource(name: &str, kinds: &[&str], access: &str, requestable: bool) -> Resource {
+    Resource {
+        name: name.into(),
+        kinds: kinds.iter().map(|kind| kind.to_string()).collect(),
+        access: access.into(),
+        requestable,
+        resource_type: None,
+        gateway: None,
+    }
+}
+
+#[test]
+fn terminal_only_gets_terminal() {
+    assert_eq!(
+        resource_actions(&resource("pg", &["terminal"], "yes", false)),
+        vec![ResourceAction::Terminal]
+    );
+}
+
+#[test]
+fn stream_gets_terminal_then_connect() {
+    assert_eq!(
+        resource_actions(&resource("pg", &["stream"], "yes", false)),
+        vec![ResourceAction::Terminal, ResourceAction::Connect]
+    );
+}
+
+#[test]
+fn datagram_gets_connect_only() {
+    assert_eq!(
+        resource_actions(&resource("pg", &["datagram"], "yes", false)),
+        vec![ResourceAction::Connect]
+    );
+}
+
+#[test]
+fn exec_gets_terminal() {
+    assert_eq!(
+        resource_actions(&resource("pg", &["exec"], "yes", false)),
+        vec![ResourceAction::Terminal]
+    );
+}
+
+#[test]
+fn requestable_request_gets_request() {
+    assert_eq!(
+        resource_actions(&resource("pg", &[], "request", true)),
+        vec![ResourceAction::Request]
+    );
+}
+
+#[test]
+fn non_requestable_request_gets_nothing() {
+    assert_eq!(
+        resource_actions(&resource("pg", &[], "request", false)),
+        vec![]
+    );
+}
+
+#[test]
+fn no_access_gets_nothing() {
+    assert_eq!(
+        resource_actions(&resource("pg", &["terminal"], "no", false)),
+        vec![]
+    );
+}
+
+#[test]
+fn invalid_name_gets_nothing() {
+    assert_eq!(
+        resource_actions(&resource("PG; rm -rf ~", &["terminal"], "yes", false)),
+        vec![]
+    );
+    assert_eq!(
+        resource_actions(&resource("", &["terminal"], "yes", false)),
+        vec![]
+    );
+}
+
+#[test]
+fn action_names_are_stable() {
+    assert_eq!(ResourceAction::Terminal.as_str(), "terminal");
+    assert_eq!(ResourceAction::Connect.as_str(), "connect");
+    assert_eq!(ResourceAction::Request.as_str(), "request");
+    assert_eq!(Page::Servers.as_str(), "servers");
+    assert_eq!(Page::Tunnels.as_str(), "tunnels");
+    assert_eq!(Page::Settings.as_str(), "settings");
+}

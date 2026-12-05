@@ -1,0 +1,237 @@
+use std::time::{Duration, Instant};
+
+use tao::event::WindowEvent;
+use tao::event_loop::{EventLoopProxy, EventLoopWindowTarget};
+use tao::window::WindowId;
+
+use crate::action::Page;
+use crate::app::UserEvent;
+use crate::state::UiState;
+
+mod main_window;
+pub mod panel;
+mod webview;
+
+pub use main_window::MainWindow;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum View {
+    Panel,
+    Main,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TrayAction {
+    Show,
+    Hide,
+    Ignore,
+}
+
+pub const HIDE_GUARD: Duration = Duration::from_millis(250);
+
+pub fn tray_action(visible: bool, last_hide: Option<Instant>, now: Instant) -> TrayAction {
+    if visible {
+        TrayAction::Hide
+    } else if last_hide.is_some_and(|last| now.duration_since(last) < HIDE_GUARD) {
+        TrayAction::Ignore
+    } else {
+        TrayAction::Show
+    }
+}
+
+pub fn panel_supported() -> bool {
+    cfg!(any(target_os = "macos", target_os = "windows"))
+}
+
+pub struct Ui {
+    panel: Option<panel::Panel>,
+    main: Option<MainWindow>,
+    panel_ready: bool,
+    main_ready: bool,
+    last_hide: Option<Instant>,
+    page: Page,
+    proxy: EventLoopProxy<UserEvent>,
+}
+
+impl Ui {
+    pub fn new(
+        target: &EventLoopWindowTarget<UserEvent>,
+        proxy: EventLoopProxy<UserEvent>,
+    ) -> Result<Self, String> {
+        let panel = if panel_supported() {
+            Some(panel::Panel::new(target, proxy.clone())?)
+        } else {
+            None
+        };
+        Ok(Self {
+            panel,
+            main: None,
+            panel_ready: false,
+            main_ready: false,
+            last_hide: None,
+            page: Page::Servers,
+            proxy,
+        })
+    }
+
+    pub fn render(&self, state: &UiState) {
+        let script = state_script(state);
+        if self.panel_ready {
+            eval(self.panel.as_ref().map(panel::Panel::webview), &script);
+        }
+        if self.main_ready {
+            eval(self.main.as_ref().map(MainWindow::webview), &script);
+        }
+    }
+
+    pub fn ready(&mut self, view: View, state: &UiState) {
+        let script = state_script(state);
+        match view {
+            View::Panel => {
+                self.panel_ready = true;
+                eval(self.panel.as_ref().map(panel::Panel::webview), &script);
+            }
+            View::Main => {
+                self.main_ready = true;
+                eval(self.main.as_ref().map(MainWindow::webview), &script);
+                self.open_page();
+            }
+        }
+    }
+
+    pub fn activate(
+        &mut self,
+        target: &EventLoopWindowTarget<UserEvent>,
+        anchor: panel::Area,
+        monitor: panel::Area,
+        scale: f64,
+        state: &UiState,
+    ) -> Result<(), String> {
+        let Some(panel) = self.panel.as_mut() else {
+            return self.show_main(target, Page::Servers, state);
+        };
+        panel.show(anchor, monitor, scale);
+        self.render(state);
+        Ok(())
+    }
+
+    pub fn resize_panel(&mut self, height: u32) {
+        if let Some(panel) = self.panel.as_mut() {
+            panel.resize(height);
+        }
+    }
+
+    pub fn show_main(
+        &mut self,
+        target: &EventLoopWindowTarget<UserEvent>,
+        page: Page,
+        state: &UiState,
+    ) -> Result<(), String> {
+        self.page = page;
+        if self.main.is_none() {
+            self.main = Some(MainWindow::new(target, self.proxy.clone())?);
+        }
+        let Some(main) = self.main.as_ref() else {
+            return Ok(());
+        };
+        main.show();
+        if self.main_ready {
+            eval(Some(main.webview()), &state_script(state));
+            self.open_page();
+        }
+        Ok(())
+    }
+
+    pub fn hide_panel(&mut self) {
+        if let Some(panel) = self.panel.as_ref() {
+            panel.hide();
+            self.last_hide = Some(Instant::now());
+        }
+    }
+
+    pub fn panel_visible(&self) -> bool {
+        self.panel.as_ref().is_some_and(panel::Panel::is_visible)
+    }
+
+    pub fn last_hide(&self) -> Option<Instant> {
+        self.last_hide
+    }
+
+    pub fn toast(&self, view: View, message: &str) {
+        let message = serde_json::to_string(message).unwrap_or_else(|_| "\"\"".to_string());
+        let script = format!("window.werbot.toast({message});");
+        match view {
+            View::Panel if self.panel_ready => {
+                eval(self.panel.as_ref().map(panel::Panel::webview), &script);
+            }
+            View::Main if self.main_ready => {
+                eval(self.main.as_ref().map(MainWindow::webview), &script);
+            }
+            _ => {}
+        }
+    }
+
+    pub fn window_event(&mut self, id: WindowId, event: &WindowEvent<'_>) {
+        match event {
+            WindowEvent::CloseRequested => {
+                if self.is_panel(Some(id)) {
+                    self.hide_panel();
+                } else if self.is_main(Some(id))
+                    && let Some(main) = self.main.as_ref()
+                {
+                    main.hide();
+                }
+            }
+            WindowEvent::Focused(false) => {
+                if self.is_panel(Some(id))
+                    && self.panel.as_ref().is_some_and(panel::Panel::is_visible)
+                {
+                    self.hide_panel();
+                }
+            }
+            WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
+                if self.is_panel(Some(id))
+                    && let Some(panel) = self.panel.as_mut()
+                {
+                    panel.rescale(*scale_factor);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn open_page(&self) {
+        let page =
+            serde_json::to_string(self.page.as_str()).unwrap_or_else(|_| "\"servers\"".into());
+        let script = format!("window.werbot.openPage({page});");
+        eval(self.main.as_ref().map(MainWindow::webview), &script);
+    }
+
+    fn is_panel(&self, id: Option<WindowId>) -> bool {
+        id.is_some_and(|id| self.panel.as_ref().is_some_and(|panel| panel.id() == id))
+    }
+
+    fn is_main(&self, id: Option<WindowId>) -> bool {
+        id.is_some_and(|id| self.main.as_ref().is_some_and(|main| main.id() == id))
+    }
+}
+
+fn state_script(state: &UiState) -> String {
+    let json = serde_json::to_string(state).unwrap_or_else(|_| "null".into());
+    format!("window.werbot.setState({json});")
+}
+
+fn eval(webview: Option<&wry::WebView>, script: &str) {
+    if let Some(webview) = webview
+        && let Err(err) = webview.evaluate_script(script)
+    {
+        #[cfg(debug_assertions)]
+        eprintln!("werbot-tray: script: {err}");
+        #[cfg(not(debug_assertions))]
+        let _ = err;
+    }
+}
+
+#[cfg(test)]
+#[path = "tests.rs"]
+mod tests;

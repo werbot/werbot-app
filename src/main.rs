@@ -1,28 +1,38 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod action;
 mod app;
+mod assets;
 mod autostart;
+mod bridge;
 mod cli;
 mod config;
 mod icon;
 mod instance;
-mod menu;
 mod notify;
 mod poll;
+mod state;
 mod term;
 mod tunnels;
+mod ui;
 
+#[cfg(target_os = "macos")]
+mod app_menu;
+
+use std::sync::Arc;
 use std::sync::mpsc::channel;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tao::event::{Event, StartCause};
-use tao::event_loop::{ControlFlow, EventLoopBuilder};
-use tray_icon::TrayIcon;
-use tray_icon::menu::{Menu, MenuEvent};
+use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopWindowTarget};
+use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconEvent};
 
-use crate::app::{App, UserEvent};
+use crate::app::{App, Outcome, UserEvent};
+use crate::bridge::Message;
 use crate::cli::{Cli, MIN_WERBOT, check_version};
 use crate::tunnels::Tunnels;
+use crate::ui::panel::Area;
+use crate::ui::{TrayAction, Ui, View, tray_action};
 
 fn main() {
     let Some(dir) = config::dir() else {
@@ -56,22 +66,40 @@ fn main() {
         event_loop.set_activation_policy(ActivationPolicy::Accessory);
     }
     let proxy = event_loop.create_proxy();
-    MenuEvent::set_event_handler(Some({
+
+    TrayIconEvent::set_event_handler(Some({
         let proxy = proxy.clone();
         move |event| {
-            let _ = proxy.send_event(UserEvent::Menu(event));
+            if let TrayIconEvent::Click {
+                rect,
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                let _ = proxy.send_event(UserEvent::Tray(rect));
+            }
         }
     }));
 
-    let (wake, wake_rx) = channel();
+    #[cfg(target_os = "macos")]
+    let app_menu = match app_menu::install(proxy.clone()) {
+        Ok(menu) => Some(menu),
+        Err(err) => {
+            notify::show(&format!("app menu: {err}"));
+            None
+        }
+    };
+
+    let (commands, command_rx) = channel();
     poll::spawn(
         cli.clone(),
         Duration::from_secs(cfg.poll_seconds),
-        wake_rx,
+        command_rx,
         {
             let proxy = proxy.clone();
-            move |snapshot, events| {
-                let _ = proxy.send_event(UserEvent::Poll(snapshot, events));
+            move |update| {
+                let _ = proxy.send_event(UserEvent::Poll(update));
             }
         },
     );
@@ -81,43 +109,206 @@ fn main() {
             let _ = proxy.send_event(UserEvent::Tunnel(event));
         }
     });
-    let mut app = App::new(cfg, cli, tunnels, wake, proxy, autostart);
-    let mut tray: Option<TrayIcon> = None;
+    let send: Arc<dyn Fn(UserEvent) + Send + Sync> = Arc::new({
+        let proxy = proxy.clone();
+        move |event| {
+            let _ = proxy.send_event(event);
+        }
+    });
+    let mut app = App::new(dir, cfg, cli, version, tunnels, commands, send, autostart);
 
-    event_loop.run(move |event, _, control_flow| {
+    let mut tray: Option<TrayIcon> = None;
+    let mut ui: Option<Ui> = None;
+
+    event_loop.run(move |event, target, control_flow| {
         *control_flow = ControlFlow::Wait;
         match event {
-            Event::NewEvents(StartCause::Init) => match build_tray(app.menu()) {
-                Ok(icon) => tray = Some(icon),
-                Err(err) => {
-                    notify::show(&format!("tray icon: {err}"));
-                    *control_flow = ControlFlow::Exit;
+            Event::NewEvents(StartCause::Init) => {
+                #[cfg(target_os = "macos")]
+                if let Some(menu) = &app_menu {
+                    menu.init_for_nsapp();
                 }
-            },
-            Event::UserEvent(event) => {
-                if let Some((menu, quit)) = app.handle(event) {
-                    if let Some(tray) = &tray {
-                        tray.set_menu(Some(Box::new(menu)));
+                match build_tray() {
+                    Ok(icon) => tray = Some(icon),
+                    Err(err) => {
+                        notify::show(&format!("tray icon: {err}"));
+                        *control_flow = ControlFlow::Exit;
+                        return;
                     }
-                    if quit {
+                }
+                match Ui::new(target, proxy.clone()) {
+                    Ok(created) => ui = Some(created),
+                    Err(err) => {
+                        notify::show(&format!("ui: {err}"));
                         *control_flow = ControlFlow::Exit;
                     }
                 }
+            }
+            Event::WindowEvent {
+                window_id, event, ..
+            } => {
+                if let Some(ui) = ui.as_mut() {
+                    ui.window_event(window_id, &event);
+                }
+            }
+            Event::UserEvent(UserEvent::Ipc { view, body }) => {
+                handle_ipc(&mut app, ui.as_mut(), target, view, &body, control_flow);
+            }
+            Event::UserEvent(UserEvent::Tray(rect)) => {
+                let Some(ui) = ui.as_mut() else {
+                    return;
+                };
+                let now = Instant::now();
+                match tray_action(ui.panel_visible(), ui.last_hide(), now) {
+                    TrayAction::Hide => ui.hide_panel(),
+                    TrayAction::Ignore => {}
+                    TrayAction::Show => {
+                        let (anchor, monitor, scale) = match geometry(target, rect) {
+                            Some((anchor, monitor, scale)) => (anchor, monitor, scale),
+                            None => {
+                                notify::show("cannot locate the monitor");
+                                return;
+                            }
+                        };
+                        let state = app.state();
+                        if let Err(err) = ui.activate(target, anchor, monitor, scale, &state) {
+                            notify::show(&err);
+                        }
+                    }
+                }
+            }
+            Event::UserEvent(UserEvent::Poll(update)) => {
+                app.poll(update);
+                if let Some(ui) = ui.as_ref() {
+                    ui.render(&app.state());
+                }
+            }
+            Event::UserEvent(UserEvent::Tunnel(event)) => {
+                app.tunnel(event);
+                if let Some(ui) = ui.as_ref() {
+                    ui.render(&app.state());
+                }
+            }
+            Event::UserEvent(UserEvent::Done(body)) => app.done(body),
+            Event::UserEvent(UserEvent::Quit) => {
+                app.quit();
+                *control_flow = ControlFlow::Exit;
+            }
+            Event::LoopDestroyed => {
+                drop(ui.take());
+                drop(tray.take());
             }
             _ => {}
         }
     });
 }
 
-fn build_tray(menu: Menu) -> Result<TrayIcon, tray_icon::Error> {
+fn handle_ipc(
+    app: &mut App,
+    ui: Option<&mut Ui>,
+    target: &EventLoopWindowTarget<UserEvent>,
+    view: View,
+    body: &str,
+    control_flow: &mut ControlFlow,
+) {
+    let Some(ui) = ui else {
+        return;
+    };
+    match bridge::decode(body) {
+        Ok(Message::Ready) => ui.ready(view, &app.state()),
+        Ok(Message::Resize { height }) => {
+            if view == View::Panel {
+                ui.resize_panel(height);
+            }
+        }
+        Ok(Message::Action(action)) => match app.dispatch(action) {
+            Ok(outcome) => {
+                let state = app.state();
+                apply(outcome, view, ui, target, &state, control_flow);
+            }
+            Err(err) => debug_log(&format!("action: {err}")),
+        },
+        Err(err) => debug_log(&format!("ipc: {err}")),
+    }
+}
+
+fn apply(
+    outcome: Outcome,
+    view: View,
+    ui: &mut Ui,
+    target: &EventLoopWindowTarget<UserEvent>,
+    state: &crate::state::UiState,
+    control_flow: &mut ControlFlow,
+) {
+    match outcome {
+        Outcome::None => {}
+        Outcome::State => ui.render(state),
+        Outcome::OpenMain(page) => {
+            ui.hide_panel();
+            if let Err(err) = ui.show_main(target, page, state) {
+                notify::show(&err);
+            }
+        }
+        Outcome::HidePanel => ui.hide_panel(),
+        Outcome::Toast(message) => ui.toast(view, &message),
+        Outcome::Quit => *control_flow = ControlFlow::Exit,
+    }
+}
+
+fn geometry(
+    target: &EventLoopWindowTarget<UserEvent>,
+    rect: tray_icon::Rect,
+) -> Option<(Area, Area, f64)> {
+    let raw = Area {
+        x: rect.position.x,
+        y: rect.position.y,
+        width: rect.size.width as f64,
+        height: rect.size.height as f64,
+    };
+    let has_icon = raw.width > 0.0 && raw.height > 0.0;
+    let monitor = if has_icon {
+        target.monitor_from_point(raw.x + raw.width / 2.0, raw.y + raw.height / 2.0)
+    } else {
+        None
+    }
+    .or_else(|| target.primary_monitor())?;
+    let position = monitor.position();
+    let size = monitor.size();
+    let area = Area {
+        x: position.x as f64,
+        y: position.y as f64,
+        width: size.width as f64,
+        height: size.height as f64,
+    };
+    let anchor = if has_icon {
+        raw
+    } else {
+        Area {
+            x: area.x + area.width,
+            y: area.y,
+            width: 0.0,
+            height: 0.0,
+        }
+    };
+    Some((anchor, area, monitor.scale_factor()))
+}
+
+fn build_tray() -> Result<TrayIcon, tray_icon::Error> {
     let builder = tray_icon::TrayIconBuilder::new()
-        .with_menu(Box::new(menu))
-        .with_tooltip("werbot");
+        .with_tooltip("werbot")
+        .with_menu_on_left_click(false);
     #[cfg(target_os = "macos")]
     let builder = builder.with_icon_templated(icon::icon());
     #[cfg(not(target_os = "macos"))]
     let builder = builder.with_icon(icon::icon());
     builder.build()
+}
+
+fn debug_log(message: &str) {
+    #[cfg(debug_assertions)]
+    eprintln!("werbot-tray: {message}");
+    #[cfg(not(debug_assertions))]
+    let _ = message;
 }
 
 fn fail(message: &str) -> ! {

@@ -7,6 +7,9 @@ use crate::cli::{Cli, CliError, Profile, Request, Resource};
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ServerState {
     pub login: String,
+    pub organization: Option<String>,
+    pub token_expires: Option<String>,
+    pub certificate_expires: Option<String>,
     pub expired: bool,
     pub error: Option<String>,
     pub resources: Vec<Resource>,
@@ -14,6 +17,14 @@ pub struct ServerState {
 }
 
 pub type Snapshot = BTreeMap<String, ServerState>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PollCommand {
+    Wake,
+    SetInterval(Duration),
+}
+
+pub type PollUpdate = Result<(Snapshot, Vec<Event>), String>;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
@@ -62,6 +73,9 @@ pub fn merge(
         let prev = prev.cloned().unwrap_or_default();
         ServerState {
             login: p.login.clone(),
+            organization: p.organization.clone(),
+            token_expires: p.token_expires.clone(),
+            certificate_expires: p.certificate_expires.clone(),
             expired,
             error,
             resources: prev.resources,
@@ -70,6 +84,9 @@ pub fn merge(
     } else {
         ServerState {
             login: p.login.clone(),
+            organization: p.organization.clone(),
+            token_expires: p.token_expires.clone(),
+            certificate_expires: p.certificate_expires.clone(),
             expired: false,
             error: None,
             resources: ls.unwrap_or_default(),
@@ -164,26 +181,44 @@ pub fn poll_once(cli: &Cli, prev: &Snapshot) -> Result<Snapshot, CliError> {
     Ok(snapshot)
 }
 
+pub fn run_with(
+    mut poll: impl FnMut(Option<&Snapshot>) -> Result<Snapshot, CliError>,
+    mut every: Duration,
+    commands: Receiver<PollCommand>,
+    mut send: impl FnMut(PollUpdate),
+) {
+    let mut prev: Option<Snapshot> = None;
+    loop {
+        match poll(prev.as_ref()) {
+            Ok(snapshot) => {
+                let events = diff(prev.as_ref(), &snapshot);
+                prev = Some(snapshot.clone());
+                send(Ok((snapshot, events)));
+            }
+            Err(err) => send(Err(err.to_string())),
+        }
+        match commands.recv_timeout(every) {
+            Ok(PollCommand::Wake) => {}
+            Ok(PollCommand::SetInterval(interval)) => every = interval,
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => break,
+        }
+    }
+}
+
 pub fn spawn(
     cli: Cli,
     every: Duration,
-    wake: Receiver<()>,
-    send: impl Fn(Snapshot, Vec<Event>) + Send + 'static,
+    commands: Receiver<PollCommand>,
+    send: impl Fn(PollUpdate) + Send + 'static,
 ) {
     std::thread::spawn(move || {
-        let mut prev: Option<Snapshot> = None;
-        let empty = Snapshot::new();
-        loop {
-            if let Ok(snapshot) = poll_once(&cli, prev.as_ref().unwrap_or(&empty)) {
-                let events = diff(prev.as_ref(), &snapshot);
-                prev = Some(snapshot.clone());
-                send(snapshot, events);
-            }
-            match wake.recv_timeout(every) {
-                Ok(()) | Err(RecvTimeoutError::Timeout) => {}
-                Err(RecvTimeoutError::Disconnected) => break,
-            }
-        }
+        run_with(
+            |prev| poll_once(&cli, prev.unwrap_or(&Snapshot::new())),
+            every,
+            commands,
+            send,
+        );
     });
 }
 

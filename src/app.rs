@@ -1,198 +1,195 @@
-use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::mpsc::Sender;
 
 use auto_launch::AutoLaunch;
-use tao::event_loop::EventLoopProxy;
-use tray_icon::menu::{Menu, MenuEvent, MenuId};
 
+use crate::action::Action;
+use crate::bridge::{self, BridgeError};
 use crate::cli::Cli;
-use crate::config::Config;
-use crate::menu::{self, Action};
-use crate::notify;
-use crate::poll::{Event, Snapshot};
-use crate::term;
+use crate::config::{self, Config};
+use crate::poll::{Event, PollCommand, PollUpdate, Snapshot};
+use crate::state::{self, Meta, UiState};
 use crate::tunnels::{TunnelEvent, Tunnels};
+use crate::ui::View;
 
-#[derive(Debug)]
 pub enum UserEvent {
-    Menu(MenuEvent),
-    Poll(Snapshot, Vec<Event>),
+    Tray(tray_icon::Rect),
+    Ipc { view: View, body: String },
+    Poll(PollUpdate),
     Tunnel(TunnelEvent),
     Done(String),
+    Quit,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Outcome {
+    None,
+    State,
+    OpenMain(crate::action::Page),
+    HidePanel,
+    Toast(String),
+    Quit,
 }
 
 pub struct App {
+    dir: PathBuf,
     cfg: Config,
     cli: Cli,
+    werbot_version: String,
     snap: Snapshot,
     tunnels: Tunnels,
-    actions: HashMap<MenuId, Action>,
-    wake: Sender<()>,
-    proxy: EventLoopProxy<UserEvent>,
+    commands: Sender<PollCommand>,
+    send: Arc<dyn Fn(UserEvent) + Send + Sync>,
     autostart: Option<AutoLaunch>,
+    loading: bool,
+    refreshing: bool,
+    poll_error: Option<String>,
 }
 
 impl App {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
+        dir: PathBuf,
         cfg: Config,
         cli: Cli,
+        werbot_version: String,
         tunnels: Tunnels,
-        wake: Sender<()>,
-        proxy: EventLoopProxy<UserEvent>,
+        commands: Sender<PollCommand>,
+        send: Arc<dyn Fn(UserEvent) + Send + Sync>,
         autostart: Option<AutoLaunch>,
     ) -> Self {
         Self {
+            dir,
             cfg,
             cli,
+            werbot_version,
             snap: Snapshot::new(),
             tunnels,
-            actions: HashMap::new(),
-            wake,
-            proxy,
+            commands,
+            send,
             autostart,
+            loading: true,
+            refreshing: false,
+            poll_error: None,
         }
     }
 
-    pub fn menu(&mut self) -> Menu {
-        let autostart = self
-            .autostart
-            .as_ref()
-            .and_then(|launcher| launcher.is_enabled().ok())
-            .unwrap_or(false);
-        let (menu, actions) = menu::build(&self.snap, &self.tunnels.list(), autostart);
-        self.actions = actions;
-        menu
+    pub fn state(&self) -> UiState {
+        let mut ui = state::build(
+            Meta {
+                app_version: env!("CARGO_PKG_VERSION").to_string(),
+                werbot_version: self.werbot_version.clone(),
+                werbot_path: self.cfg.werbot_path.display().to_string(),
+                config_path: config::path(&self.dir).display().to_string(),
+                poll_seconds: self.cfg.poll_seconds,
+                theme: self.cfg.theme,
+                terminal: self.cfg.terminal.clone(),
+                autostart: self.autostart_enabled(),
+                autostart_available: self.autostart.is_some(),
+            },
+            &self.snap,
+            &self.tunnels.list(),
+        );
+        ui.loading = self.loading;
+        ui.refreshing = self.refreshing;
+        ui.poll_error = self.poll_error.clone();
+        ui
     }
 
-    pub fn handle(&mut self, ev: UserEvent) -> Option<(Menu, bool)> {
-        match ev {
-            UserEvent::Menu(event) => {
-                let action = self.actions.get(event.id()).cloned()?;
-                match action {
-                    Action::OpenTerminal { server, resource } => {
-                        self.open_terminal(&server, &["ssh", &resource]);
-                    }
-                    Action::RequestAccess { server, resource } => {
-                        self.open_terminal(&server, &["request", &resource]);
-                    }
-                    Action::Connect { server, resource } => {
-                        if let Err(err) = self.tunnels.start(&self.cli, &server, &resource) {
-                            notify::show(&err);
-                        }
-                        return None;
-                    }
-                    Action::CopyAddress(addr) => self.copy(&addr),
-                    Action::StopTunnel(id) => {
-                        self.tunnels.stop(id);
-                        return None;
-                    }
-                    Action::OpenRequests(server) => self.open_url(requests_url(&server)),
-                    Action::Relogin(server) => {
-                        self.auth(server, "login", "Logged in to");
-                        return None;
-                    }
-                    Action::Logout(server) => {
-                        self.auth(server, "logout", "Logged out of");
-                        return None;
-                    }
-                    Action::AddServer => {
-                        if let Err(err) = term::open(
-                            self.cfg.terminal.as_deref(),
-                            &self.cfg.werbot_path,
-                            None,
-                            &["login"],
-                        ) {
-                            notify::show(&err);
-                        }
-                    }
-                    Action::ToggleAutostart => {
-                        self.toggle_autostart();
-                        return Some((self.menu(), false));
-                    }
-                    Action::Quit => {
-                        self.tunnels.stop_all();
-                        return Some((self.menu(), true));
-                    }
-                }
-            }
-            UserEvent::Poll(snapshot, events) => {
+    pub fn dispatch(&mut self, action: Action) -> Result<Outcome, BridgeError> {
+        let action = bridge::authorize(action, &self.snap, &self.tunnels.list())?;
+        Ok(self.exec(action))
+    }
+
+    pub fn poll(&mut self, update: PollUpdate) {
+        self.loading = false;
+        self.refreshing = false;
+        match update {
+            Ok((snapshot, events)) => {
                 self.snap = snapshot;
+                self.poll_error = None;
                 for event in &events {
                     match event {
                         Event::ApprovalWanted { server, .. } => {
-                            notify::show_with_link(&notify::text(event), requests_url(server));
+                            crate::notify::show_with_link(
+                                &crate::notify::text(event),
+                                requests_url(server),
+                            );
                         }
-                        _ => notify::show(&notify::text(event)),
+                        _ => crate::notify::show(&crate::notify::text(event)),
                     }
                 }
-                return Some((self.menu(), false));
             }
-            UserEvent::Tunnel(event) => {
-                if let Some((resource, last)) = self.tunnels.on_event(&event) {
-                    notify::show(&notify::tunnel_closed(&resource, &last));
-                }
-                return Some((self.menu(), false));
-            }
-            UserEvent::Done(body) => notify::show(&body),
-        }
-        None
-    }
-
-    fn open_terminal(&self, server: &str, args: &[&str]) {
-        if let Err(err) = term::open(
-            self.cfg.terminal.as_deref(),
-            &self.cfg.werbot_path,
-            Some(server),
-            args,
-        ) {
-            notify::show(&err);
+            Err(err) => self.poll_error = Some(err),
         }
     }
 
-    fn open_url(&self, url: String) {
-        if let Err(err) = open::that_detached(url) {
-            notify::show(&err.to_string());
+    pub fn tunnel(&mut self, event: TunnelEvent) {
+        if let Some((resource, last)) = self.tunnels.on_event(&event) {
+            crate::notify::show(&crate::notify::tunnel_closed(&resource, &last));
         }
     }
 
-    fn copy(&self, addr: &str) {
-        let copied = arboard::Clipboard::new()
-            .and_then(|mut clipboard| clipboard.set_text(addr.to_string()));
-        if let Err(err) = copied {
-            notify::show(&err.to_string());
-        }
+    pub fn done(&self, body: String) {
+        crate::notify::show(&body);
     }
 
-    fn auth(&self, server: String, command: &'static str, done: &'static str) {
-        let cli = self.cli.clone();
-        let proxy = self.proxy.clone();
-        let wake = self.wake.clone();
-        std::thread::spawn(move || {
-            let body = match cli.run_auth(Some(&server), &[command]) {
-                Ok(_) => format!("{done} {server}"),
-                Err(err) => format!("{server}: {err}"),
-            };
-            let _ = proxy.send_event(UserEvent::Done(body));
-            let _ = wake.send(());
-        });
+    pub fn quit(&mut self) -> Outcome {
+        self.tunnels.stop_all();
+        Outcome::Quit
     }
 
-    fn toggle_autostart(&self) {
-        let Some(launcher) = &self.autostart else {
-            return;
-        };
-        let enabled = launcher.is_enabled().unwrap_or(false);
-        let toggled = if enabled {
-            launcher.disable()
-        } else {
-            launcher.enable()
-        };
-        if let Err(err) = toggled {
-            notify::show(&err.to_string());
-        }
+    pub(super) fn autostart_enabled(&self) -> bool {
+        self.autostart
+            .as_ref()
+            .and_then(|launcher| launcher.is_enabled().ok())
+            .unwrap_or(false)
+    }
+
+    pub(super) fn config(&self) -> &Config {
+        &self.cfg
+    }
+
+    pub(super) fn config_mut(&mut self) -> &mut Config {
+        &mut self.cfg
+    }
+
+    pub(super) fn dir(&self) -> &PathBuf {
+        &self.dir
+    }
+
+    pub(super) fn cli(&self) -> &Cli {
+        &self.cli
+    }
+
+    pub(super) fn tunnels_mut(&mut self) -> &mut Tunnels {
+        &mut self.tunnels
+    }
+
+    pub(super) fn commands(&self) -> &Sender<PollCommand> {
+        &self.commands
+    }
+
+    pub(super) fn send(&self) -> Arc<dyn Fn(UserEvent) + Send + Sync> {
+        Arc::clone(&self.send)
+    }
+
+    pub(super) fn autostart(&self) -> Option<&AutoLaunch> {
+        self.autostart.as_ref()
+    }
+
+    pub(super) fn set_refreshing(&mut self) {
+        self.refreshing = true;
     }
 }
 
 fn requests_url(server: &str) -> String {
     format!("{}/requests", server.trim_end_matches('/'))
 }
+
+#[cfg(test)]
+#[path = "app/tests.rs"]
+mod tests;
+
+mod exec;

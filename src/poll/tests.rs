@@ -8,6 +8,9 @@ fn profile(state: &str) -> Profile {
         login: "alice".into(),
         state: state.into(),
         error: None,
+        organization: Some("acme".into()),
+        token_expires: Some("2026-12-04T12:00:00Z".into()),
+        certificate_expires: Some("2026-12-11T12:00:00Z".into()),
     }
 }
 
@@ -17,6 +20,8 @@ fn resource(name: &str, access: &str) -> Resource {
         kinds: vec!["stream".into()],
         access: access.into(),
         requestable: false,
+        resource_type: None,
+        gateway: None,
     }
 }
 
@@ -32,6 +37,9 @@ fn request(id: &str, name: &str) -> Request {
 fn state(resources: Vec<Resource>, to_approve: Vec<Request>) -> ServerState {
     ServerState {
         login: "alice".into(),
+        organization: Some("acme".into()),
+        token_expires: Some("2026-12-04T12:00:00Z".into()),
+        certificate_expires: Some("2026-12-11T12:00:00Z".into()),
         expired: false,
         error: None,
         resources,
@@ -167,6 +175,39 @@ fn merge_session_expired_from_ls() {
 }
 
 #[test]
+fn merge_keeps_profile_metadata() {
+    let prev = state(vec![resource("pg", "yes")], vec![]);
+    let mut expired_profile = profile("expired");
+    expired_profile.organization = Some("beta".into());
+    let merged = merge(Some(&prev), &expired_profile, Ok(vec![]), Ok(vec![]));
+    assert!(merged.expired);
+    assert_eq!(merged.login, "alice");
+    assert_eq!(merged.organization.as_deref(), Some("beta"));
+    assert_eq!(
+        merged.token_expires.as_deref(),
+        Some("2026-12-04T12:00:00Z")
+    );
+    assert_eq!(
+        merged.certificate_expires.as_deref(),
+        Some("2026-12-11T12:00:00Z")
+    );
+    assert_eq!(merged.resources, prev.resources);
+
+    let error_profile = profile("error");
+    let merged = merge(
+        None,
+        &error_profile,
+        Err(CliError::Failed("boom".into())),
+        Ok(vec![]),
+    );
+    assert_eq!(merged.organization.as_deref(), Some("acme"));
+    assert_eq!(
+        merged.certificate_expires.as_deref(),
+        Some("2026-12-11T12:00:00Z")
+    );
+}
+
+#[test]
 fn merge_unknown_state_is_error() {
     let prev = state(vec![resource("pg", "yes")], vec![request("1", "pg")]);
     let merged = merge(
@@ -180,4 +221,126 @@ fn merge_unknown_state_is_error() {
     assert_eq!(merged.resources, prev.resources);
     assert_eq!(merged.to_approve, prev.to_approve);
     assert_eq!(diff(Some(&snapshot(prev)), &snapshot(merged)), vec![]);
+}
+
+struct Harness {
+    updates: Receiver<PollUpdate>,
+    commands: std::sync::mpsc::Sender<PollCommand>,
+    thread: std::thread::JoinHandle<()>,
+}
+
+fn harness(
+    poll: impl FnMut(Option<&Snapshot>) -> Result<Snapshot, CliError> + Send + 'static,
+) -> Harness {
+    let (updates_tx, updates) = std::sync::mpsc::channel();
+    let (commands, command_rx) = std::sync::mpsc::channel();
+    let thread = std::thread::spawn(move || {
+        run_with(poll, Duration::from_secs(60), command_rx, move |update| {
+            let _ = updates_tx.send(update);
+        });
+    });
+    Harness {
+        updates,
+        commands,
+        thread,
+    }
+}
+
+fn ok_update() -> PollUpdate {
+    Ok((Snapshot::new(), Vec::new()))
+}
+
+#[test]
+fn wake_polls_without_waiting() {
+    let harness = harness(|_| Ok(Snapshot::new()));
+    assert_eq!(
+        harness
+            .updates
+            .recv_timeout(Duration::from_secs(1))
+            .unwrap(),
+        ok_update()
+    );
+    harness.commands.send(PollCommand::Wake).unwrap();
+    assert_eq!(
+        harness
+            .updates
+            .recv_timeout(Duration::from_secs(1))
+            .unwrap(),
+        ok_update()
+    );
+    drop(harness.commands);
+    harness.thread.join().unwrap();
+}
+
+#[test]
+fn interval_change_polls_immediately() {
+    let harness = harness(|_| Ok(Snapshot::new()));
+    assert_eq!(
+        harness
+            .updates
+            .recv_timeout(Duration::from_secs(1))
+            .unwrap(),
+        ok_update()
+    );
+    harness
+        .commands
+        .send(PollCommand::SetInterval(Duration::from_millis(50)))
+        .unwrap();
+    assert_eq!(
+        harness
+            .updates
+            .recv_timeout(Duration::from_secs(1))
+            .unwrap(),
+        ok_update()
+    );
+    assert_eq!(
+        harness
+            .updates
+            .recv_timeout(Duration::from_secs(1))
+            .unwrap(),
+        ok_update()
+    );
+    drop(harness.commands);
+    harness.thread.join().unwrap();
+}
+
+#[test]
+fn failure_is_delivered() {
+    let mut calls = 0;
+    let harness = harness(move |_| {
+        calls += 1;
+        if calls == 1 {
+            Err(CliError::Failed("boom".into()))
+        } else {
+            Ok(Snapshot::new())
+        }
+    });
+    assert_eq!(
+        harness
+            .updates
+            .recv_timeout(Duration::from_secs(1))
+            .unwrap(),
+        Err("boom".to_string())
+    );
+    harness.commands.send(PollCommand::Wake).unwrap();
+    assert_eq!(
+        harness
+            .updates
+            .recv_timeout(Duration::from_secs(1))
+            .unwrap(),
+        ok_update()
+    );
+    drop(harness.commands);
+    harness.thread.join().unwrap();
+}
+
+#[test]
+fn disconnect_stops_thread() {
+    let harness = harness(|_| Ok(Snapshot::new()));
+    let _ = harness
+        .updates
+        .recv_timeout(Duration::from_secs(1))
+        .unwrap();
+    drop(harness.commands);
+    harness.thread.join().unwrap();
 }

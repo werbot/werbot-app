@@ -22,6 +22,12 @@ pub struct Profile {
     pub state: String,
     #[serde(default)]
     pub error: Option<String>,
+    #[serde(default)]
+    pub organization: Option<String>,
+    #[serde(default)]
+    pub token_expires: Option<String>,
+    #[serde(default)]
+    pub certificate_expires: Option<String>,
 }
 
 #[derive(Deserialize, Clone, Debug, PartialEq)]
@@ -30,6 +36,10 @@ pub struct Resource {
     pub kinds: Vec<String>,
     pub access: String,
     pub requestable: bool,
+    #[serde(default, rename = "type")]
+    pub resource_type: Option<String>,
+    #[serde(default)]
+    pub gateway: Option<String>,
 }
 
 #[derive(Deserialize, Clone, Debug, PartialEq)]
@@ -227,135 +237,5 @@ impl Cli {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parses_ls_fixture() {
-        let doc: ResourcesDoc = parse(include_str!("../tests/fixtures/ls.json")).unwrap();
-        assert_eq!(
-            doc.resources,
-            vec![
-                Resource {
-                    name: "pg".into(),
-                    kinds: vec!["stream".into()],
-                    access: "yes".into(),
-                    requestable: false,
-                },
-                Resource {
-                    name: "web".into(),
-                    kinds: vec![],
-                    access: "request".into(),
-                    requestable: true,
-                },
-            ]
-        );
-    }
-
-    #[test]
-    fn parses_requests_fixture() {
-        let doc: RequestsDoc = parse(include_str!("../tests/fixtures/requests.json")).unwrap();
-        assert_eq!(
-            doc.requests,
-            vec![Request {
-                id: "019a0000-0000-7000-8000-000000000001".into(),
-                resource: "pg".into(),
-                requester: "bob".into(),
-                status: "pending".into(),
-            }]
-        );
-    }
-
-    #[test]
-    fn parses_status_all_fixture() {
-        let doc: ProfilesDoc = parse(include_str!("../tests/fixtures/status_all.json")).unwrap();
-        let states: Vec<&str> = doc.profiles.iter().map(|p| p.state.as_str()).collect();
-        assert_eq!(states, ["ok", "expired", "error"]);
-        assert_eq!(doc.profiles[2].error.as_deref(), Some("connection refused"));
-    }
-
-    #[test]
-    fn classify_session_expired() {
-        assert_eq!(
-            classify("werbot: session expired or revoked; run werbot login\n"),
-            CliError::SessionExpired
-        );
-    }
-
-    #[test]
-    fn classify_last_line() {
-        assert_eq!(
-            classify("a\nwerbot: boom\n"),
-            CliError::Failed("boom".to_string())
-        );
-    }
-
-    #[test]
-    fn check_version_rules() {
-        let min = MIN_WERBOT;
-        assert!(check_version("werbot 1.1.1 (commit x, built y)", min, false).is_ok());
-        assert!(check_version("werbot v1.3.1 (commit x)", min, false).is_ok());
-        assert!(check_version("werbot 1.1.1-rc.1 (commit x)", min, false).is_ok());
-        let err = check_version("werbot 1.1.0 (commit x)", min, false).unwrap_err();
-        assert!(err.contains("1.1.1"), "{err}");
-        assert!(check_version("werbot dev (commit x)", min, true).is_ok());
-        assert!(check_version("werbot dev (commit x)", min, false).is_err());
-        assert!(check_version("garbage", min, false).is_err());
-    }
-
-    #[cfg(unix)]
-    fn script(name: &str, body: &str) -> PathBuf {
-        use std::os::unix::fs::PermissionsExt;
-
-        let path =
-            std::env::temp_dir().join(format!("werbot-tray-cli-{name}-{}.sh", std::process::id()));
-        std::fs::write(&path, body).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-        path
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn run_reports_failure() {
-        let cli = Cli::new(script(
-            "failure",
-            "#!/bin/sh\necho \"werbot: boom\" >&2\nexit 1\n",
-        ));
-        assert_eq!(
-            cli.run(None, &[]),
-            Err(CliError::Failed("boom".to_string()))
-        );
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn run_sets_server_env() {
-        let cli = Cli::new(script("env", "#!/bin/sh\nprintf '%s' \"$WERBOT_SERVER\"\n"));
-        assert_eq!(
-            cli.run(Some("https://w.example.com"), &[]),
-            Ok("https://w.example.com".to_string())
-        );
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn run_times_out() {
-        let cli = Cli::new(script("timeout", "#!/bin/sh\nexec sleep 5\n"));
-        let started = std::time::Instant::now();
-        assert_eq!(
-            cli.run_with_timeout(None, &[], std::time::Duration::from_millis(100)),
-            Err(CliError::Failed("timed out".to_string()))
-        );
-        assert!(started.elapsed() < std::time::Duration::from_secs(2));
-    }
-
-    #[test]
-    fn auth_outlives_poll() {
-        assert!(AUTH_TIMEOUT > CALL_TIMEOUT);
-    }
-
-    #[test]
-    fn status_allows_many_servers() {
-        assert!(STATUS_TIMEOUT >= Duration::from_secs(15 * 20));
-    }
-}
+#[path = "cli/tests.rs"]
+mod tests;

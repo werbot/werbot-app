@@ -14,11 +14,15 @@ notify-rust = "=4.19.0"
 auto-launch = "=0.6.0"
 open = "=5.4.5"
 arboard = "=3.7.0"
-tray-icon = "=0.26.1"
+tray-icon = { version = "=0.26.1", default-features = false, features = ["ksni"] }
 tao = "=0.37.3"
+wry = "=0.57.4"
 
 [target.'cfg(unix)'.dependencies]
 libc = "=0.2.191"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+muda = "=0.21.2"
 
 [package.metadata.deb]
 maintainer = "werbot <admin@werbot.net>"

@@ -1,12 +1,23 @@
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Theme {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Config {
     pub werbot_path: PathBuf,
     pub terminal: Option<Vec<String>>,
     pub poll_seconds: u64,
+    pub theme: Theme,
 }
 
 #[derive(Deserialize)]
@@ -15,20 +26,35 @@ struct FileConfig {
     werbot_path: Option<PathBuf>,
     terminal: Option<Vec<String>>,
     poll_seconds: Option<u64>,
+    theme: Option<Theme>,
+}
+
+#[derive(Serialize)]
+struct SavedConfig<'a> {
+    werbot_path: &'a Path,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    terminal: Option<&'a Vec<String>>,
+    poll_seconds: u64,
+    theme: Theme,
 }
 
 pub fn dir() -> Option<PathBuf> {
     dirs::config_dir().map(|dir| dir.join("werbot-tray"))
 }
 
+pub fn path(dir: &Path) -> PathBuf {
+    dir.join("config.json")
+}
+
 pub fn load(dir: &Path, exe: &Path) -> Result<Config, String> {
-    let path = dir.join("config.json");
+    let path = path(dir);
     let file = match std::fs::read_to_string(&path) {
         Ok(text) => serde_json::from_str(&text).map_err(|err| format!("config.json: {err}"))?,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => FileConfig {
             werbot_path: None,
             terminal: None,
             poll_seconds: None,
+            theme: None,
         },
         Err(err) => return Err(format!("config.json: {err}")),
     };
@@ -54,99 +80,48 @@ pub fn load(dir: &Path, exe: &Path) -> Result<Config, String> {
     if poll_seconds < 10 {
         return Err("poll_seconds must be at least 10".to_string());
     }
+    if poll_seconds > 3600 {
+        return Err("poll_seconds must be at most 3600".to_string());
+    }
     Ok(Config {
         werbot_path,
         terminal: file.terminal,
         poll_seconds,
+        theme: file.theme.unwrap_or_default(),
     })
 }
 
-#[cfg(test)]
-mod tests {
-    use std::fs;
-    use std::path::PathBuf;
+pub fn save(dir: &Path, cfg: &Config) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|err| format!("{}: {err}", dir.display()))?;
+    let target = path(dir);
+    let tmp = dir.join("config.json.tmp");
+    let body = SavedConfig {
+        werbot_path: &cfg.werbot_path,
+        terminal: cfg.terminal.as_ref(),
+        poll_seconds: cfg.poll_seconds,
+        theme: cfg.theme,
+    };
+    let text = serde_json::to_vec_pretty(&body).map_err(|err| format!("config.json: {err}"))?;
 
-    use super::*;
-
-    fn temp(name: &str) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("werbot-tray-config-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        dir
+    let mut options = std::fs::OpenOptions::new();
+    options.create(true).truncate(true).write(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
     }
-
-    #[test]
-    fn load_defaults_when_missing() {
-        let dir = temp("defaults");
-        let exe = dir.join("bin").join("werbot-tray");
-        let cfg = load(&dir.join("config"), &exe).unwrap();
-        assert_eq!(
-            cfg.werbot_path,
-            dir.join("bin").join(if cfg!(windows) {
-                "werbot.exe"
-            } else {
-                "werbot"
-            })
-        );
-        assert_eq!(cfg.terminal, None);
-        assert_eq!(cfg.poll_seconds, 60);
+    let written = options.open(&tmp).and_then(|mut file| {
+        file.write_all(&text)?;
+        file.sync_all()?;
+        std::fs::rename(&tmp, &target)
+    });
+    if let Err(err) = written {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(format!("{}: {err}", tmp.display()));
     }
-
-    #[test]
-    fn load_full_file() {
-        let dir = temp("full");
-        let werbot = dir.join("werbot");
-        let file = serde_json::json!({
-            "werbot_path": werbot,
-            "terminal": ["alacritty", "-e"],
-            "poll_seconds": 30,
-        });
-        fs::write(dir.join("config.json"), file.to_string()).unwrap();
-        let cfg = load(&dir, Path::new("/Applications/werbot-tray")).unwrap();
-        assert_eq!(cfg.werbot_path, werbot);
-        assert_eq!(
-            cfg.terminal,
-            Some(vec!["alacritty".to_string(), "-e".to_string()])
-        );
-        assert_eq!(cfg.poll_seconds, 30);
-    }
-
-    #[test]
-    fn rejects_relative_path() {
-        let dir = temp("relative");
-        fs::write(dir.join("config.json"), r#"{"werbot_path":"bin/werbot"}"#).unwrap();
-        assert_eq!(
-            load(&dir, Path::new("/opt/werbot-tray")),
-            Err("werbot_path must be absolute".to_string())
-        );
-    }
-
-    #[test]
-    fn rejects_empty_terminal() {
-        let dir = temp("empty-terminal");
-        fs::write(dir.join("config.json"), r#"{"terminal":[]}"#).unwrap();
-        assert_eq!(
-            load(&dir, &dir.join("werbot-tray")),
-            Err("terminal must not be empty".to_string())
-        );
-    }
-
-    #[test]
-    fn rejects_short_poll() {
-        let dir = temp("short-poll");
-        fs::write(dir.join("config.json"), r#"{"poll_seconds":9}"#).unwrap();
-        assert_eq!(
-            load(&dir, &dir.join("werbot-tray")),
-            Err("poll_seconds must be at least 10".to_string())
-        );
-    }
-
-    #[test]
-    fn rejects_unknown_field() {
-        let dir = temp("unknown");
-        fs::write(dir.join("config.json"), r#"{"nope":true}"#).unwrap();
-        let err = load(&dir, Path::new("/opt/werbot-tray")).unwrap_err();
-        assert!(err.starts_with("config.json: "), "{err}");
-    }
+    Ok(())
 }
+
+#[cfg(test)]
+#[path = "config/tests.rs"]
+mod tests;
