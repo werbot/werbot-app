@@ -37,16 +37,55 @@ mod tests {
     }
 
     #[test]
-    fn tray_asset_is_square_rgba() {
+    fn tray_asset_has_the_retina_size() {
         let (rgba, width, height) = decode(TRAY);
+        #[cfg(target_os = "macos")]
+        assert_eq!((width, height), (84, 44));
+        #[cfg(not(target_os = "macos"))]
         assert_eq!((width, height), (48, 48));
-        assert_eq!(rgba.len(), 48 * 48 * 4);
+        assert_eq!(rgba.len(), (width * height * 4) as usize);
         let center = pixel(&rgba, width, width / 2, height / 2);
         assert_eq!(center[3], 255);
         #[cfg(target_os = "macos")]
         assert_eq!(&center[..3], &[0, 0, 0]);
         #[cfg(not(target_os = "macos"))]
         assert_eq!(&center[..3], &[246, 201, 12]);
+    }
+
+    #[test]
+    fn tray_asset_has_no_antialiasing() {
+        let (rgba, _, _) = decode(TRAY);
+        for (index, px) in rgba.as_chunks::<4>().0.iter().enumerate() {
+            assert!(
+                matches!(px[3], 0 | 255),
+                "pixel {index} has alpha {}",
+                px[3]
+            );
+        }
+    }
+
+    #[test]
+    fn tray_asset_keeps_a_crisp_gap() {
+        let (rgba, width, height) = decode(TRAY);
+        let filled = |y: u32| (0..width).any(|x| pixel(&rgba, width, x, y)[3] != 0);
+        let first = (0..height).find(|&y| filled(y)).expect("top of the mark");
+        let last = (0..height)
+            .rev()
+            .find(|&y| filled(y))
+            .expect("bottom of the mark");
+        let mut gaps = Vec::new();
+        let mut run = 0;
+        for y in first..=last {
+            if filled(y) {
+                if run > 0 {
+                    gaps.push(run);
+                    run = 0;
+                }
+            } else {
+                run += 1;
+            }
+        }
+        assert_eq!(gaps, vec![2], "the mark must keep one two-pixel break");
     }
 
     #[test]
