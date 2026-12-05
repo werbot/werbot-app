@@ -39,10 +39,7 @@ mod tests {
     #[test]
     fn tray_asset_has_the_retina_size() {
         let (rgba, width, height) = decode(TRAY);
-        #[cfg(target_os = "macos")]
         assert_eq!((width, height), (44, 44));
-        #[cfg(not(target_os = "macos"))]
-        assert_eq!((width, height), (48, 48));
         assert_eq!(rgba.len(), (width * height * 4) as usize);
         let center = pixel(&rgba, width, width / 2, height / 2);
         assert_eq!(center[3], 255);
@@ -88,6 +85,32 @@ mod tests {
             }
         }
         assert_eq!(gaps, vec![GAP], "the mark must keep one crisp break");
+    }
+
+    #[test]
+    fn tray_assets_share_one_pixel_mask() {
+        let (mono, mono_width, mono_height) =
+            decode(include_bytes!("../packaging/icons/tray-mono.png"));
+        let (color, color_width, color_height) =
+            decode(include_bytes!("../packaging/icons/tray.png"));
+        assert_eq!(
+            (mono_width, mono_height),
+            (color_width, color_height),
+            "the two tray assets must use the same canvas"
+        );
+        assert_eq!((mono_width, mono_height), (44, 44));
+        for (index, (mono_pixel, color_pixel)) in mono
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(color.as_chunks::<4>().0)
+            .enumerate()
+        {
+            assert_eq!(
+                mono_pixel[3], color_pixel[3],
+                "pixel {index} differs between the tray assets"
+            );
+        }
     }
 
     #[test]
