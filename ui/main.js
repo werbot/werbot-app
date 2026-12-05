@@ -33,6 +33,14 @@ const logPath = document.getElementById("log-path");
 const terminalValue = document.getElementById("terminal");
 const settingsAppVersion = document.getElementById("settings-app-version");
 const werbotVersion = document.getElementById("werbot-version");
+const defaultServer = document.getElementById("default-server");
+const loginBackdrop = document.getElementById("login-backdrop");
+const loginInput = document.getElementById("login-server");
+const loginError = document.getElementById("login-error");
+const loginWait = document.getElementById("login-wait");
+const loginOpenUrl = document.getElementById("login-open-url");
+const loginContinue = document.getElementById("login-continue");
+const loginCancel = document.getElementById("login-cancel");
 
 const PAGES = ["servers", "tunnels", "logs", "settings"];
 
@@ -40,6 +48,9 @@ let state = null;
 let page = "servers";
 let openMenu = null;
 let pollDirty = false;
+let authOpen = false;
+let authPhase = null;
+let authReturnFocus = null;
 let pending = {
   theme: false,
   autostart: false,
@@ -131,6 +142,7 @@ function renderSettings() {
   configPath.textContent = state.configPath || "";
   logPath.textContent = state.logPath || "Unavailable";
   terminalValue.textContent = state.terminal || "System default";
+  defaultServer.textContent = state.defaultServer || "";
 
   if (!pending.theme) {
     themeSelect.value = state.theme || "system";
@@ -163,6 +175,53 @@ function renderSettings() {
   refreshButton.setAttribute("aria-busy", state.refreshing ? "true" : "false");
 }
 
+function renderAuth() {
+  const auth = state?.auth;
+  const visible = Boolean(auth);
+
+  if (!visible) {
+    if (authOpen) {
+      authOpen = false;
+      authPhase = null;
+      loginBackdrop.hidden = true;
+      if (authReturnFocus && authReturnFocus.isConnected) {
+        authReturnFocus.focus({ preventScroll: true });
+      }
+      authReturnFocus = null;
+    }
+    return;
+  }
+
+  const phase = auth.phase;
+  const opening = !authOpen;
+  if (opening) {
+    authOpen = true;
+    authReturnFocus = document.activeElement;
+    loginInput.value = auth.server || "";
+    loginBackdrop.hidden = false;
+  }
+
+  const waiting = phase === "waiting";
+  const failed = phase === "error";
+  loginInput.disabled = waiting;
+  loginWait.hidden = !waiting;
+  loginError.hidden = !failed;
+  loginError.textContent = failed ? auth.error || "" : "";
+  loginOpenUrl.hidden = !(waiting && auth.url);
+  loginContinue.hidden = waiting;
+  loginContinue.textContent = failed ? "Try again" : "Continue";
+
+  if (opening || phase !== authPhase) {
+    const target = waiting
+      ? auth.url
+        ? loginOpenUrl
+        : loginCancel
+      : loginInput;
+    target.focus({ preventScroll: true });
+  }
+  authPhase = phase;
+}
+
 function render() {
   if (!state) return;
   const key = activeKey();
@@ -174,6 +233,7 @@ function render() {
   renderTunnels();
   renderLogs();
   renderSettings();
+  renderAuth();
   restoreFocus(key);
 }
 
@@ -249,6 +309,12 @@ document.addEventListener("click", (event) => {
         resource: element.dataset.resource,
       });
       return;
+    case "login":
+      post({ type: "login", server: loginInput.value });
+      return;
+    case "cancel_login":
+    case "open_login_url":
+    case "reset_default_server":
     case "refresh":
     case "add_server":
     case "quit":
@@ -283,6 +349,12 @@ lightweightInput.addEventListener("change", () => {
   post({ type: "set_lightweight", enabled: lightweightInput.checked });
 });
 
+loginInput.addEventListener("keydown", (event) => {
+  if (event.key !== "Enter" || state?.auth?.phase === "waiting") return;
+  event.preventDefault();
+  post({ type: "login", server: loginInput.value });
+});
+
 pollInput.addEventListener("input", () => {
   pollDirty = true;
   updatePollSave();
@@ -297,6 +369,12 @@ document.addEventListener("keydown", (event) => {
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "q") {
     event.preventDefault();
     post({ type: "quit" });
+    return;
+  }
+
+  if (event.key === "Escape" && authOpen) {
+    event.preventDefault();
+    post({ type: "cancel_login" });
     return;
   }
 
