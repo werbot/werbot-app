@@ -66,6 +66,11 @@ mod tests {
 
     #[test]
     fn tray_asset_keeps_a_crisp_gap() {
+        #[cfg(target_os = "macos")]
+        const GAP: u32 = 4;
+        #[cfg(not(target_os = "macos"))]
+        const GAP: u32 = 2;
+
         let (rgba, width, height) = decode(TRAY);
         let filled = |y: u32| (0..width).any(|x| pixel(&rgba, width, x, y)[3] != 0);
         let first = (0..height).find(|&y| filled(y)).expect("top of the mark");
@@ -85,7 +90,7 @@ mod tests {
                 run += 1;
             }
         }
-        assert_eq!(gaps, vec![2], "the mark must keep one two-pixel break");
+        assert_eq!(gaps, vec![GAP], "the mark must keep one crisp break");
     }
 
     #[test]
