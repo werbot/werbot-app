@@ -21,12 +21,9 @@ wry = "=0.57.4"
 [target.'cfg(unix)'.dependencies]
 libc = "=0.2.191"
 
-[target.'cfg(target_os = "macos")'.dependencies]
-muda = "=0.21.2"
-
 [package.metadata.deb]
 maintainer = "werbot <admin@werbot.net>"
-depends = "libayatana-appindicator3-1"
+depends = "libwebkit2gtk-4.1-0, libgtk-3-0"
 assets = [
   ["target/release/werbot-tray", "usr/bin/werbot-tray", "755"],
   ["werbot", "usr/bin/werbot", "755"],
