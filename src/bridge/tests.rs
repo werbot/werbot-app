@@ -119,6 +119,14 @@ fn decodes_every_action() {
                 which: CopyPath::Werbot,
             },
         ),
+        (
+            json!({"type":"copy_path","which":"logs"}),
+            Action::CopyPath {
+                which: CopyPath::Logs,
+            },
+        ),
+        (json!({"type":"copy_logs"}), Action::CopyLogs),
+        (json!({"type":"clear_logs"}), Action::ClearLogs),
         (json!({"type":"add_server"}), Action::AddServer),
         (json!({"type":"refresh"}), Action::Refresh),
         (json!({"type":"hide_panel"}), Action::HidePanel),

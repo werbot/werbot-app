@@ -86,6 +86,8 @@ impl App {
                 werbot_version: self.werbot_version.clone(),
                 werbot_path: self.cfg.werbot_path.display().to_string(),
                 config_path: config::path(&self.dir).display().to_string(),
+                log_path: crate::log::path().map(|path| path.display().to_string()),
+                logs: crate::log::entries(),
                 poll_seconds: self.cfg.poll_seconds,
                 theme: self.cfg.theme,
                 terminal: self.cfg.terminal.clone(),
@@ -109,29 +111,46 @@ impl App {
     pub fn poll(&mut self, update: PollUpdate) {
         self.loading = false;
         self.refreshing = false;
+        let recovered = self.poll_error.is_some();
         match update {
             Ok((snapshot, events)) => {
+                if recovered {
+                    crate::log::info("poll recovered");
+                }
                 self.snap = snapshot;
                 self.poll_error = None;
                 for event in &events {
+                    let text = crate::notify::text(event);
+                    crate::log::info(&text);
                     match event {
                         Event::ApprovalWanted { server, .. } => {
-                            crate::notify::show_with_link(
-                                &crate::notify::text(event),
-                                requests_url(server),
-                            );
+                            crate::notify::show_with_link(&text, requests_url(server));
                         }
-                        _ => crate::notify::show(&crate::notify::text(event)),
+                        _ => crate::notify::show(&text),
                     }
                 }
             }
-            Err(err) => self.poll_error = Some(err),
+            Err(err) => {
+                crate::log::warn(format!("poll: {err}"));
+                self.poll_error = Some(err);
+            }
         }
     }
 
     pub fn tunnel(&mut self, event: TunnelEvent) {
-        if let Some((resource, last)) = self.tunnels.on_event(&event) {
-            crate::notify::show(&crate::notify::tunnel_closed(&resource, &last));
+        let closed = self.tunnels.on_event(&event);
+        match &event {
+            TunnelEvent::Ready { id, addr } => {
+                crate::log::info(format!("tunnel {id} ready on {addr}"));
+            }
+            TunnelEvent::Closed { id, .. } => match closed {
+                Some((resource, last)) => {
+                    let text = crate::notify::tunnel_closed(&resource, &last);
+                    crate::log::warn(&text);
+                    crate::notify::show(&text);
+                }
+                None => crate::log::info(format!("tunnel {id} stopped")),
+            },
         }
     }
 
@@ -140,6 +159,7 @@ impl App {
     }
 
     pub fn quit(&mut self) -> Outcome {
+        crate::log::info("quit");
         self.tunnels.stop_all();
         Outcome::Quit
     }

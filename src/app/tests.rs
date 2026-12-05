@@ -158,3 +158,9 @@ fn quit_returns_quit() {
     let (mut app, _, _) = app("quit");
     assert_eq!(app.dispatch(Action::Quit).unwrap(), Outcome::Quit);
 }
+
+#[test]
+fn clear_logs_returns_state() {
+    let (mut app, _, _) = app("clear-logs");
+    assert_eq!(app.dispatch(Action::ClearLogs).unwrap(), Outcome::State);
+}

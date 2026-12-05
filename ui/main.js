@@ -1,5 +1,10 @@
 import { applyTheme, bannerNodes, post, showToast } from "./lib.js";
-import { serverCards, skeletonCards, tunnelRows } from "./main-view.js";
+import {
+  logRows,
+  serverCards,
+  skeletonCards,
+  tunnelRows,
+} from "./main-view.js";
 
 const root = document.documentElement;
 const banner = document.getElementById("banner");
@@ -7,6 +12,8 @@ const serverListElement = document.getElementById("server-list");
 const serversEmpty = document.getElementById("servers-empty");
 const tunnelListElement = document.getElementById("tunnel-list");
 const tunnelsEmpty = document.getElementById("tunnels-empty");
+const logListElement = document.getElementById("log-list");
+const logsEmpty = document.getElementById("logs-empty");
 const tunnelCount = document.getElementById("tunnel-count");
 const appVersion = document.getElementById("app-version");
 const toast = document.getElementById("toast");
@@ -20,11 +27,12 @@ const autostartNote = document.getElementById("autostart-note");
 const refreshButton = document.getElementById("refresh");
 const werbotPath = document.getElementById("werbot-path");
 const configPath = document.getElementById("config-path");
+const logPath = document.getElementById("log-path");
 const terminalValue = document.getElementById("terminal");
 const settingsAppVersion = document.getElementById("settings-app-version");
 const werbotVersion = document.getElementById("werbot-version");
 
-const PAGES = ["servers", "tunnels", "settings"];
+const PAGES = ["servers", "tunnels", "logs", "settings"];
 
 let state = null;
 let page = "servers";
@@ -89,6 +97,12 @@ function renderTunnels() {
   tunnelsEmpty.hidden = tunnels.length > 0;
 }
 
+function renderLogs() {
+  const logs = state.logs || [];
+  logListElement.replaceChildren(...logRows(logs));
+  logsEmpty.hidden = logs.length > 0;
+}
+
 function pollSeconds() {
   const value = Number.parseInt(pollInput.value, 10);
   return Number.isInteger(value) && value >= 10 && value <= 3600
@@ -107,6 +121,7 @@ function renderSettings() {
   werbotVersion.textContent = state.werbotVersion || "";
   werbotPath.textContent = state.werbotPath || "";
   configPath.textContent = state.configPath || "";
+  logPath.textContent = state.logPath || "Unavailable";
   terminalValue.textContent = state.terminal || "System default";
 
   if (!pending.theme) {
@@ -139,6 +154,7 @@ function render() {
   renderBanner();
   renderServers();
   renderTunnels();
+  renderLogs();
   renderSettings();
   restoreFocus(key);
 }
@@ -192,6 +208,10 @@ document.addEventListener("click", (event) => {
     case "copy_address":
     case "stop_tunnel":
       post({ type: action, id: Number(element.dataset.id) });
+      return;
+    case "copy_logs":
+    case "clear_logs":
+      post({ type: action });
       return;
     case "copy_server_url":
     case "relogin":

@@ -86,5 +86,6 @@ fn action_names_are_stable() {
     assert_eq!(ResourceAction::Request.as_str(), "request");
     assert_eq!(Page::Servers.as_str(), "servers");
     assert_eq!(Page::Tunnels.as_str(), "tunnels");
+    assert_eq!(Page::Logs.as_str(), "logs");
     assert_eq!(Page::Settings.as_str(), "settings");
 }

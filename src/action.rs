@@ -9,6 +9,7 @@ use crate::term;
 pub enum Page {
     Servers,
     Tunnels,
+    Logs,
     Settings,
 }
 
@@ -17,6 +18,7 @@ impl Page {
         match self {
             Self::Servers => "servers",
             Self::Tunnels => "tunnels",
+            Self::Logs => "logs",
             Self::Settings => "settings",
         }
     }
@@ -27,6 +29,7 @@ impl Page {
 pub enum CopyPath {
     Werbot,
     Config,
+    Logs,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,6 +89,8 @@ pub enum Action {
     Relogin { server: String },
     Logout { server: String },
     CopyPath { which: CopyPath },
+    CopyLogs,
+    ClearLogs,
     AddServer,
     Refresh,
     HidePanel,

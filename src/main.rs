@@ -9,6 +9,7 @@ mod cli;
 mod config;
 mod icon;
 mod instance;
+mod log;
 mod notify;
 mod poll;
 mod state;
@@ -35,6 +36,7 @@ use crate::ui::panel;
 use crate::ui::{TrayAction, Ui, View, tray_action};
 
 fn main() {
+    log::init(log::default_path());
     let Some(dir) = config::dir() else {
         fail("cannot find the config directory");
     };
@@ -55,6 +57,11 @@ fn main() {
     if let Err(err) = check_version(&version, MIN_WERBOT, cfg!(debug_assertions)) {
         fail(&err);
     }
+    log::info(format!(
+        "started werbot-tray {} with {}",
+        env!("CARGO_PKG_VERSION"),
+        version.trim()
+    ));
     let autostart = autostart::launcher(&exe).ok();
 
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
@@ -268,6 +275,7 @@ fn build_tray() -> Result<TrayIcon, tray_icon::Error> {
 }
 
 fn debug_log(message: &str) {
+    crate::log::warn(message);
     #[cfg(debug_assertions)]
     eprintln!("werbot-tray: {message}");
     #[cfg(not(debug_assertions))]
@@ -275,6 +283,7 @@ fn debug_log(message: &str) {
 }
 
 fn fail(message: &str) -> ! {
+    crate::log::error(message);
     notify::show(message);
     eprintln!("werbot-tray: {message}");
     std::process::exit(1);

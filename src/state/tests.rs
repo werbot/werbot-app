@@ -12,6 +12,8 @@ fn meta() -> Meta {
         werbot_version: "werbot 1.1.1 (commit x)".into(),
         werbot_path: "/opt/werbot".into(),
         config_path: "/home/me/config.json".into(),
+        log_path: Some("/home/me/werbot-tray.log".into()),
+        logs: Vec::new(),
         poll_seconds: 60,
         theme: Theme::System,
         terminal: None,
@@ -149,5 +151,23 @@ fn theme_is_lowercase() {
     assert_eq!(
         state_json(meta, Snapshot::new(), vec![])["theme"],
         json!("dark")
+    );
+}
+
+#[test]
+fn serializes_logs() {
+    let mut meta = meta();
+    meta.log_path = Some("/tmp/werbot-tray.log".into());
+    meta.logs = vec![crate::log::Entry {
+        ts: 1_700_000_000,
+        level: crate::log::Level::Warn,
+        message: "poll failed".into(),
+    }];
+
+    let state = state_json(meta, Snapshot::new(), vec![]);
+    assert_eq!(state["logPath"], json!("/tmp/werbot-tray.log"));
+    assert_eq!(
+        state["logs"][0],
+        json!({"ts": 1_700_000_000, "level": "warn", "message": "poll failed"})
     );
 }

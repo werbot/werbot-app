@@ -31,6 +31,9 @@
             Tunnels
             <span class="nav-count" id="tunnel-count" hidden></span>
           </button>
+          <button type="button" class="nav-item" data-page="logs">
+            Logs
+          </button>
           <button type="button" class="nav-item" data-page="settings">
             Settings
           </button>
@@ -85,6 +88,25 @@
           <div class="empty" id="tunnels-empty" hidden>
             <p class="empty-title">No active tunnels</p>
             <p class="muted">Start a tunnel from a server resource.</p>
+          </div>
+        </section>
+
+        <section class="page" data-page="logs" hidden>
+          <header class="page-header">
+            <h1>Logs</h1>
+            <div class="page-actions">
+              <button type="button" class="btn" data-action="copy_logs">
+                Copy
+              </button>
+              <button type="button" class="btn" data-action="clear_logs">
+                Clear
+              </button>
+            </div>
+          </header>
+          <div class="log-list" id="log-list"></div>
+          <div class="empty" id="logs-empty" hidden>
+            <p class="empty-title">No log entries yet</p>
+            <p class="muted">Activity will appear here.</p>
           </div>
         </section>
 
@@ -186,6 +208,18 @@
             <div class="setting-row">
               <span class="setting-label">Terminal</span>
               <span class="setting-value" id="terminal"></span>
+            </div>
+            <div class="setting-row">
+              <span class="setting-label">Log file</span>
+              <code class="path" id="log-path"></code>
+              <button
+                type="button"
+                class="btn"
+                data-action="copy_path"
+                data-which="logs"
+              >
+                Copy
+              </button>
             </div>
             <div class="setting-row">
               <span class="setting-label">App version</span>

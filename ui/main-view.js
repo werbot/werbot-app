@@ -230,3 +230,37 @@ function tunnelRow(tunnel) {
 export function tunnelRows(tunnels) {
   return (tunnels || []).map(tunnelRow);
 }
+
+function logTime(ts) {
+  const date = new Date(ts * 1000);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+}
+
+function logRow(entry) {
+  const level = entry.level || "info";
+  const date = new Date(entry.ts * 1000);
+  const iso = Number.isNaN(date.getTime()) ? "" : date.toISOString();
+  return h(
+    "div",
+    { class: `log-row ${level}` },
+    h("time", {
+      class: "log-time",
+      datetime: iso,
+      title: iso,
+      text: logTime(entry.ts),
+    }),
+    h("span", { class: `log-level ${level}`, text: level }),
+    h("span", { class: "log-message", text: entry.message || "" }),
+  );
+}
+
+export function logRows(entries) {
+  return (entries || []).map(logRow);
+}

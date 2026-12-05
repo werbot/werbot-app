@@ -18,6 +18,7 @@ impl App {
             Action::Connect { server, resource } => {
                 let cli = self.cli().clone();
                 if let Err(err) = self.tunnels_mut().start(&cli, &server, &resource) {
+                    crate::log::error(format!("tunnel {resource}: {err}"));
                     crate::notify::show(&err);
                 }
                 Outcome::State
@@ -35,6 +36,7 @@ impl App {
                 }
             }
             Action::StopTunnel { id } => {
+                crate::log::info(format!("stopping tunnel {id}"));
                 self.tunnels.stop(id);
                 Outcome::State
             }
@@ -55,8 +57,30 @@ impl App {
                 let path = match which {
                     CopyPath::Werbot => self.config().werbot_path.display().to_string(),
                     CopyPath::Config => config::path(self.dir()).display().to_string(),
+                    CopyPath::Logs => match crate::log::path() {
+                        Some(path) => path.display().to_string(),
+                        None => {
+                            crate::notify::show("Log file is not available");
+                            return Outcome::None;
+                        }
+                    },
                 };
                 self.copy(&path, "Path copied")
+            }
+            Action::CopyLogs => {
+                let text = crate::log::text();
+                if text.is_empty() {
+                    Outcome::Toast("Logs are empty".to_string())
+                } else {
+                    self.copy(&text, "Logs copied")
+                }
+            }
+            Action::ClearLogs => {
+                if let Err(err) = crate::log::clear() {
+                    crate::log::error(&err);
+                    crate::notify::show(&err);
+                }
+                Outcome::State
             }
             Action::AddServer => {
                 if let Err(err) = term::open(
@@ -65,6 +89,7 @@ impl App {
                     None,
                     &["login"],
                 ) {
+                    crate::log::error(format!("login: {err}"));
                     crate::notify::show(&err);
                 }
                 Outcome::HidePanel
@@ -91,6 +116,7 @@ impl App {
         self.config_mut().poll_seconds = value;
         if let Err(err) = config::save(self.dir(), self.config()) {
             self.config_mut().poll_seconds = previous;
+            crate::log::error(&err);
             crate::notify::show(&err);
             return Outcome::State;
         }
@@ -105,6 +131,7 @@ impl App {
         self.config_mut().theme = value;
         if let Err(err) = config::save(self.dir(), self.config()) {
             self.config_mut().theme = previous;
+            crate::log::error(&err);
             crate::notify::show(&err);
         }
         Outcome::State
@@ -113,6 +140,7 @@ impl App {
     fn apply_autostart(&self, enabled: bool) {
         let Some(launcher) = self.autostart() else {
             crate::notify::show("autostart is not available");
+            crate::log::warn("autostart is not available");
             return;
         };
         let result = if enabled {
@@ -121,6 +149,7 @@ impl App {
             launcher.disable()
         };
         if let Err(err) = result {
+            crate::log::error(format!("autostart: {err}"));
             crate::notify::show(&err.to_string());
         }
     }
@@ -132,12 +161,14 @@ impl App {
             Some(server),
             args,
         ) {
+            crate::log::error(&err);
             crate::notify::show(&err);
         }
     }
 
     fn open_url(&self, url: String) {
         if let Err(err) = open::that_detached(url) {
+            crate::log::error(format!("open url: {err}"));
             crate::notify::show(&err.to_string());
         }
     }
@@ -148,6 +179,7 @@ impl App {
         match copied {
             Ok(()) => Outcome::Toast(message.to_string()),
             Err(err) => {
+                crate::log::warn(format!("clipboard: {err}"));
                 crate::notify::show(&err.to_string());
                 Outcome::None
             }
@@ -160,8 +192,14 @@ impl App {
         let commands = self.commands().clone();
         std::thread::spawn(move || {
             let body = match cli.run_auth(Some(&server), &[command]) {
-                Ok(_) => format!("{done} {server}"),
-                Err(err) => format!("{server}: {err}"),
+                Ok(_) => {
+                    crate::log::info(format!("{done} {server}"));
+                    format!("{done} {server}")
+                }
+                Err(err) => {
+                    crate::log::warn(format!("{server}: {err}"));
+                    format!("{server}: {err}")
+                }
             };
             send(UserEvent::Done(body));
             let _ = commands.send(PollCommand::Wake);

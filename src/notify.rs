@@ -47,10 +47,13 @@ fn init() {
 
 pub fn show(body: &str) {
     init();
-    let _ = notify_rust::Notification::new()
+    if let Err(err) = notify_rust::Notification::new()
         .summary("werbot")
         .body(body)
-        .show();
+        .show()
+    {
+        crate::log::warn(format!("notification: {err}"));
+    }
 }
 
 pub fn show_with_link(body: &str, url: String) {
@@ -62,15 +65,19 @@ pub fn show_with_link(body: &str, url: String) {
             .body(&body)
             .action("default", "Open")
             .show();
-        if let Ok(handle) = handle {
-            let _ =
-                handle.wait_for_response(move |response: &notify_rust::NotificationResponse| {
-                    if is_open(response)
-                        && let Err(err) = open::that_detached(&url)
-                    {
-                        show(&err.to_string());
-                    }
-                });
+        match handle {
+            Ok(handle) => {
+                let _ = handle.wait_for_response(
+                    move |response: &notify_rust::NotificationResponse| {
+                        if is_open(response)
+                            && let Err(err) = open::that_detached(&url)
+                        {
+                            show(&err.to_string());
+                        }
+                    },
+                );
+            }
+            Err(err) => crate::log::warn(format!("notification: {err}")),
         }
     });
 }
