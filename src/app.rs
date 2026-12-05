@@ -15,10 +15,14 @@ use crate::ui::View;
 
 pub enum UserEvent {
     Tray(tray_icon::Rect),
-    Ipc { view: View, body: String },
+    Ipc {
+        view: View,
+        body: String,
+    },
     Poll(PollUpdate),
     Tunnel(TunnelEvent),
     Done(String),
+    #[cfg(target_os = "macos")]
     Quit,
 }
 

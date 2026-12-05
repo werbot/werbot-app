@@ -31,7 +31,7 @@ use crate::app::{App, Outcome, UserEvent};
 use crate::bridge::Message;
 use crate::cli::{Cli, MIN_WERBOT, check_version};
 use crate::tunnels::Tunnels;
-use crate::ui::panel::Area;
+use crate::ui::panel;
 use crate::ui::{TrayAction, Ui, View, tray_action};
 
 fn main() {
@@ -163,7 +163,7 @@ fn main() {
                     TrayAction::Hide => ui.hide_panel(),
                     TrayAction::Ignore => {}
                     TrayAction::Show => {
-                        let (anchor, monitor, scale) = match geometry(target, rect) {
+                        let (anchor, monitor, scale) = match panel::area_from_tray(target, rect) {
                             Some((anchor, monitor, scale)) => (anchor, monitor, scale),
                             None => {
                                 notify::show("cannot locate the monitor");
@@ -190,6 +190,7 @@ fn main() {
                 }
             }
             Event::UserEvent(UserEvent::Done(body)) => app.done(body),
+            #[cfg(target_os = "macos")]
             Event::UserEvent(UserEvent::Quit) => {
                 app.quit();
                 *control_flow = ControlFlow::Exit;
@@ -253,44 +254,6 @@ fn apply(
         Outcome::Toast(message) => ui.toast(view, &message),
         Outcome::Quit => *control_flow = ControlFlow::Exit,
     }
-}
-
-fn geometry(
-    target: &EventLoopWindowTarget<UserEvent>,
-    rect: tray_icon::Rect,
-) -> Option<(Area, Area, f64)> {
-    let raw = Area {
-        x: rect.position.x,
-        y: rect.position.y,
-        width: rect.size.width as f64,
-        height: rect.size.height as f64,
-    };
-    let has_icon = raw.width > 0.0 && raw.height > 0.0;
-    let monitor = if has_icon {
-        target.monitor_from_point(raw.x + raw.width / 2.0, raw.y + raw.height / 2.0)
-    } else {
-        None
-    }
-    .or_else(|| target.primary_monitor())?;
-    let position = monitor.position();
-    let size = monitor.size();
-    let area = Area {
-        x: position.x as f64,
-        y: position.y as f64,
-        width: size.width as f64,
-        height: size.height as f64,
-    };
-    let anchor = if has_icon {
-        raw
-    } else {
-        Area {
-            x: area.x + area.width,
-            y: area.y,
-            width: 0.0,
-            height: 0.0,
-        }
-    };
-    Some((anchor, area, monitor.scale_factor()))
 }
 
 fn build_tray() -> Result<TrayIcon, tray_icon::Error> {

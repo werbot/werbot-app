@@ -21,6 +21,44 @@ pub fn clamp_height(height: u32) -> u32 {
     height.clamp(180, 620)
 }
 
+pub fn area_from_tray(
+    target: &EventLoopWindowTarget<UserEvent>,
+    rect: tray_icon::Rect,
+) -> Option<(Area, Area, f64)> {
+    let raw = Area {
+        x: rect.position.x,
+        y: rect.position.y,
+        width: rect.size.width as f64,
+        height: rect.size.height as f64,
+    };
+    let has_icon = raw.width > 0.0 && raw.height > 0.0;
+    let monitor = if has_icon {
+        target.monitor_from_point(raw.x + raw.width / 2.0, raw.y + raw.height / 2.0)
+    } else {
+        None
+    }
+    .or_else(|| target.primary_monitor())?;
+    let position = monitor.position();
+    let size = monitor.size();
+    let area = Area {
+        x: position.x as f64,
+        y: position.y as f64,
+        width: size.width as f64,
+        height: size.height as f64,
+    };
+    let anchor = if has_icon {
+        raw
+    } else {
+        Area {
+            x: area.x + area.width,
+            y: area.y,
+            width: 0.0,
+            height: 0.0,
+        }
+    };
+    Some((anchor, area, monitor.scale_factor()))
+}
+
 pub fn place(icon: Area, monitor: Area, scale: f64, height: f64) -> (i32, i32) {
     let panel_width = WIDTH * scale;
     let panel_height = height * scale;
