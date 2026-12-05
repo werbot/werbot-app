@@ -10,6 +10,7 @@ mod config;
 mod icon;
 mod instance;
 mod log;
+mod login;
 mod notify;
 mod poll;
 mod state;
