@@ -90,64 +90,73 @@ mod tests {
         assert_eq!(gaps, vec![GAP], "the mark must keep one crisp break");
     }
 
-    #[cfg(target_os = "macos")]
     #[test]
-    fn tray_asset_keeps_the_lower_strokes_apart() {
-        let (rgba, width, height) = decode(TRAY);
-        let filled = |x: u32, y: u32| pixel(&rgba, width, x, y)[3] != 0;
-        let mut seen = vec![false; (width * height) as usize];
-        let mut components = 0;
-        for y in 0..height {
-            for x in 0..width {
-                if !filled(x, y) || seen[(y * width + x) as usize] {
-                    continue;
-                }
-                components += 1;
-                seen[(y * width + x) as usize] = true;
-                let mut stack = vec![(x, y)];
-                while let Some((cx, cy)) = stack.pop() {
-                    for (nx, ny) in [
-                        (cx.wrapping_sub(1), cy),
-                        (cx + 1, cy),
-                        (cx, cy.wrapping_sub(1)),
-                        (cx, cy + 1),
-                    ] {
-                        if nx >= width || ny >= height {
-                            continue;
-                        }
-                        let index = (ny * width + nx) as usize;
-                        if !seen[index] && filled(nx, ny) {
-                            seen[index] = true;
-                            stack.push((nx, ny));
-                        }
-                    }
-                }
-            }
-        }
-        assert_eq!(
-            components, 4,
-            "the bar and the three lower strokes must stay apart"
-        );
+    fn tray_assets_keep_the_lower_strokes_apart() {
+        const ASSETS: [(&str, &[u8]); 2] = [
+            (
+                "tray-mono.png",
+                include_bytes!("../packaging/icons/tray-mono.png"),
+            ),
+            ("tray.png", include_bytes!("../packaging/icons/tray.png")),
+        ];
 
-        for y in 0..height {
-            let mut runs = Vec::new();
-            let mut start = None;
-            for x in 0..width {
-                match (filled(x, y), start) {
-                    (true, None) => start = Some(x),
-                    (false, Some(first)) => {
-                        runs.push((first, x - 1));
-                        start = None;
+        for (name, bytes) in ASSETS {
+            let (rgba, width, height) = decode(bytes);
+            let filled = |x: u32, y: u32| pixel(&rgba, width, x, y)[3] != 0;
+            let mut seen = vec![false; (width * height) as usize];
+            let mut components = 0;
+            for y in 0..height {
+                for x in 0..width {
+                    if !filled(x, y) || seen[(y * width + x) as usize] {
+                        continue;
                     }
-                    _ => {}
+                    components += 1;
+                    seen[(y * width + x) as usize] = true;
+                    let mut stack = vec![(x, y)];
+                    while let Some((cx, cy)) = stack.pop() {
+                        for (nx, ny) in [
+                            (cx.wrapping_sub(1), cy),
+                            (cx + 1, cy),
+                            (cx, cy.wrapping_sub(1)),
+                            (cx, cy + 1),
+                        ] {
+                            if nx >= width || ny >= height {
+                                continue;
+                            }
+                            let index = (ny * width + nx) as usize;
+                            if !seen[index] && filled(nx, ny) {
+                                seen[index] = true;
+                                stack.push((nx, ny));
+                            }
+                        }
+                    }
                 }
             }
-            if let Some(first) = start {
-                runs.push((first, width - 1));
-            }
-            for pair in runs.windows(2) {
-                let gap = pair[1].0 - pair[0].1 - 1;
-                assert!(gap >= 2, "row {y} has a {gap}px break");
+            assert_eq!(
+                components, 4,
+                "{name}: the bar and the three lower strokes must stay apart"
+            );
+
+            for y in 0..height {
+                let mut runs = Vec::new();
+                let mut start = None;
+                for x in 0..width {
+                    match (filled(x, y), start) {
+                        (true, None) => start = Some(x),
+                        (false, Some(first)) => {
+                            runs.push((first, x - 1));
+                            start = None;
+                        }
+                        _ => {}
+                    }
+                }
+                if let Some(first) = start {
+                    runs.push((first, width - 1));
+                }
+                for pair in runs.windows(2) {
+                    let gap = pair[1].0 - pair[0].1 - 1;
+                    assert!(gap >= 2, "{name}: row {y} has a {gap}px break");
+                }
             }
         }
     }
