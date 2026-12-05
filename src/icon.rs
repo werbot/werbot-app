@@ -128,6 +128,28 @@ mod tests {
             components, 4,
             "the bar and the three lower strokes must stay apart"
         );
+
+        for y in 0..height {
+            let mut runs = Vec::new();
+            let mut start = None;
+            for x in 0..width {
+                match (filled(x, y), start) {
+                    (true, None) => start = Some(x),
+                    (false, Some(first)) => {
+                        runs.push((first, x - 1));
+                        start = None;
+                    }
+                    _ => {}
+                }
+            }
+            if let Some(first) = start {
+                runs.push((first, width - 1));
+            }
+            for pair in runs.windows(2) {
+                let gap = pair[1].0 - pair[0].1 - 1;
+                assert!(gap >= 2, "row {y} has a {gap}px break");
+            }
+        }
     }
 
     #[test]
