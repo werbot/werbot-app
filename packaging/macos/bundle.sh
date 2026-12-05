@@ -11,8 +11,9 @@ cargo build --release --target aarch64-apple-darwin
 cargo build --release --target x86_64-apple-darwin
 
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 sed "s/__VERSION__/$version/g" packaging/macos/Info.plist > "$app/Contents/Info.plist"
+cp packaging/macos/werbot-tray.icns "$app/Contents/Resources/werbot-tray.icns"
 
 lipo -create \
     target/aarch64-apple-darwin/release/werbot-tray \

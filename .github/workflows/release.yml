@@ -81,6 +81,7 @@ jobs:
         run: |
           mkdir wix
           copy packaging\windows\main.wxs wix\main.wxs
+          copy packaging\windows\werbot-tray.ico wix\werbot-tray.ico
           cargo wix --nocapture
       - name: Sign MSI
         if: env.WINDOWS_CERT_PFX_BASE64 != ''

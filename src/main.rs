@@ -261,9 +261,9 @@ fn build_tray() -> Result<TrayIcon, tray_icon::Error> {
         .with_tooltip("werbot")
         .with_menu_on_left_click(false);
     #[cfg(target_os = "macos")]
-    let builder = builder.with_icon_templated(icon::icon());
+    let builder = builder.with_icon_templated(icon::tray());
     #[cfg(not(target_os = "macos"))]
-    let builder = builder.with_icon(icon::icon());
+    let builder = builder.with_icon(icon::tray());
     builder.build()
 }
 

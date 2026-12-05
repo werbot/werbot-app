@@ -4,6 +4,7 @@ use tao::window::{Window, WindowBuilder};
 use wry::WebView;
 
 use crate::app::UserEvent;
+use crate::icon;
 use crate::ui::View;
 use crate::ui::webview;
 
@@ -34,6 +35,7 @@ impl MainWindow {
             .with_inner_size(LogicalSize::new(WIDTH, HEIGHT))
             .with_min_inner_size(LogicalSize::new(MIN_WIDTH, MIN_HEIGHT))
             .with_visible(false)
+            .with_window_icon(icon::window())
             .build(target)
             .map_err(|err| err.to_string())?;
         if let Some(monitor) = target.primary_monitor() {
