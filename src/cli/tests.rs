@@ -145,6 +145,21 @@ fn run_times_out() {
     assert!(started.elapsed() < std::time::Duration::from_secs(2));
 }
 
+// Linux refuses to exec a script while a process still holds it open for
+// writing (ETXTBSY); the retry lets a just-written helper settle.
+#[cfg(target_os = "linux")]
+#[test]
+fn spawn_retries_a_busy_script() {
+    let path = script("busy", "#!/bin/sh\nexit 0\n");
+    let file = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+    let release = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(60));
+        drop(file);
+    });
+    assert_eq!(Cli::new(path).run(None, &[]), Ok(String::new()));
+    release.join().unwrap();
+}
+
 #[test]
 fn auth_outlives_poll() {
     assert!(AUTH_TIMEOUT > CALL_TIMEOUT);

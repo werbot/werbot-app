@@ -1,6 +1,6 @@
-use std::io::Read;
+use std::io::{ErrorKind, Read};
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use serde::Deserialize;
@@ -14,6 +14,10 @@ const CALL_TIMEOUT: Duration = Duration::from_secs(60);
 const STATUS_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 const AUTH_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 const WAIT_STEP: Duration = Duration::from_millis(25);
+// A script being rewritten can be briefly busy; another thread's fork may
+// also inherit the write handle, so retry instead of surfacing ETXTBSY.
+const BUSY_RETRIES: u32 = 20;
+const BUSY_STEP: Duration = Duration::from_millis(10);
 
 #[derive(Deserialize, Clone, Debug, PartialEq)]
 pub struct Profile {
@@ -163,6 +167,18 @@ impl Cli {
         cmd
     }
 
+    fn spawn(cmd: &mut Command) -> Result<Child, CliError> {
+        for _ in 0..BUSY_RETRIES {
+            match cmd.spawn() {
+                Err(err) if err.kind() == ErrorKind::ExecutableFileBusy => {
+                    std::thread::sleep(BUSY_STEP);
+                }
+                other => return other.map_err(|err| CliError::Spawn(err.to_string())),
+            }
+        }
+        cmd.spawn().map_err(|err| CliError::Spawn(err.to_string()))
+    }
+
     pub fn run(&self, server: Option<&str>, args: &[&str]) -> Result<String, CliError> {
         self.run_with_timeout(server, args, CALL_TIMEOUT)
     }
@@ -177,12 +193,11 @@ impl Cli {
         args: &[&str],
         timeout: Duration,
     ) -> Result<String, CliError> {
-        let mut child = self
-            .command(server, args)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|err| CliError::Spawn(err.to_string()))?;
+        let mut child = Self::spawn(
+            self.command(server, args)
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped()),
+        )?;
         let stdout = child.stdout.take().map(read_all);
         let stderr = child.stderr.take().map(read_all);
         let deadline = Instant::now() + timeout;
