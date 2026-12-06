@@ -73,6 +73,7 @@ pub struct ResourceView {
     pub gateway: Option<String>,
     pub access: String,
     pub requestable: bool,
+    pub connected: bool,
     pub actions: Vec<&'static str>,
 }
 
@@ -116,7 +117,7 @@ pub fn build(meta: Meta, snap: &Snapshot, tunnels: &[Tunnel]) -> UiState {
         auth: meta.auth,
         servers: snap
             .iter()
-            .map(|(server, state)| server_view(server, state))
+            .map(|(server, state)| server_view(server, state, tunnels))
             .collect(),
         tunnels: tunnels
             .iter()
@@ -130,7 +131,7 @@ pub fn build(meta: Meta, snap: &Snapshot, tunnels: &[Tunnel]) -> UiState {
     }
 }
 
-fn server_view(server: &str, state: &ServerState) -> ServerView {
+fn server_view(server: &str, state: &ServerState, tunnels: &[Tunnel]) -> ServerView {
     ServerView {
         server: server.to_string(),
         login: state.login.clone(),
@@ -145,12 +146,16 @@ fn server_view(server: &str, state: &ServerState) -> ServerView {
         error: state.error.clone(),
         token_expires: state.token_expires.clone(),
         certificate_expires: state.certificate_expires.clone(),
-        resources: state.resources.iter().map(resource_view).collect(),
+        resources: state
+            .resources
+            .iter()
+            .map(|resource| resource_view(server, resource, tunnels))
+            .collect(),
         to_approve: state.to_approve.iter().map(request_view).collect(),
     }
 }
 
-fn resource_view(resource: &Resource) -> ResourceView {
+fn resource_view(server: &str, resource: &Resource, tunnels: &[Tunnel]) -> ResourceView {
     ResourceView {
         name: resource.name.clone(),
         resource_type: resource.resource_type.clone(),
@@ -158,6 +163,9 @@ fn resource_view(resource: &Resource) -> ResourceView {
         gateway: resource.gateway.clone(),
         access: resource.access.clone(),
         requestable: resource.requestable,
+        connected: tunnels
+            .iter()
+            .any(|tunnel| tunnel.server == server && tunnel.resource == resource.name),
         actions: resource_actions(resource)
             .into_iter()
             .map(ResourceAction::as_str)

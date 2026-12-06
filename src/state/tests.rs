@@ -123,6 +123,54 @@ fn terminal_is_a_display_prefix() {
 }
 
 #[test]
+fn marks_resources_with_running_tunnels() {
+    let snap = Snapshot::from([("https://w.example.com".into(), ok_server())]);
+    let tunnels = vec![Tunnel {
+        id: 1,
+        server: "https://w.example.com".into(),
+        resource: "web".into(),
+        addr: Some("127.0.0.1:3999".into()),
+    }];
+    let state = state_json(meta(), snap, tunnels);
+    assert_eq!(
+        state["servers"][0]["resources"][0]["connected"],
+        json!(true)
+    );
+}
+
+#[test]
+fn ignores_tunnels_on_other_servers() {
+    let snap = Snapshot::from([("https://w.example.com".into(), ok_server())]);
+    let tunnels = vec![Tunnel {
+        id: 1,
+        server: "https://other.example.com".into(),
+        resource: "web".into(),
+        addr: None,
+    }];
+    let state = state_json(meta(), snap, tunnels);
+    assert_eq!(
+        state["servers"][0]["resources"][0]["connected"],
+        json!(false)
+    );
+}
+
+#[test]
+fn ignores_tunnels_for_other_resources() {
+    let snap = Snapshot::from([("https://w.example.com".into(), ok_server())]);
+    let tunnels = vec![Tunnel {
+        id: 1,
+        server: "https://w.example.com".into(),
+        resource: "pg".into(),
+        addr: None,
+    }];
+    let state = state_json(meta(), snap, tunnels);
+    assert_eq!(
+        state["servers"][0]["resources"][0]["connected"],
+        json!(false)
+    );
+}
+
+#[test]
 fn tunnels_keep_null_addresses() {
     let tunnels = vec![
         Tunnel {

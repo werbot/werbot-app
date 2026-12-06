@@ -61,6 +61,13 @@ impl Tunnels {
         if !term::valid_name(resource) {
             return Err("invalid resource name".to_string());
         }
+        if self
+            .tunnels
+            .values()
+            .any(|entry| entry.tunnel.server == server && entry.tunnel.resource == resource)
+        {
+            return Err(format!("tunnel {resource} is already running"));
+        }
         let mut command = cli.command(Some(server), &["connect", resource]);
         command.stdout(Stdio::piped()).stderr(Stdio::piped());
         let mut child = command.spawn().map_err(|err| err.to_string())?;

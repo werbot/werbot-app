@@ -138,13 +138,14 @@ export const ACTION_TYPES = {
 export function actionButtons(resource, server, disabled) {
   return (resource.actions || [])
     .filter((action) => ACTION_LABELS[action] !== undefined)
-    .map((action) =>
-      h(
+    .map((action) => {
+      const connected = action === "connect" && resource.connected;
+      return h(
         "button",
         {
           type: "button",
           class: "btn",
-          disabled: disabled || undefined,
+          disabled: disabled || connected || undefined,
           dataset: {
             action: ACTION_TYPES[action],
             server,
@@ -154,8 +155,8 @@ export function actionButtons(resource, server, disabled) {
           },
         },
         ACTION_LABELS[action],
-      ),
-    );
+      );
+    });
 }
 
 export function bannerNodes(error) {

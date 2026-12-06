@@ -87,6 +87,62 @@ fn ready_then_stop() {
 
 #[cfg(unix)]
 #[test]
+fn rejects_duplicate_tunnel() {
+    let marker = std::env::temp_dir().join(format!(
+        "werbot-tray-tunnel-duplicate-{}.log",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_file(&marker);
+    let cli = cli(
+        "duplicate",
+        &format!(
+            "#!/bin/sh\necho started >> '{}'\ntrap 'exit 0' INT\nwhile true; do sleep 0.1; done\n",
+            marker.display()
+        ),
+    );
+    let (sender, _events) = channel();
+    let mut tunnels = Tunnels::new(move |event| sender.send(event).unwrap());
+
+    tunnels.start(&cli, "https://w.example.com", "pg").unwrap();
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while !marker.exists() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "first tunnel did not start"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let err = tunnels
+        .start(&cli, "https://w.example.com", "pg")
+        .unwrap_err();
+
+    assert_eq!(err, "tunnel pg is already running");
+    assert_eq!(tunnels.list().len(), 1);
+    tunnels.stop_all();
+    assert_eq!(std::fs::read_to_string(&marker).unwrap().lines().count(), 1);
+    let _ = std::fs::remove_file(&marker);
+}
+
+#[cfg(unix)]
+#[test]
+fn allows_distinct_tunnels() {
+    let cli = cli(
+        "distinct",
+        "#!/bin/sh\ntrap 'exit 0' INT\nwhile true; do sleep 0.1; done\n",
+    );
+    let (sender, _events) = channel();
+    let mut tunnels = Tunnels::new(move |event| sender.send(event).unwrap());
+
+    tunnels.start(&cli, "https://a.example.com", "pg").unwrap();
+    tunnels.start(&cli, "https://b.example.com", "pg").unwrap();
+    tunnels.start(&cli, "https://a.example.com", "web").unwrap();
+
+    assert_eq!(tunnels.list().len(), 3);
+    tunnels.stop_all();
+}
+
+#[cfg(unix)]
+#[test]
 fn exits_before_ready() {
     let cli = cli(
         "early-exit",
