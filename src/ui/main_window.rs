@@ -8,10 +8,10 @@ use crate::icon;
 use crate::ui::View;
 use crate::ui::webview;
 
-pub const WIDTH: f64 = 1000.0;
-pub const HEIGHT: f64 = 680.0;
-pub const MIN_WIDTH: f64 = 760.0;
-pub const MIN_HEIGHT: f64 = 560.0;
+pub const WIDTH: f64 = 1180.0;
+pub const HEIGHT: f64 = 780.0;
+pub const MIN_WIDTH: f64 = 900.0;
+pub const MIN_HEIGHT: f64 = 620.0;
 
 pub fn center(origin: (i32, i32), monitor: (u32, u32), outer: (u32, u32)) -> (i32, i32) {
     let x = origin.0 + (monitor.0.saturating_sub(outer.0) / 2) as i32;

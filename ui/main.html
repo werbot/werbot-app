@@ -15,7 +15,7 @@
     <div class="app">
       <aside class="sidebar">
         <div class="sidebar-brand">
-          <span class="brand-dot" aria-hidden="true"></span>
+          <span class="brand-mark" aria-hidden="true">W</span>
           <span>Werbot</span>
         </div>
         <nav class="nav" aria-label="Main">
@@ -25,20 +25,24 @@
             data-page="servers"
             aria-current="page"
           >
+            <span class="nav-icon" data-icon="servers"></span>
             Servers
           </button>
           <button type="button" class="nav-item" data-page="tunnels">
+            <span class="nav-icon" data-icon="tunnels"></span>
             Tunnels
             <span class="nav-count" id="tunnel-count" hidden></span>
           </button>
           <button type="button" class="nav-item" data-page="logs">
+            <span class="nav-icon" data-icon="logs"></span>
             Logs
-          </button>
-          <button type="button" class="nav-item" data-page="settings">
-            Settings
           </button>
         </nav>
         <div class="sidebar-footer">
+          <button type="button" class="nav-item" data-page="settings">
+            <span class="nav-icon" data-icon="settings"></span>
+            Settings
+          </button>
           <span class="muted" id="app-version"></span>
         </div>
       </aside>
@@ -54,13 +58,24 @@
 
         <section class="page" data-page="servers">
           <header class="page-header">
-            <h1>Servers</h1>
+            <div class="page-heading">
+              <span class="page-icon" aria-hidden="true">
+                <span data-icon="servers"></span>
+              </span>
+              <div class="page-heading-text">
+                <h1>Servers</h1>
+                <p class="page-subtitle" id="servers-subtitle">
+                  Loading servers…
+                </p>
+              </div>
+            </div>
             <button
               type="button"
               class="btn btn-primary"
               data-action="add_server"
             >
-              + Add server
+              <span data-icon="plus"></span>
+              Add server
             </button>
           </header>
           <div class="server-list" id="server-list"></div>
@@ -79,7 +94,17 @@
 
         <section class="page" data-page="tunnels" hidden>
           <header class="page-header">
-            <h1>Tunnels</h1>
+            <div class="page-heading">
+              <span class="page-icon" aria-hidden="true">
+                <span data-icon="tunnels"></span>
+              </span>
+              <div class="page-heading-text">
+                <h1>Tunnels</h1>
+                <p class="page-subtitle" id="tunnels-subtitle">
+                  No active tunnels
+                </p>
+              </div>
+            </div>
           </header>
           <div class="tunnel-list" id="tunnel-list"></div>
           <div class="empty" id="tunnels-empty" hidden>
@@ -90,12 +115,22 @@
 
         <section class="page" data-page="logs" hidden>
           <header class="page-header">
-            <h1>Logs</h1>
+            <div class="page-heading">
+              <span class="page-icon" aria-hidden="true">
+                <span data-icon="logs"></span>
+              </span>
+              <div class="page-heading-text">
+                <h1>Logs</h1>
+                <p class="page-subtitle">Recent app activity</p>
+              </div>
+            </div>
             <div class="page-actions">
               <button type="button" class="btn" data-action="copy_logs">
+                <span data-icon="copy"></span>
                 Copy
               </button>
               <button type="button" class="btn" data-action="clear_logs">
+                <span data-icon="clear"></span>
                 Clear
               </button>
             </div>
@@ -109,14 +144,24 @@
 
         <section class="page" data-page="settings" hidden>
           <header class="page-header">
-            <h1>Settings</h1>
+            <div class="page-heading">
+              <span class="page-icon" aria-hidden="true">
+                <span data-icon="settings"></span>
+              </span>
+              <div class="page-heading-text">
+                <h1>Settings</h1>
+                <p class="page-subtitle">Theme, behavior and local paths</p>
+              </div>
+            </div>
             <button
               type="button"
-              class="btn"
+              class="icon-btn"
               id="refresh"
               data-action="refresh"
+              aria-label="Refresh"
+              title="Refresh"
             >
-              Refresh
+              <span data-icon="refresh"></span>
             </button>
           </header>
 

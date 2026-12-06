@@ -1,4 +1,10 @@
-import { applyTheme, bannerNodes, post, showToast } from "./lib.js";
+import {
+  applyTheme,
+  bannerNodes,
+  hydrateIcons,
+  post,
+  showToast,
+} from "./lib.js";
 import {
   logRows,
   serverCards,
@@ -10,8 +16,10 @@ const root = document.documentElement;
 const banner = document.getElementById("banner");
 const serverListElement = document.getElementById("server-list");
 const serversEmpty = document.getElementById("servers-empty");
+const serversSubtitle = document.getElementById("servers-subtitle");
 const tunnelListElement = document.getElementById("tunnel-list");
 const tunnelsEmpty = document.getElementById("tunnels-empty");
+const tunnelsSubtitle = document.getElementById("tunnels-subtitle");
 const logListElement = document.getElementById("log-list");
 const logsEmpty = document.getElementById("logs-empty");
 const tunnelCount = document.getElementById("tunnel-count");
@@ -64,6 +72,10 @@ function activeKey() {
   return active && active.dataset ? active.dataset.key || null : null;
 }
 
+function countLabel(count, singular, plural) {
+  return `${count} ${count === 1 ? singular : plural}`;
+}
+
 function restoreFocus(key) {
   if (!key) return;
   const target = Array.from(
@@ -108,12 +120,28 @@ function renderServers() {
   const nodes = state.loading ? skeletonCards() : serverCards(servers, openMenu);
   serverListElement.replaceChildren(...nodes);
   serversEmpty.hidden = state.loading || servers.length > 0;
+
+  const resources = servers.reduce(
+    (total, server) => total + (server.resources || []).length,
+    0,
+  );
+  serversSubtitle.textContent = state.loading
+    ? "Loading servers…"
+    : `${countLabel(servers.length, "server", "servers")} · ${countLabel(
+        resources,
+        "resource",
+        "resources",
+      )}`;
 }
 
 function renderTunnels() {
   const tunnels = state.tunnels || [];
   tunnelListElement.replaceChildren(...tunnelRows(tunnels));
   tunnelsEmpty.hidden = tunnels.length > 0;
+  tunnelsSubtitle.textContent =
+    tunnels.length === 0
+      ? "No active tunnels"
+      : countLabel(tunnels.length, "active tunnel", "active tunnels");
 }
 
 function renderLogs() {
@@ -406,4 +434,5 @@ window.werbot = {
   },
 };
 
+hydrateIcons();
 post({ type: "ready" });

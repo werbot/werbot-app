@@ -1,4 +1,4 @@
-use super::main_window::center;
+use super::main_window::{HEIGHT, MIN_HEIGHT, MIN_WIDTH, WIDTH, center};
 use super::*;
 
 #[test]
@@ -30,15 +30,23 @@ fn support_matches_platform() {
 
 #[test]
 fn centers_window_on_monitor() {
-    assert_eq!(center((0, 0), (1512, 982), (1000, 712)), (256, 135));
+    assert_eq!(center((0, 0), (1512, 982), (1180, 812)), (166, 85));
 }
 
 #[test]
 fn center_clamps_oversized_window() {
-    assert_eq!(center((0, 0), (800, 600), (1000, 712)), (0, 0));
+    assert_eq!(center((0, 0), (800, 600), (1180, 812)), (0, 0));
 }
 
 #[test]
 fn center_handles_negative_origin() {
-    assert_eq!(center((-1920, 0), (1920, 1080), (1000, 712)), (-1460, 184));
+    assert_eq!(center((-1920, 0), (1920, 1080), (1180, 812)), (-1550, 134));
+}
+
+#[test]
+fn main_window_uses_the_redesigned_size() {
+    assert_eq!(WIDTH, 1180.0);
+    assert_eq!(HEIGHT, 780.0);
+    assert_eq!(MIN_WIDTH, 900.0);
+    assert_eq!(MIN_HEIGHT, 620.0);
 }
