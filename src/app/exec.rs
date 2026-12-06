@@ -115,6 +115,10 @@ impl App {
                     Outcome::State
                 }
             }
+            Action::DownloadAppUpdate => match self.start_update_download() {
+                Some((release, asset)) => Outcome::DownloadUpdate { release, asset },
+                None => Outcome::State,
+            },
             Action::OpenReleases => {
                 self.open_url(crate::release::RELEASES_PAGE.to_string());
                 Outcome::None

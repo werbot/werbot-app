@@ -1,3 +1,7 @@
+use std::path::PathBuf;
+
+use sha2::{Digest, Sha256};
+
 use super::*;
 use crate::release::{Asset, Release, Target, test_agent};
 use crate::test_http::{self, Server};
@@ -196,7 +200,10 @@ fn check_reports_a_newer_release() {
     ));
     let result = check(&test_agent(), &api, "0.1.0", selection("darwin", "arm64")).unwrap();
     match result {
-        CheckOutcome::Newer { release } => assert_eq!(release.tag, "v9.9.9"),
+        CheckOutcome::Newer { release, asset } => {
+            assert_eq!(release.tag, "v9.9.9");
+            assert_eq!(asset.name, "werbot-tray_9.9.9_macos_universal.zip");
+        }
         other => panic!("unexpected outcome: {other:?}"),
     }
 }
@@ -308,7 +315,12 @@ fn state_begins_checks_from_idle_latest_and_error_only() {
         assert!(update.begin_check(true), "{phase:?}");
         assert_eq!(update.view().state, UpdatePhase::Checking);
     }
-    for phase in [UpdatePhase::Checking, UpdatePhase::Available] {
+    for phase in [
+        UpdatePhase::Checking,
+        UpdatePhase::Available,
+        UpdatePhase::Downloading,
+        UpdatePhase::Ready,
+    ] {
         let mut update = update_in(phase);
         assert!(!update.begin_check(true), "{phase:?}");
         assert_eq!(update.view().state, phase);
@@ -331,8 +343,10 @@ fn state_finish_check_applies_only_while_checking() {
 fn state_newer_release_becomes_available_with_the_version() {
     let mut update = Update::default();
     assert!(update.begin_check(true));
+    let release = built_release("v0.2.0", &["werbot-tray_0.2.0_macos_universal.zip"]);
     update.finish_check(Ok(CheckOutcome::Newer {
-        release: built_release("v0.2.0", &["werbot-tray_0.2.0_macos_universal.zip"]),
+        asset: release.assets[0].clone(),
+        release,
     }));
     let view = update.view();
     assert_eq!(view.state, UpdatePhase::Available);
@@ -406,9 +420,412 @@ fn state_serializes_each_phase() {
         (UpdatePhase::Checking, "checking"),
         (UpdatePhase::Latest, "latest"),
         (UpdatePhase::Available, "available"),
+        (UpdatePhase::Downloading, "downloading"),
+        (UpdatePhase::Ready, "ready"),
         (UpdatePhase::Error, "error"),
     ] {
         let value = serde_json::to_value(update_in(phase).view()).unwrap();
         assert_eq!(value["state"], serde_json::json!(name));
     }
+}
+
+fn available_update() -> (Update, Release, Asset) {
+    let release = built_release("v0.2.0", &[UPDATE_ASSET]);
+    let asset = release.assets[0].clone();
+    let mut update = Update::default();
+    assert!(update.begin_check(true));
+    update.finish_check(Ok(CheckOutcome::Newer {
+        release: release.clone(),
+        asset: asset.clone(),
+    }));
+    (update, release, asset)
+}
+
+fn download_outcome(saved: Saved, launch_error: Option<&str>) -> DownloadOutcome {
+    DownloadOutcome {
+        saved,
+        launch_error: launch_error.map(str::to_string),
+    }
+}
+
+#[test]
+fn state_download_starts_only_from_a_pinned_available_release() {
+    let (mut update, release, asset) = available_update();
+    assert_eq!(update.begin_download(), Some((release, asset)));
+    assert_eq!(update.view().state, UpdatePhase::Downloading);
+    assert_eq!(update.begin_download(), None);
+
+    for phase in [
+        UpdatePhase::Idle,
+        UpdatePhase::Checking,
+        UpdatePhase::Latest,
+        UpdatePhase::Downloading,
+        UpdatePhase::Ready,
+        UpdatePhase::Error,
+    ] {
+        let mut update = update_in(phase);
+        assert_eq!(update.begin_download(), None, "{phase:?}");
+    }
+    let mut unpinned = update_in(UpdatePhase::Available);
+    assert_eq!(unpinned.begin_download(), None);
+}
+
+#[test]
+fn state_a_late_check_never_overwrites_a_download() {
+    let (mut update, release, asset) = available_update();
+    assert_eq!(update.begin_download(), Some((release, asset)));
+
+    let newer = built_release("v9.9.9", &["werbot-tray_9.9.9_linux_amd64.deb"]);
+    update.finish_check(Ok(CheckOutcome::Newer {
+        asset: newer.assets[0].clone(),
+        release: newer,
+    }));
+
+    assert_eq!(update.view().state, UpdatePhase::Downloading);
+    assert_eq!(update.view().version.as_deref(), Some("0.2.0"));
+    assert_eq!(update.begin_download(), None);
+
+    let saved = saved_for(Handoff::Package, UPDATE_ASSET);
+    let message = ready_message(&saved);
+    update.finish_download(Ok(download_outcome(saved, None)));
+    let view = update.view();
+    assert_eq!(view.state, UpdatePhase::Ready);
+    assert_eq!(view.version.as_deref(), Some("0.2.0"));
+    assert_eq!(view.message.as_deref(), Some(message.as_str()));
+}
+
+#[test]
+fn state_download_success_becomes_ready_with_the_message() {
+    let (mut update, ..) = available_update();
+    assert!(update.begin_download().is_some());
+    let saved = saved_for(Handoff::Reveal, "werbot-tray_0.2.0_macos_universal.zip");
+    let message = ready_message(&saved);
+    update.finish_download(Ok(download_outcome(saved, None)));
+
+    let view = update.view();
+    assert_eq!(view.state, UpdatePhase::Ready);
+    assert_eq!(view.version.as_deref(), Some("0.2.0"));
+    assert_eq!(view.message.as_deref(), Some(message.as_str()));
+}
+
+#[test]
+fn state_launch_failure_is_error_with_the_saved_path() {
+    let (mut update, ..) = available_update();
+    assert!(update.begin_download().is_some());
+    let saved = saved_for(Handoff::Package, UPDATE_ASSET);
+    let message = launch_failure_message(&saved, "permission denied");
+    update.finish_download(Ok(download_outcome(saved, Some("permission denied"))));
+
+    let view = update.view();
+    assert_eq!(view.state, UpdatePhase::Error);
+    assert_eq!(view.version.as_deref(), Some("0.2.0"));
+    assert_eq!(view.message.as_deref(), Some(message.as_str()));
+}
+
+#[test]
+fn state_save_failure_is_error_with_the_version_kept() {
+    let (mut update, ..) = available_update();
+    assert!(update.begin_download().is_some());
+    update.finish_download(Err(format!("checksum mismatch for {UPDATE_ASSET}")));
+
+    let view = update.view();
+    assert_eq!(view.state, UpdatePhase::Error);
+    assert_eq!(view.version.as_deref(), Some("0.2.0"));
+    assert_eq!(
+        view.message.as_deref(),
+        Some(format!("checksum mismatch for {UPDATE_ASSET}").as_str())
+    );
+}
+
+#[test]
+fn state_finish_download_applies_only_while_downloading() {
+    for phase in [
+        UpdatePhase::Idle,
+        UpdatePhase::Checking,
+        UpdatePhase::Latest,
+        UpdatePhase::Available,
+        UpdatePhase::Ready,
+        UpdatePhase::Error,
+    ] {
+        let mut update = update_in(phase);
+        update.finish_download(Ok(download_outcome(
+            saved_for(Handoff::Package, UPDATE_ASSET),
+            None,
+        )));
+        assert_eq!(update.view().state, phase, "{phase:?}");
+    }
+}
+
+const UPDATE_BYTES: &[u8] = b"installer bytes v0.2.0";
+const UPDATE_ASSET: &str = "werbot-tray_0.2.0_linux_amd64.deb";
+
+fn update_temp(name: &str) -> PathBuf {
+    let dir =
+        std::env::temp_dir().join(format!("werbot-tray-update-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn sha256(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+struct UpdateServer {
+    _server: Server,
+    release: Release,
+    asset: Asset,
+}
+
+fn update_server(name: &str, body: Vec<u8>, checksums: String) -> UpdateServer {
+    let base = std::sync::Arc::new(std::sync::OnceLock::<String>::new());
+    let slot = std::sync::Arc::clone(&base);
+    let route_name = name.to_string();
+    let server = test_http::serve(move |path| {
+        slot.get().expect("base set before requests");
+        if path == "/checksums.txt" {
+            (200, checksums.clone().into_bytes())
+        } else if path == format!("/{route_name}") {
+            (200, body.clone())
+        } else {
+            (404, Vec::new())
+        }
+    });
+    base.set(server.base.clone()).unwrap();
+    let asset = Asset {
+        name: name.to_string(),
+        url: format!("{}/{name}", server.base),
+    };
+    let release = Release {
+        tag: "v0.2.0".to_string(),
+        assets: vec![
+            asset.clone(),
+            Asset {
+                name: "checksums.txt".to_string(),
+                url: format!("{}/checksums.txt", server.base),
+            },
+        ],
+    };
+    UpdateServer {
+        _server: server,
+        release,
+        asset,
+    }
+}
+
+fn valid_checksums(name: &str, body: &[u8]) -> String {
+    format!("{}  {name}\n", sha256(body))
+}
+
+#[test]
+fn save_downloads_and_verifies_the_asset() {
+    let dir = update_temp("save-success");
+    let server = update_server(
+        UPDATE_ASSET,
+        UPDATE_BYTES.to_vec(),
+        valid_checksums(UPDATE_ASSET, UPDATE_BYTES),
+    );
+    let saved = save(&test_agent(), &server.release, &server.asset, &dir).unwrap();
+
+    assert_eq!(std::fs::read(&saved.path).unwrap(), UPDATE_BYTES);
+    assert_eq!(saved.path, dir.join(UPDATE_ASSET));
+    assert_eq!(
+        saved.path.file_name().unwrap().to_str().unwrap(),
+        UPDATE_ASSET
+    );
+    assert_eq!(saved.version, "0.2.0");
+    assert_eq!(saved.handoff, Handoff::Package);
+    assert!(!dir.join(format!("{UPDATE_ASSET}.part")).exists());
+}
+
+#[test]
+fn save_rejects_a_checksum_mismatch_and_removes_the_partial_file() {
+    let dir = update_temp("save-mismatch");
+    let server = update_server(
+        UPDATE_ASSET,
+        UPDATE_BYTES.to_vec(),
+        valid_checksums(UPDATE_ASSET, b"tampered"),
+    );
+    let err = save(&test_agent(), &server.release, &server.asset, &dir).unwrap_err();
+
+    assert!(err.contains(UPDATE_ASSET), "{err}");
+    assert!(!dir.join(format!("{UPDATE_ASSET}.part")).exists());
+    assert!(!dir.join(UPDATE_ASSET).exists());
+}
+
+#[test]
+fn save_reports_a_missing_checksum_entry_and_leaves_no_file() {
+    let dir = update_temp("save-no-entry");
+    let server = update_server(
+        UPDATE_ASSET,
+        UPDATE_BYTES.to_vec(),
+        valid_checksums("werbot-tray_0.2.0_windows_x64.msi", b"other"),
+    );
+    let err = save(&test_agent(), &server.release, &server.asset, &dir).unwrap_err();
+
+    assert!(err.contains(UPDATE_ASSET), "{err}");
+    assert!(!dir.join(format!("{UPDATE_ASSET}.part")).exists());
+    assert!(!dir.join(UPDATE_ASSET).exists());
+}
+
+#[test]
+fn save_enforces_the_injected_body_limit() {
+    let dir = update_temp("save-limit");
+    let server = update_server(
+        UPDATE_ASSET,
+        UPDATE_BYTES.to_vec(),
+        valid_checksums(UPDATE_ASSET, UPDATE_BYTES),
+    );
+    let err = save_with_limit(&test_agent(), &server.release, &server.asset, &dir, 4).unwrap_err();
+
+    assert!(err.contains("limit"), "{err}");
+    assert!(!dir.join(format!("{UPDATE_ASSET}.part")).exists());
+    assert!(!dir.join(UPDATE_ASSET).exists());
+}
+
+#[test]
+fn save_keeps_an_existing_file_when_the_checksum_fails() {
+    let dir = update_temp("save-keeps-old");
+    let old = b"previous verified download";
+    std::fs::write(dir.join(UPDATE_ASSET), old).unwrap();
+    let server = update_server(
+        UPDATE_ASSET,
+        UPDATE_BYTES.to_vec(),
+        valid_checksums(UPDATE_ASSET, b"tampered"),
+    );
+    assert!(save(&test_agent(), &server.release, &server.asset, &dir).is_err());
+
+    assert_eq!(std::fs::read(dir.join(UPDATE_ASSET)).unwrap(), old);
+    assert!(!dir.join(format!("{UPDATE_ASSET}.part")).exists());
+}
+
+#[test]
+fn save_replaces_an_existing_file_after_verification() {
+    let dir = update_temp("save-replaces");
+    std::fs::write(dir.join(UPDATE_ASSET), b"previous").unwrap();
+    let server = update_server(
+        UPDATE_ASSET,
+        UPDATE_BYTES.to_vec(),
+        valid_checksums(UPDATE_ASSET, UPDATE_BYTES),
+    );
+    let saved = save(&test_agent(), &server.release, &server.asset, &dir).unwrap();
+
+    assert_eq!(saved.path, dir.join(UPDATE_ASSET));
+    assert_eq!(std::fs::read(&saved.path).unwrap(), UPDATE_BYTES);
+    assert!(!dir.join(format!("{UPDATE_ASSET}.old")).exists());
+}
+
+#[test]
+fn save_removes_a_stale_old_file_from_an_earlier_crash() {
+    let dir = update_temp("save-stale-old");
+    std::fs::write(dir.join(format!("{UPDATE_ASSET}.old")), b"crashed").unwrap();
+    let server = update_server(
+        UPDATE_ASSET,
+        UPDATE_BYTES.to_vec(),
+        valid_checksums(UPDATE_ASSET, UPDATE_BYTES),
+    );
+    let saved = save(&test_agent(), &server.release, &server.asset, &dir).unwrap();
+
+    assert_eq!(std::fs::read(&saved.path).unwrap(), UPDATE_BYTES);
+    assert!(!dir.join(format!("{UPDATE_ASSET}.old")).exists());
+}
+
+#[test]
+fn save_creates_a_missing_destination_parent() {
+    let root = update_temp("save-missing-parent");
+    let dir = root.join("nested/downloads");
+    let server = update_server(
+        UPDATE_ASSET,
+        UPDATE_BYTES.to_vec(),
+        valid_checksums(UPDATE_ASSET, UPDATE_BYTES),
+    );
+    let saved = save(&test_agent(), &server.release, &server.asset, &dir).unwrap();
+
+    assert_eq!(std::fs::read(&saved.path).unwrap(), UPDATE_BYTES);
+    assert!(dir.is_dir());
+}
+
+#[test]
+fn save_fails_when_the_destination_is_a_regular_file() {
+    let root = update_temp("save-file-destination");
+    let dir = root.join("downloads");
+    std::fs::write(&dir, b"not a directory").unwrap();
+    let server = update_server(
+        UPDATE_ASSET,
+        UPDATE_BYTES.to_vec(),
+        valid_checksums(UPDATE_ASSET, UPDATE_BYTES),
+    );
+    let err = save(&test_agent(), &server.release, &server.asset, &dir).unwrap_err();
+
+    assert!(!err.is_empty());
+    assert!(dir.is_file());
+    assert!(!root.join(format!("{UPDATE_ASSET}.part")).exists());
+}
+
+fn saved_for(handoff: Handoff, name: &str) -> Saved {
+    Saved {
+        version: "0.2.0".to_string(),
+        path: PathBuf::from("downloads").join(name),
+        handoff,
+    }
+}
+
+#[test]
+fn handoff_follows_the_asset_extension() {
+    for (name, expected) in [
+        ("werbot-tray_0.2.0_macos_universal.zip", Handoff::Reveal),
+        ("werbot-tray_0.2.0_windows_x64.msi", Handoff::Msi),
+        ("werbot-tray_0.2.0_linux_amd64.deb", Handoff::Package),
+        ("werbot-tray_0.2.0_linux_amd64.AppImage", Handoff::AppImage),
+    ] {
+        assert_eq!(handoff(name).unwrap(), expected, "{name}");
+    }
+}
+
+#[test]
+fn handoff_rejects_an_unknown_extension() {
+    assert!(handoff("werbot-tray_0.2.0_linux_amd64.rpm").is_err());
+    assert!(handoff("werbot-tray_0.2.0_linux_amd64").is_err());
+}
+
+#[test]
+fn ready_messages_name_the_handoff() {
+    let reveal = saved_for(Handoff::Reveal, "werbot-tray_0.2.0_macos_universal.zip");
+    assert_eq!(
+        ready_message(&reveal),
+        format!("Update saved to {}. Finder is open.", reveal.path.display())
+    );
+
+    for name in [
+        "werbot-tray_0.2.0_windows_x64.msi",
+        "werbot-tray_0.2.0_linux_amd64.deb",
+    ] {
+        let saved = saved_for(Handoff::Msi, name);
+        assert_eq!(
+            ready_message(&saved),
+            format!("Installer launched from {}.", saved.path.display())
+        );
+    }
+
+    let image = saved_for(Handoff::AppImage, "werbot-tray_0.2.0_linux_amd64.AppImage");
+    assert_eq!(
+        ready_message(&image),
+        format!(
+            "Update saved to {}. The download folder is open.",
+            image.path.display()
+        )
+    );
+}
+
+#[test]
+fn launch_failure_message_keeps_the_path_and_the_error() {
+    let saved = saved_for(Handoff::Package, "werbot-tray_0.2.0_linux_amd64.deb");
+    assert_eq!(
+        launch_failure_message(&saved, "permission denied"),
+        format!(
+            "Update saved to {}. Open it to finish installing. permission denied",
+            saved.path.display()
+        )
+    );
 }

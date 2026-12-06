@@ -98,6 +98,7 @@ pub enum Action {
     AddServer,
     DownloadWerbot,
     CheckAppUpdate,
+    DownloadAppUpdate,
     OpenReleases,
     Refresh,
     HidePanel,

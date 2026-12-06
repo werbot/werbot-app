@@ -763,18 +763,32 @@ fn update_action_returns_check_outcome_once() {
     );
 }
 
+fn update_release() -> (crate::release::Release, crate::release::Asset) {
+    let asset = crate::release::Asset {
+        name: "werbot-tray_0.2.0_macos_universal.zip".into(),
+        url: "https://example.invalid/werbot-tray_0.2.0_macos_universal.zip".into(),
+    };
+    (
+        crate::release::Release {
+            tag: "v0.2.0".into(),
+            assets: vec![asset.clone()],
+        },
+        asset,
+    )
+}
+
+fn make_available(app: &mut App) {
+    assert!(app.start_update_check(false));
+    let (release, asset) = update_release();
+    app.update_event(crate::update::UpdateEvent::Checked(Ok(
+        crate::update::CheckOutcome::Newer { release, asset },
+    )));
+}
+
 #[test]
 fn update_newer_event_becomes_available() {
     let (mut app, _, _) = app("update-newer");
-    assert!(app.start_update_check(false));
-    app.update_event(crate::update::UpdateEvent::Checked(Ok(
-        crate::update::CheckOutcome::Newer {
-            release: crate::release::Release {
-                tag: "v0.2.0".into(),
-                assets: Vec::new(),
-            },
-        },
-    )));
+    make_available(&mut app);
     let view = app.state().app_update;
     assert_eq!(view.state, crate::update::UpdatePhase::Available);
     assert_eq!(view.version.as_deref(), Some("0.2.0"));
@@ -788,4 +802,77 @@ fn update_automatic_failure_stays_idle() {
     let view = app.state().app_update;
     assert_eq!(view.state, crate::update::UpdatePhase::Idle);
     assert_eq!(view.message, None);
+}
+
+#[test]
+fn update_download_starts_only_with_a_pinned_pair() {
+    let (mut app, _, _) = app("update-download-start");
+    assert_eq!(app.start_update_download(), None);
+    make_available(&mut app);
+    let (release, asset) = update_release();
+
+    assert_eq!(app.start_update_download(), Some((release, asset)));
+    assert_eq!(
+        app.state().app_update.state,
+        crate::update::UpdatePhase::Downloading
+    );
+    assert_eq!(app.start_update_download(), None);
+}
+
+#[test]
+fn update_download_action_returns_the_pinned_pair() {
+    let (mut app, _, _) = app("update-download-action");
+    assert_eq!(
+        app.dispatch(Action::DownloadAppUpdate).unwrap(),
+        Outcome::State
+    );
+    make_available(&mut app);
+    let (release, asset) = update_release();
+    assert_eq!(
+        app.dispatch(Action::DownloadAppUpdate).unwrap(),
+        Outcome::DownloadUpdate { release, asset }
+    );
+    assert_eq!(
+        app.dispatch(Action::DownloadAppUpdate).unwrap(),
+        Outcome::State
+    );
+}
+
+#[test]
+fn update_downloaded_event_becomes_ready() {
+    let (mut app, _, _) = app("update-ready");
+    make_available(&mut app);
+    assert!(app.start_update_download().is_some());
+    let saved = crate::update::Saved {
+        version: "0.2.0".into(),
+        path: PathBuf::from("downloads").join("werbot-tray_0.2.0_macos_universal.zip"),
+        handoff: crate::update::Handoff::Reveal,
+    };
+    let message = crate::update::ready_message(&saved);
+    app.update_event(crate::update::UpdateEvent::Downloaded(Ok(
+        crate::update::DownloadOutcome {
+            saved,
+            launch_error: None,
+        },
+    )));
+
+    let view = app.state().app_update;
+    assert_eq!(view.state, crate::update::UpdatePhase::Ready);
+    assert_eq!(view.version.as_deref(), Some("0.2.0"));
+    assert_eq!(view.message.as_deref(), Some(message.as_str()));
+}
+
+#[test]
+fn update_download_failure_moves_to_error_with_the_version() {
+    let (mut app, _, _) = app("update-download-error");
+    make_available(&mut app);
+    assert!(app.start_update_download().is_some());
+    app.update_event(crate::update::UpdateEvent::Downloaded(Err(
+        "checksum mismatch".into(),
+    )));
+
+    let view = app.state().app_update;
+    assert_eq!(view.state, crate::update::UpdatePhase::Error);
+    assert_eq!(view.version.as_deref(), Some("0.2.0"));
+    assert_eq!(view.message.as_deref(), Some("checksum mismatch"));
 }

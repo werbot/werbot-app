@@ -49,6 +49,10 @@ pub enum Outcome {
     Detect(DetectPlan),
     Download(DownloadPlan),
     CheckUpdate,
+    DownloadUpdate {
+        release: crate::release::Release,
+        asset: crate::release::Asset,
+    },
 }
 
 pub struct App {
@@ -124,9 +128,16 @@ impl App {
         self.update.begin_check(manual)
     }
 
+    pub fn start_update_download(
+        &mut self,
+    ) -> Option<(crate::release::Release, crate::release::Asset)> {
+        self.update.begin_download()
+    }
+
     pub fn update_event(&mut self, event: UpdateEvent) {
         match event {
             UpdateEvent::Checked(result) => self.update.finish_check(result),
+            UpdateEvent::Downloaded(result) => self.update.finish_download(result),
         }
     }
 

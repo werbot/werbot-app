@@ -1,6 +1,10 @@
+use std::path::{Path, PathBuf};
+
 use serde::Serialize;
 
 use crate::release;
+
+pub const MAX_UPDATE_BODY: u64 = 512 << 20;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Selection {
@@ -76,9 +80,192 @@ fn find_asset<'a>(release: &'a release::Release, name: &str) -> Option<&'a relea
     release.assets.iter().find(|asset| asset.name == name)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Handoff {
+    Reveal,
+    Msi,
+    Package,
+    AppImage,
+}
+
+pub fn handoff(asset_name: &str) -> Result<Handoff, String> {
+    match Path::new(asset_name)
+        .extension()
+        .and_then(|extension| extension.to_str())
+    {
+        Some("zip") => Ok(Handoff::Reveal),
+        Some("msi") => Ok(Handoff::Msi),
+        Some("deb") => Ok(Handoff::Package),
+        Some("AppImage") => Ok(Handoff::AppImage),
+        _ => Err(format!("unsupported update asset: {asset_name}")),
+    }
+}
+
+pub fn ready_message(saved: &Saved) -> String {
+    match saved.handoff {
+        Handoff::Reveal => format!("Update saved to {}. Finder is open.", saved.path.display()),
+        Handoff::Msi | Handoff::Package => {
+            format!("Installer launched from {}.", saved.path.display())
+        }
+        Handoff::AppImage => format!(
+            "Update saved to {}. The download folder is open.",
+            saved.path.display()
+        ),
+    }
+}
+
+pub fn launch_failure_message(saved: &Saved, error: &str) -> String {
+    format!(
+        "Update saved to {}. Open it to finish installing. {error}",
+        saved.path.display()
+    )
+}
+
+pub fn launch(saved: &Saved) -> Result<(), String> {
+    match saved.handoff {
+        Handoff::Reveal => {
+            let mut command = std::process::Command::new("open");
+            command.arg("-R").arg(&saved.path);
+            spawn(command, &saved.path)
+        }
+        Handoff::Msi => {
+            let mut command = std::process::Command::new("msiexec");
+            command.arg("/i").arg(&saved.path);
+            spawn(command, &saved.path)
+        }
+        Handoff::Package => {
+            open::that(&saved.path).map_err(|err| format!("open {}: {err}", saved.path.display()))
+        }
+        Handoff::AppImage => {
+            make_executable(&saved.path)?;
+            let dir = saved.path.parent().unwrap_or(Path::new("."));
+            open::that(dir).map_err(|err| format!("open {}: {err}", dir.display()))
+        }
+    }
+}
+
+fn spawn(mut command: std::process::Command, path: &Path) -> Result<(), String> {
+    command
+        .spawn()
+        .map(|_| ())
+        .map_err(|err| format!("launch {}: {err}", path.display()))
+}
+
+fn make_executable(path: &Path) -> Result<(), String> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))
+            .map_err(|err| format!("make {} executable: {err}", path.display()))
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = path;
+        Ok(())
+    }
+}
+
+pub fn download_dir() -> PathBuf {
+    dirs::download_dir().unwrap_or_else(std::env::temp_dir)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Saved {
+    pub version: String,
+    pub path: PathBuf,
+    pub handoff: Handoff,
+}
+
+pub fn save(
+    agent: &ureq::Agent,
+    release: &release::Release,
+    asset: &release::Asset,
+    dir: &Path,
+) -> Result<Saved, String> {
+    save_with_limit(agent, release, asset, dir, MAX_UPDATE_BODY)
+}
+
+fn save_with_limit(
+    agent: &ureq::Agent,
+    release: &release::Release,
+    asset: &release::Asset,
+    dir: &Path,
+    limit: u64,
+) -> Result<Saved, String> {
+    std::fs::create_dir_all(dir).map_err(|err| format!("create {}: {err}", dir.display()))?;
+    let checksums = find_asset(release, "checksums.txt")
+        .ok_or_else(|| format!("release {} does not provide checksums.txt", release.tag))?;
+    let text = release::fetch_text(agent, &checksums.url, release::MAX_CHECKSUMS_BODY)
+        .map_err(|_| "cannot download checksums.txt".to_string())?;
+    let expected = release::checksum_for(&text, &asset.name).ok_or_else(|| {
+        let message = format!("checksums.txt has no entry for {}", asset.name);
+        crate::log::error(format!("app update: {message}"));
+        message
+    })?;
+
+    let part = dir.join(format!("{}.part", asset.name));
+    let downloaded = release::download(agent, &asset.url, &part, limit);
+    let digest = match downloaded {
+        Ok(digest) => digest,
+        Err(err) => {
+            let message = format!("cannot download {}: {err}", asset.name);
+            crate::log::error(format!("app update: {message}"));
+            return Err(message);
+        }
+    };
+    if !digest.eq_ignore_ascii_case(&expected) {
+        let _ = std::fs::remove_file(&part);
+        let message = format!("checksum mismatch for {}", asset.name);
+        crate::log::error(format!("app update: {message}"));
+        return Err(message);
+    }
+
+    let handoff = match handoff(&asset.name) {
+        Ok(handoff) => handoff,
+        Err(message) => {
+            let _ = std::fs::remove_file(&part);
+            crate::log::error(format!("app update: {message}"));
+            return Err(message);
+        }
+    };
+
+    let final_path = dir.join(&asset.name);
+    let old_path = dir.join(format!("{}.old", asset.name));
+    let _ = std::fs::remove_file(&old_path);
+    let existed = final_path.exists();
+    if existed && let Err(err) = std::fs::rename(&final_path, &old_path) {
+        let _ = std::fs::remove_file(&part);
+        return Err(format!("move {} aside: {err}", final_path.display()));
+    }
+    if let Err(err) = std::fs::rename(&part, &final_path) {
+        if existed {
+            let _ = std::fs::rename(&old_path, &final_path);
+        }
+        let _ = std::fs::remove_file(&part);
+        return Err(format!("install {}: {err}", final_path.display()));
+    }
+    if existed {
+        let _ = std::fs::remove_file(&old_path);
+    }
+
+    crate::log::info(format!("app update: saved {}", final_path.display()));
+    Ok(Saved {
+        version: release
+            .tag
+            .strip_prefix('v')
+            .unwrap_or(&release.tag)
+            .to_string(),
+        path: final_path,
+        handoff,
+    })
+}
+
 #[derive(Debug, PartialEq)]
 pub enum CheckOutcome {
-    Newer { release: release::Release },
+    Newer {
+        release: release::Release,
+        asset: release::Asset,
+    },
     UpToDate,
     NoReleases,
     Unsupported,
@@ -106,11 +293,14 @@ pub fn check(
     if !is_newer(&release.tag, current) {
         return Ok(CheckOutcome::UpToDate);
     }
-    if let Err(err) = pick_asset(&release, selection) {
-        crate::log::warn(format!("app update: {err}"));
-        return Ok(CheckOutcome::Unsupported);
-    }
-    Ok(CheckOutcome::Newer { release })
+    let asset = match pick_asset(&release, selection) {
+        Ok(asset) => asset,
+        Err(err) => {
+            crate::log::warn(format!("app update: {err}"));
+            return Ok(CheckOutcome::Unsupported);
+        }
+    };
+    Ok(CheckOutcome::Newer { release, asset })
 }
 
 pub fn parse_version(value: &str) -> Option<(u64, u64, u64)> {
@@ -141,6 +331,7 @@ pub fn is_newer(remote: &str, local: &str) -> bool {
 #[derive(Debug)]
 pub enum UpdateEvent {
     Checked(Result<CheckOutcome, String>),
+    Downloaded(Result<DownloadOutcome, String>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -150,6 +341,8 @@ pub enum UpdatePhase {
     Checking,
     Latest,
     Available,
+    Downloading,
+    Ready,
     Error,
 }
 
@@ -160,11 +353,18 @@ pub struct UpdateView {
     pub message: Option<String>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DownloadOutcome {
+    pub saved: Saved,
+    pub launch_error: Option<String>,
+}
+
 pub struct Update {
     phase: UpdatePhase,
     manual: bool,
     version: Option<String>,
     message: Option<String>,
+    pinned: Option<(release::Release, release::Asset)>,
 }
 
 impl Default for Update {
@@ -174,6 +374,7 @@ impl Default for Update {
             manual: false,
             version: None,
             message: None,
+            pinned: None,
         }
     }
 }
@@ -190,6 +391,7 @@ impl Update {
         self.manual = manual;
         self.version = None;
         self.message = None;
+        self.pinned = None;
         crate::log::info(if manual {
             "app update: checking (manual)"
         } else {
@@ -203,7 +405,7 @@ impl Update {
             return;
         }
         match result {
-            Ok(CheckOutcome::Newer { release }) => {
+            Ok(CheckOutcome::Newer { release, asset }) => {
                 let version = release
                     .tag
                     .strip_prefix('v')
@@ -213,6 +415,7 @@ impl Update {
                 self.phase = UpdatePhase::Available;
                 self.version = Some(version);
                 self.message = None;
+                self.pinned = Some((release, asset));
             }
             Ok(CheckOutcome::UpToDate) => {
                 crate::log::info("app update: up to date");
@@ -249,6 +452,45 @@ impl Update {
                     self.message = None;
                 }
                 self.version = None;
+            }
+        }
+    }
+
+    pub fn begin_download(&mut self) -> Option<(release::Release, release::Asset)> {
+        if self.phase != UpdatePhase::Available {
+            return None;
+        }
+        let (release, asset) = self.pinned.clone()?;
+        crate::log::info(format!("app update: downloading {}", asset.name));
+        self.phase = UpdatePhase::Downloading;
+        Some((release, asset))
+    }
+
+    pub fn finish_download(&mut self, result: Result<DownloadOutcome, String>) {
+        if self.phase != UpdatePhase::Downloading {
+            return;
+        }
+        match result {
+            Ok(outcome) => {
+                self.version = Some(outcome.saved.version.clone());
+                match outcome.launch_error {
+                    Some(err) => {
+                        let message = launch_failure_message(&outcome.saved, &err);
+                        crate::log::error("app update: installer launch failed");
+                        self.phase = UpdatePhase::Error;
+                        self.message = Some(message);
+                    }
+                    None => {
+                        crate::log::info("app update: update downloaded");
+                        self.phase = UpdatePhase::Ready;
+                        self.message = Some(ready_message(&outcome.saved));
+                    }
+                }
+            }
+            Err(message) => {
+                crate::log::error(format!("app update download: {message}"));
+                self.phase = UpdatePhase::Error;
+                self.message = Some(message);
             }
         }
     }

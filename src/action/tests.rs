@@ -124,3 +124,24 @@ fn check_update_action_decodes_and_authorizes() {
     );
     assert!(serde_json::from_str::<Action>(r#"{"type":"nope"}"#).is_err());
 }
+
+#[test]
+fn download_update_action_decodes_and_authorizes() {
+    let body = r#"{"type":"download_app_update"}"#;
+    assert_eq!(
+        serde_json::from_str::<Action>(body).unwrap(),
+        Action::DownloadAppUpdate
+    );
+    assert_eq!(
+        serde_json::to_value(Action::DownloadAppUpdate).unwrap(),
+        serde_json::json!({"type": "download_app_update"})
+    );
+    assert!(
+        crate::bridge::authorize(
+            Action::DownloadAppUpdate,
+            &crate::poll::Snapshot::new(),
+            &[]
+        )
+        .is_ok()
+    );
+}

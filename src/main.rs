@@ -344,6 +344,10 @@ fn apply(
             ui.render(state);
             spawn_update_check(send);
         }
+        Outcome::DownloadUpdate { release, asset } => {
+            ui.render(state);
+            spawn_update_download(release, asset, send);
+        }
     }
 }
 
@@ -381,6 +385,26 @@ fn spawn_update_check(send: &Arc<dyn Fn(UserEvent) + Send + Sync>) {
             Err(message) => Err(message),
         };
         send(UserEvent::Update(update::UpdateEvent::Checked(result)));
+    });
+}
+
+fn spawn_update_download(
+    release: release::Release,
+    asset: release::Asset,
+    send: &Arc<dyn Fn(UserEvent) + Send + Sync>,
+) {
+    let send = Arc::clone(send);
+    std::thread::spawn(move || {
+        let agent = release::github_agent();
+        let dir = update::download_dir();
+        let result = update::save(&agent, &release, &asset, &dir).map(|saved| {
+            let launch_error = update::launch(&saved).err();
+            update::DownloadOutcome {
+                saved,
+                launch_error,
+            }
+        });
+        send(UserEvent::Update(update::UpdateEvent::Downloaded(result)));
     });
 }
 
