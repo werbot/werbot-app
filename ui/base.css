@@ -17,10 +17,13 @@
   --accent-soft: var(--selection-soft);
   --ok: #34c759;
   --ok-soft: rgba(52, 199, 89, 0.16);
+  --ok-text: #1e7d3a;
   --warn: #ff9f0a;
   --warn-soft: rgba(255, 159, 10, 0.14);
+  --warn-text: #a34e00;
   --error: #ff3b30;
   --error-soft: rgba(255, 59, 48, 0.12);
+  --error-text: #c4161c;
   --toggle-on: #34c759;
   --tone-1-bg: #e8f1ff;
   --tone-1-text: #1d5fbf;
@@ -51,10 +54,13 @@
   --selection-soft: rgba(77, 148, 255, 0.2);
   --ok: #30d158;
   --ok-soft: rgba(48, 209, 88, 0.18);
+  --ok-text: #30d158;
   --warn: #ffb340;
   --warn-soft: rgba(255, 179, 64, 0.16);
+  --warn-text: #ffb340;
   --error: #ff453a;
   --error-soft: rgba(255, 69, 58, 0.16);
+  --error-text: #ff8a80;
   --toggle-on: #30d158;
   --tone-1-bg: rgba(77, 148, 255, 0.2);
   --tone-1-text: #9dc2ff;
@@ -84,10 +90,13 @@
     --selection-soft: rgba(77, 148, 255, 0.2);
     --ok: #30d158;
     --ok-soft: rgba(48, 209, 88, 0.18);
+    --ok-text: #30d158;
     --warn: #ffb340;
     --warn-soft: rgba(255, 179, 64, 0.16);
+    --warn-text: #ffb340;
     --error: #ff453a;
     --error-soft: rgba(255, 69, 58, 0.16);
+    --error-text: #ff8a80;
     --toggle-on: #30d158;
     --tone-1-bg: rgba(77, 148, 255, 0.2);
     --tone-1-text: #9dc2ff;
@@ -254,15 +263,15 @@ button:disabled {
 }
 
 .dot.ok {
-  background: var(--ok);
+  background: var(--ok-text);
 }
 
 .dot.expired {
-  background: var(--warn);
+  background: var(--warn-text);
 }
 
 .dot.error {
-  background: var(--error);
+  background: var(--error-text);
 }
 
 .tone-1 {
@@ -317,11 +326,11 @@ button:disabled {
 }
 
 .server-meta.warn {
-  color: var(--warn);
+  color: var(--warn-text);
 }
 
 .server-meta.error {
-  color: var(--error);
+  color: var(--error-text);
 }
 
 .empty {
@@ -365,7 +374,7 @@ button:disabled {
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: var(--error-soft);
-  color: var(--error);
+  color: var(--error-text);
   font-size: 12px;
 }
 
@@ -378,7 +387,7 @@ button:disabled {
 .banner .btn {
   height: 24px;
   padding: 0 8px;
-  color: var(--error);
+  color: var(--error-text);
 }
 
 .skeleton {
