@@ -42,6 +42,9 @@ const configPath = document.getElementById("config-path");
 const logPath = document.getElementById("log-path");
 const terminalValue = document.getElementById("terminal");
 const settingsAppVersion = document.getElementById("settings-app-version");
+const updateStatus = document.getElementById("settings-update-status");
+const updateCheck = document.getElementById("settings-update-check");
+const updateDownload = document.getElementById("settings-update-download");
 const werbotVersion = document.getElementById("werbot-version");
 const defaultServer = document.getElementById("default-server");
 const loginBackdrop = document.getElementById("login-backdrop");
@@ -242,6 +245,64 @@ function updatePollSave() {
   pollSave.disabled = pending.poll || value === null || value === state?.pollSeconds;
 }
 
+function renderUpdate() {
+  const update = state.appUpdate || {};
+  const phase = update.state || "idle";
+  let status = "";
+  let check = false;
+  let checkDisabled = false;
+  let checkSpinning = false;
+  let download = false;
+  let downloadDisabled = false;
+  let downloadSpinning = false;
+
+  switch (phase) {
+    case "checking":
+      status = "Checking…";
+      check = true;
+      checkDisabled = true;
+      checkSpinning = true;
+      break;
+    case "latest":
+      status = update.message || "You're up to date.";
+      check = true;
+      break;
+    case "available": {
+      const version = update.version ? ` ${update.version}` : "";
+      status = `werbot-tray${version} is available.`;
+      download = true;
+      break;
+    }
+    case "downloading":
+      status = "Downloading the update…";
+      download = true;
+      downloadDisabled = true;
+      downloadSpinning = true;
+      break;
+    case "ready":
+      status = update.message || "";
+      break;
+    case "error":
+      status = update.message || "";
+      check = true;
+      break;
+    case "idle":
+    default:
+      status = "Not checked yet.";
+      check = true;
+      break;
+  }
+
+  updateStatus.textContent = status;
+  updateStatus.hidden = status.length === 0;
+  updateCheck.hidden = !check;
+  updateCheck.disabled = checkDisabled;
+  updateCheck.classList.toggle("spinning", checkSpinning);
+  updateDownload.hidden = !download;
+  updateDownload.disabled = downloadDisabled;
+  updateDownload.classList.toggle("spinning", downloadSpinning);
+}
+
 function renderSettings() {
   settingsAppVersion.textContent = state.appVersion || "";
   werbotVersion.textContent = state.werbot?.version || "";
@@ -250,6 +311,7 @@ function renderSettings() {
   logPath.textContent = state.logPath || "Unavailable";
   terminalValue.textContent = state.terminal || "System default";
   defaultServer.textContent = state.defaultServer || "";
+  renderUpdate();
 
   const theme = state.theme || "system";
   for (const radio of themeRadios) {
@@ -428,6 +490,10 @@ document.addEventListener("click", (event) => {
     case "add_server":
     case "download_werbot":
     case "open_releases":
+      post({ type: action });
+      return;
+    case "check_app_update":
+    case "download_app_update":
       post({ type: action });
       return;
     default:

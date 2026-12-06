@@ -364,6 +364,34 @@
                 <span class="setting-value" id="settings-app-version"></span>
               </div>
               <div class="setting-row">
+                <span class="setting-label">Updates</span>
+                <span
+                  class="setting-value"
+                  id="settings-update-status"
+                  role="status"
+                  aria-live="polite"
+                ></span>
+                <div class="setting-control">
+                  <button
+                    type="button"
+                    class="btn"
+                    id="settings-update-check"
+                    data-action="check_app_update"
+                  >
+                    <span data-icon="refresh"></span><span>Check for updates</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="btn"
+                    id="settings-update-download"
+                    data-action="download_app_update"
+                    hidden
+                  >
+                    <span data-icon="refresh"></span><span>Download update</span>
+                  </button>
+                </div>
+              </div>
+              <div class="setting-row">
                 <span class="setting-label">werbot version</span>
                 <span class="setting-value" id="werbot-version"></span>
               </div>

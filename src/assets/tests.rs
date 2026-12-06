@@ -330,6 +330,113 @@ fn installers_no_longer_bundle_the_cli() {
     );
 }
 
+fn has_inline_handler(source: &str) -> bool {
+    source.match_indices(" on").any(|(index, _)| {
+        let rest = &source[index + 3..];
+        let name: String = rest.chars().take_while(char::is_ascii_alphabetic).collect();
+        !name.is_empty() && rest[name.len()..].starts_with('=')
+    })
+}
+
+#[test]
+fn settings_update_row_covers_every_phase() {
+    let html = std::str::from_utf8(MAIN_HTML).unwrap();
+    let js = std::str::from_utf8(MAIN_JS).unwrap();
+
+    for id in [
+        "settings-update-status",
+        "settings-update-check",
+        "settings-update-download",
+    ] {
+        assert_eq!(
+            html.matches(&format!("id=\"{id}\"")).count(),
+            1,
+            "main.html must contain {id} exactly once"
+        );
+    }
+    for action in ["check_app_update", "download_app_update"] {
+        assert_eq!(
+            html.matches(&format!("data-action=\"{action}\"")).count(),
+            1,
+            "main.html must contain {action} exactly once"
+        );
+    }
+
+    let app_version = html.find("id=\"settings-app-version\"").unwrap();
+    let update_row = html.find("id=\"settings-update-status\"").unwrap();
+    let werbot_version = html.find("id=\"werbot-version\"").unwrap();
+    assert!(
+        app_version < update_row && update_row < werbot_version,
+        "the Updates row must sit between App version and werbot version"
+    );
+
+    for (id, action) in [
+        ("settings-update-check", "check_app_update"),
+        ("settings-update-download", "download_app_update"),
+    ] {
+        let id_at = html.find(&format!("id=\"{id}\"")).unwrap();
+        let start = html[..id_at].rfind('<').unwrap();
+        let end = id_at + html[id_at..].find('>').unwrap();
+        let tag = &html[start..end];
+        assert!(
+            tag.contains(&format!("data-action=\"{action}\"")),
+            "{id} must carry data-action=\"{action}\": {tag}"
+        );
+    }
+
+    for needle in ["role=\"status\"", "aria-live=\"polite\"", "Updates"] {
+        assert!(html.contains(needle), "main.html is missing {needle}");
+    }
+
+    assert!(
+        js.contains("state.appUpdate"),
+        "main.js must render state.appUpdate"
+    );
+    for phase in [
+        "idle",
+        "checking",
+        "latest",
+        "available",
+        "downloading",
+        "ready",
+        "error",
+    ] {
+        assert!(
+            js.contains(&format!("case \"{phase}\":")),
+            "main.js is missing the {phase} phase"
+        );
+    }
+    for action in ["check_app_update", "download_app_update"] {
+        assert_eq!(
+            js.matches(&format!("case \"{action}\":")).count(),
+            1,
+            "the click switch must handle {action} exactly once"
+        );
+    }
+    for copy in [
+        "Not checked yet.",
+        "Checking…",
+        "You're up to date.",
+        "is available.",
+        "Downloading the update…",
+    ] {
+        assert!(js.contains(copy), "main.js is missing the copy {copy}");
+    }
+
+    for (name, source) in [
+        ("ui/main.html", html),
+        ("ui/panel.html", std::str::from_utf8(PANEL_HTML).unwrap()),
+    ] {
+        for needle in ["<style", "<script>", " style="] {
+            assert!(!source.contains(needle), "{name} contains inline {needle}");
+        }
+        assert!(
+            !has_inline_handler(source),
+            "{name} contains an inline event handler"
+        );
+    }
+}
+
 #[test]
 fn panel_exposes_servers_and_tunnels_tabs() {
     let html = std::str::from_utf8(PANEL_HTML).unwrap();
