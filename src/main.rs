@@ -14,11 +14,15 @@ mod log;
 mod login;
 mod notify;
 mod poll;
+mod release;
 mod setup;
 mod state;
 mod term;
 mod tunnels;
 mod ui;
+
+#[cfg(test)]
+mod test_http;
 
 #[cfg(target_os = "macos")]
 mod app_menu;

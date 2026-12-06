@@ -19,6 +19,15 @@ time = { version = "=0.3.55", features = ["formatting"] }
 tray-icon = { version = "=0.26.1", default-features = false, features = ["ksni"] }
 tao = "=0.37.3"
 wry = "=0.57.4"
+ureq = { version = "=3.6.0", default-features = false, features = ["native-tls", "gzip"] }
+sha2 = "=0.11.3"
+flate2 = { version = "=1.1.11", default-features = false, features = ["rust_backend"] }
+tar = { version = "=0.4.46", default-features = false }
+zip = { version = "=9.9.0", default-features = false, features = ["deflate-flate2"] }
+
+[lints.cargo]
+# TODO(Task 4): remove when archive.rs uses the tar and zip crates.
+unused_dependencies = "allow"
 
 [target.'cfg(unix)'.dependencies]
 libc = "=0.2.191"
