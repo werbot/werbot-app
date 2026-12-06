@@ -195,10 +195,14 @@ fn save_with_limit(
     std::fs::create_dir_all(dir).map_err(|err| format!("create {}: {err}", dir.display()))?;
     let part = dir.join(format!("{}.part", asset.name));
     let _ = std::fs::remove_file(&part);
-    let checksums = find_asset(release, "checksums.txt")
-        .ok_or_else(|| format!("release {} does not provide checksums.txt", release.tag))?;
+    let checksums = find_asset(release, "checksums.txt").ok_or_else(|| {
+        format!(
+            "release {} does not provide checksums.txt for {}",
+            release.tag, asset.name
+        )
+    })?;
     let text = release::fetch_text(agent, &checksums.url, release::MAX_CHECKSUMS_BODY)
-        .map_err(|_| "cannot download checksums.txt".to_string())?;
+        .map_err(|err| format!("cannot download checksums.txt: {err}"))?;
     let expected = release::checksum_for(&text, &asset.name).ok_or_else(|| {
         let message = format!("checksums.txt has no entry for {}", asset.name);
         crate::log::error(format!("app update: {message}"));
@@ -239,8 +243,11 @@ fn save_with_limit(
         return Err(format!("move {} aside: {err}", final_path.display()));
     }
     if let Err(err) = std::fs::rename(&part, &final_path) {
-        if existed {
-            let _ = std::fs::rename(&old_path, &final_path);
+        if existed && let Err(restore) = std::fs::rename(&old_path, &final_path) {
+            crate::log::error(format!(
+                "app update: cannot restore {}: {restore}",
+                old_path.display()
+            ));
         }
         let _ = std::fs::remove_file(&part);
         return Err(format!("install {}: {err}", final_path.display()));

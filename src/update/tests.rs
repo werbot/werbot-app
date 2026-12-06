@@ -579,11 +579,8 @@ struct UpdateServer {
 }
 
 fn update_server(name: &str, body: Vec<u8>, checksums: String) -> UpdateServer {
-    let base = std::sync::Arc::new(std::sync::OnceLock::<String>::new());
-    let slot = std::sync::Arc::clone(&base);
     let route_name = name.to_string();
     let server = test_http::serve(move |path| {
-        slot.get().expect("base set before requests");
         if path == "/checksums.txt" {
             (200, checksums.clone().into_bytes())
         } else if path == format!("/{route_name}") {
@@ -592,7 +589,6 @@ fn update_server(name: &str, body: Vec<u8>, checksums: String) -> UpdateServer {
             (404, Vec::new())
         }
     });
-    base.set(server.base.clone()).unwrap();
     let asset = Asset {
         name: name.to_string(),
         url: format!("{}/{name}", server.base),
@@ -667,6 +663,34 @@ fn save_reports_a_missing_checksum_entry_and_leaves_no_file() {
     assert!(err.contains(UPDATE_ASSET), "{err}");
     assert!(!dir.join(format!("{UPDATE_ASSET}.part")).exists());
     assert!(!dir.join(UPDATE_ASSET).exists());
+}
+
+#[test]
+fn save_names_the_asset_when_checksums_txt_is_missing() {
+    let dir = update_temp("save-no-checksums");
+    let mut server = update_server(UPDATE_ASSET, UPDATE_BYTES.to_vec(), String::new());
+    server
+        .release
+        .assets
+        .retain(|asset| asset.name != "checksums.txt");
+    let err = save(&test_agent(), &server.release, &server.asset, &dir).unwrap_err();
+
+    assert!(err.contains(UPDATE_ASSET), "{err}");
+}
+
+#[test]
+fn save_reports_why_checksums_txt_failed() {
+    let dir = update_temp("save-checksums-error");
+    let mut server = update_server(UPDATE_ASSET, UPDATE_BYTES.to_vec(), String::new());
+    for asset in &mut server.release.assets {
+        if asset.name == "checksums.txt" {
+            asset.url = asset.url.replace("/checksums.txt", "/missing.txt");
+        }
+    }
+    let err = save(&test_agent(), &server.release, &server.asset, &dir).unwrap_err();
+
+    assert!(err.starts_with("cannot download checksums.txt"), "{err}");
+    assert!(err.len() > "cannot download checksums.txt".len(), "{err}");
 }
 
 #[test]
@@ -811,11 +835,11 @@ fn ready_messages_name_the_handoff() {
         format!("Update saved to {}. Finder is open.", reveal.path.display())
     );
 
-    for name in [
-        "werbot-tray_0.2.0_windows_x64.msi",
-        "werbot-tray_0.2.0_linux_amd64.deb",
+    for (handoff, name) in [
+        (Handoff::Msi, "werbot-tray_0.2.0_windows_x64.msi"),
+        (Handoff::Package, "werbot-tray_0.2.0_linux_amd64.deb"),
     ] {
-        let saved = saved_for(Handoff::Msi, name);
+        let saved = saved_for(handoff, name);
         assert_eq!(
             ready_message(&saved),
             format!("Installer launched from {}.", saved.path.display())
