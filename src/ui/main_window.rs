@@ -31,7 +31,7 @@ impl MainWindow {
         proxy: EventLoopProxy<UserEvent>,
     ) -> Result<Self, String> {
         let window = WindowBuilder::new()
-            .with_title("Werbot")
+            .with_title("werbot")
             .with_inner_size(LogicalSize::new(WIDTH, HEIGHT))
             .with_min_inner_size(LogicalSize::new(MIN_WIDTH, MIN_HEIGHT))
             .with_visible(false)

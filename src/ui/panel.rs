@@ -97,7 +97,7 @@ impl Panel {
         proxy: EventLoopProxy<UserEvent>,
     ) -> Result<Self, String> {
         let builder = WindowBuilder::new()
-            .with_title("Werbot")
+            .with_title("werbot")
             .with_inner_size(LogicalSize::new(WIDTH, 360.0))
             .with_decorations(false)
             .with_resizable(false)

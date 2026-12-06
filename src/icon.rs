@@ -199,6 +199,50 @@ mod tests {
     }
 
     #[test]
+    fn app_icon_mark_is_large_and_keeps_the_stripes_apart() {
+        const ICON: &[u8] = include_bytes!("../packaging/icons/app-256.png");
+        let (rgba, width, height) = decode(ICON);
+        let dark = |x: u32, y: u32| {
+            let px = pixel(&rgba, width, x, y);
+            px[3] == 255 && px[0] < 60 && px[1] < 60
+        };
+        let mut min_x = width;
+        let mut max_x = 0;
+        for y in 0..height {
+            for x in 0..width {
+                if dark(x, y) {
+                    min_x = min_x.min(x);
+                    max_x = max_x.max(x);
+                }
+            }
+        }
+        let mark = max_x - min_x + 1;
+        let tile = width * 824 / 1024;
+        assert!(
+            mark * 100 >= tile * 85,
+            "the mark spans {mark}px of the {tile}px tile"
+        );
+
+        let mut runs: Vec<(bool, u32, u32)> = Vec::new();
+        let mut state = dark(width / 2, 0);
+        let mut start = 0;
+        for y in 1..height {
+            let next = dark(width / 2, y);
+            if next != state {
+                runs.push((state, start, y - 1));
+                state = next;
+                start = y;
+            }
+        }
+        runs.push((state, start, height - 1));
+        assert!(
+            runs.windows(3)
+                .any(|pair| pair[0].0 && !pair[1].0 && pair[2].0 && pair[1].2 - pair[1].1 >= 3),
+            "the gold stripe between the bar and the W must survive downscaling"
+        );
+    }
+
+    #[test]
     fn window_icon_builds() {
         assert!(window().is_some());
     }

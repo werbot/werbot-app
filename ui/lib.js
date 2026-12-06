@@ -18,7 +18,7 @@ const ICONS = {
         d: "m80.5 218-80.098389-134h44.249989 44.25l37.0984 58.5z",
         "clip-rule": "evenodd",
         "fill-rule": "evenodd",
-        transform: "translate(0 5.69) scale(0.056338)",
+        transform: "translate(0 5.69) scale(0.056338) translate(0 8)",
       },
     ],
     [
@@ -27,21 +27,21 @@ const ICONS = {
         d: "m347.5 218 78.5-134h-88.5l-36.5 58z",
         "clip-rule": "evenodd",
         "fill-rule": "evenodd",
-        transform: "translate(0 5.69) scale(0.056338)",
+        transform: "translate(0 5.69) scale(0.056338) translate(0 8)",
       },
     ],
     [
       "path",
       {
         d: "m252.967 224-39.467-68.092-39.467 68.092h-90.033l84.483-140h90.017l84.5 140z",
-        transform: "translate(0 5.69) scale(0.056338)",
+        transform: "translate(0 5.69) scale(0.056338) translate(0 8)",
       },
     ],
     [
       "path",
       {
         d: "m44.3237 0-44.3237 78h426l-44.324-78z",
-        transform: "translate(0 5.69) scale(0.056338)",
+        transform: "translate(0 5.69) scale(0.056338) translate(0 -8)",
       },
     ],
   ],

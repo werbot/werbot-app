@@ -134,6 +134,33 @@ fn panel_measures_its_content_without_a_viewport_cap() {
 }
 
 #[test]
+fn brand_is_lowercase_and_the_version_lives_in_settings() {
+    for (name, text) in [
+        ("ui/main.html", std::str::from_utf8(MAIN_HTML).unwrap()),
+        ("ui/panel.html", std::str::from_utf8(PANEL_HTML).unwrap()),
+        (
+            "ui/panel-view.js",
+            std::str::from_utf8(PANEL_VIEW_JS).unwrap(),
+        ),
+        (
+            "src/ui/main_window.rs",
+            include_str!("../ui/main_window.rs"),
+        ),
+        ("src/ui/panel.rs", include_str!("../ui/panel.rs")),
+        ("src/app_menu.rs", include_str!("../app_menu.rs")),
+        ("README.md", include_str!("../../README.md")),
+    ] {
+        assert!(
+            !text.contains("Werbot"),
+            "{name} still capitalizes the brand"
+        );
+    }
+    let main = std::str::from_utf8(MAIN_HTML).unwrap();
+    assert!(!main.contains("id=\"app-version\""));
+    assert!(main.contains("id=\"settings-app-version\""));
+}
+
+#[test]
 fn panel_exposes_servers_and_tunnels_tabs() {
     let html = std::str::from_utf8(PANEL_HTML).unwrap();
     for needle in [

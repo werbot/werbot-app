@@ -620,6 +620,11 @@ body {
     border-radius: 7px;
   }
 
+  .brand-mark .icon {
+    width: 18px;
+    height: 18px;
+  }
+
   .brand-name {
     font-size: 12px;
   }

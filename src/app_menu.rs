@@ -11,18 +11,18 @@ const QUIT_ID: &str = "werbot.quit";
 
 pub fn install(proxy: EventLoopProxy<UserEvent>) -> Result<Menu, String> {
     let app = Submenu::with_items(
-        "Werbot",
+        "werbot",
         true,
         &[
-            &PredefinedMenuItem::about(Some("About Werbot"), None),
+            &PredefinedMenuItem::about(Some("About werbot"), None),
             &PredefinedMenuItem::separator(),
-            &PredefinedMenuItem::hide(Some("Hide Werbot")),
+            &PredefinedMenuItem::hide(Some("Hide werbot")),
             &PredefinedMenuItem::hide_others(Some("Hide Others")),
             &PredefinedMenuItem::show_all(Some("Show All")),
             &PredefinedMenuItem::separator(),
             &MenuItem::with_id(
                 QUIT_ID,
-                "Quit Werbot",
+                "Quit werbot",
                 true,
                 Some(Accelerator::new(Modifiers::META, Code::KeyQ)),
             ),

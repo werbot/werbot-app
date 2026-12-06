@@ -23,7 +23,6 @@ const tunnelsSubtitle = document.getElementById("tunnels-subtitle");
 const logListElement = document.getElementById("log-list");
 const logsEmpty = document.getElementById("logs-empty");
 const tunnelCount = document.getElementById("tunnel-count");
-const appVersion = document.getElementById("app-version");
 const toast = document.getElementById("toast");
 const navButtons = Array.from(document.querySelectorAll(".nav-item"));
 const pages = Array.from(document.querySelectorAll("section[data-page]"));
@@ -166,7 +165,6 @@ function updatePollSave() {
 }
 
 function renderSettings() {
-  appVersion.textContent = state.appVersion ? `v${state.appVersion}` : "";
   settingsAppVersion.textContent = state.appVersion || "";
   werbotVersion.textContent = state.werbotVersion || "";
   werbotPath.textContent = state.werbotPath || "";

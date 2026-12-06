@@ -200,7 +200,7 @@ export function serverList(state, query, expandedServer) {
     empty: {
       title: noServers ? "No servers yet" : "No matches",
       text: noServers
-        ? "Add a server in the Werbot window."
+        ? "Add a server in the werbot window."
         : "Try a different search.",
       showAction: noServers,
     },
