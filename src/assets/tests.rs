@@ -346,22 +346,54 @@ fn release_assets() {
     let appimage_sh = include_str!("../../packaging/linux/appimage.sh");
     let readme = include_str!("../../README.md");
 
+    let release = workflow_job(release_yml, "release");
+    for needle in [
+        "runs-on: ubuntu-latest",
+        "contents: write",
+        "GH_TOKEN: ${{ github.token }}",
+        r#"gh release view "$GITHUB_REF_NAME""#,
+        r#"gh release create "$GITHUB_REF_NAME" --draft"#,
+    ] {
+        assert!(
+            release.contains(needle),
+            "the release job is missing {needle}"
+        );
+    }
+
     let macos = workflow_job(release_yml, "macos");
+    assert!(macos.contains("needs: release"));
     let set_version = macos
         .find("Set package version")
         .expect("the macOS job must pin the package version");
     let macos_sed = macos
-        .find(r#"sed -i '' "s/^version = \".*\"/version = \"${GITHUB_REF_NAME#v}\"/" Cargo.toml"#)
+        .find(r#"sed -i '' "s/^version = \".*\"/version = \"$version\"/" Cargo.toml"#)
         .expect("the macOS job must set the version with sed -i ''");
+    let macos_check = macos
+        .find(r#"grep -Fq "version = \"$version\"" Cargo.toml"#)
+        .expect("the macOS job must verify the pinned version");
     let bundle = macos
         .find("bash packaging/macos/bundle.sh")
         .expect("the macOS job must run bundle.sh");
     assert!(
-        set_version < macos_sed && macos_sed < bundle,
-        "the macOS job must pin Cargo.toml before bundling"
+        set_version < macos_sed && macos_sed < macos_check && macos_check < bundle,
+        "the macOS job must pin and verify Cargo.toml before bundling"
+    );
+    assert!(
+        macos.contains(
+            r#"gh release upload "$GITHUB_REF_NAME" "werbot-tray_${GITHUB_REF_NAME#v}_macos_universal.zip" --clobber"#
+        ),
+        "the macOS job must upload the literal universal zip"
     );
 
     let windows = workflow_job(release_yml, "windows");
+    assert!(windows.contains("needs: release"));
+    let pin = windows
+        .find("Select-String -Path Cargo.toml -SimpleMatch -Quiet")
+        .expect("the Windows job must verify the pinned version");
+    assert!(
+        windows.contains("throw"),
+        "the Windows version check must fail the step"
+    );
     let sign = windows
         .find("signtool sign")
         .expect("the Windows job must keep signing the MSI");
@@ -369,16 +401,33 @@ fn release_assets() {
         .find(r#"Move-Item $msi "werbot-tray_${version}_windows_x64.msi""#)
         .expect("the Windows job must rename the signed MSI");
     assert!(
-        sign < rename,
-        "the Windows job must rename the MSI after signing"
+        pin < sign && sign < rename,
+        "the Windows job must verify the version before signing and renaming"
+    );
+    assert!(
+        windows.contains(
+            r#"gh release upload "$env:GITHUB_REF_NAME" "werbot-tray_$($env:GITHUB_REF_NAME.TrimStart('v'))_windows_x64.msi" --clobber"#
+        ),
+        "the Windows job must upload the literal MSI"
     );
 
     let linux = workflow_job(release_yml, "linux");
+    assert!(linux.contains("needs: release"));
+    assert!(
+        linux.contains(r#"grep -Fq "version = \"$version\"" Cargo.toml"#),
+        "the Linux job must verify the pinned version"
+    );
     assert!(
         linux.contains(
-            r#"mv target/debian/*.deb "werbot-tray_${GITHUB_REF_NAME#v}_linux_amd64.deb""#
+            r#"(cd target/debian && mv ./*.deb "../../werbot-tray_${version}_linux_amd64.deb")"#
         ),
         "the Linux job must rename the deb before upload"
+    );
+    assert!(
+        linux.contains(
+            r#"gh release upload "$GITHUB_REF_NAME" "werbot-tray_${GITHUB_REF_NAME#v}_linux_amd64.deb" "werbot-tray_${GITHUB_REF_NAME#v}_linux_amd64.AppImage" --clobber"#
+        ),
+        "the Linux job must upload the literal deb and AppImage"
     );
 
     assert!(
@@ -422,20 +471,29 @@ fn release_assets() {
         );
     }
 
-    for glob in [
-        "werbot-tray_*_macos_universal.zip",
-        "werbot-tray_*_windows_x64.msi",
-        "werbot-tray_*_linux_amd64.deb",
-        "werbot-tray_*_linux_amd64.AppImage",
-    ] {
-        assert_eq!(
-            release_yml.matches(glob).count(),
-            1,
-            "{glob} must appear once as an upload target"
-        );
-    }
-    assert!(!release_yml.contains("files: target/wix"));
-    assert!(!release_yml.contains("files: target/debian"));
+    let upload = checksums
+        .find(r#"gh release upload "$GITHUB_REF_NAME" dist/checksums.txt --clobber"#)
+        .expect("the checksums job must upload checksums.txt");
+    let publish = checksums
+        .find(r#"gh release edit "$GITHUB_REF_NAME" --draft=false"#)
+        .expect("the checksums job must publish the release");
+    assert!(
+        upload < publish,
+        "checksums.txt must be uploaded before the release is published"
+    );
+
+    assert!(
+        !release_yml.contains("softprops/action-gh-release"),
+        "assets must upload to the draft release with gh"
+    );
+    assert!(
+        !release_yml.contains("target/debian/*.deb"),
+        "release.yml must not upload from target/debian"
+    );
+    assert!(
+        !release_yml.contains("target/wix/*.msi"),
+        "release.yml must not upload from target/wix"
+    );
     assert!(
         !release_yml.contains("_x86_64.AppImage"),
         "release.yml still uploads the old AppImage name"
