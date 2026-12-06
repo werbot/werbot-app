@@ -8,15 +8,26 @@ impl App {
     pub(super) fn exec(&mut self, action: Action) -> Outcome {
         match action {
             Action::OpenTerminal { server, resource } => {
-                self.open_terminal(&server, &["ssh", &resource]);
+                let Some(cli) = self.cli() else {
+                    crate::notify::show("werbot is not available");
+                    return Outcome::State;
+                };
+                self.open_terminal(&cli, &server, &["ssh", &resource]);
                 Outcome::HidePanel
             }
             Action::RequestAccess { server, resource } => {
-                self.open_terminal(&server, &["request", &resource]);
+                let Some(cli) = self.cli() else {
+                    crate::notify::show("werbot is not available");
+                    return Outcome::State;
+                };
+                self.open_terminal(&cli, &server, &["request", &resource]);
                 Outcome::HidePanel
             }
             Action::Connect { server, resource } => {
-                let cli = self.cli().clone();
+                let Some(cli) = self.cli() else {
+                    crate::notify::show("werbot is not available");
+                    return Outcome::State;
+                };
                 if let Err(err) = self.tunnels_mut().start(&cli, &server, &resource) {
                     crate::log::error(format!("tunnel {resource}: {err}"));
                     crate::notify::show(&err);
@@ -46,16 +57,29 @@ impl App {
                 Outcome::None
             }
             Action::Relogin { server } => {
-                self.start_login(&server);
+                let Some(cli) = self.cli() else {
+                    crate::notify::show("werbot is not available");
+                    return Outcome::State;
+                };
+                self.start_login(&cli, &server);
                 Outcome::OpenMain(crate::action::Page::Servers)
             }
             Action::Logout { server } => {
-                self.auth(server, "logout", "Logged out of");
+                let Some(cli) = self.cli() else {
+                    crate::notify::show("werbot is not available");
+                    return Outcome::State;
+                };
+                self.auth(&cli, server, "logout", "Logged out of");
                 Outcome::None
             }
             Action::CopyPath { which } => {
                 let path = match which {
-                    CopyPath::Werbot => self.config().werbot_path.display().to_string(),
+                    CopyPath::Werbot => match self.cli() {
+                        Some(cli) => cli.path().display().to_string(),
+                        None => {
+                            return Outcome::Toast("werbot is not available".to_string());
+                        }
+                    },
                     CopyPath::Config => config::path(self.dir()).display().to_string(),
                     CopyPath::Logs => match crate::log::path() {
                         Some(path) => path.display().to_string(),
@@ -83,7 +107,13 @@ impl App {
                 Outcome::State
             }
             Action::AddServer => self.open_login(),
-            Action::Login { server } => self.start_login(&server),
+            Action::Login { server } => {
+                let Some(cli) = self.cli() else {
+                    crate::notify::show("werbot is not available");
+                    return Outcome::State;
+                };
+                self.start_login(&cli, &server)
+            }
             Action::CancelLogin => self.cancel_login(),
             Action::OpenLoginUrl => {
                 if let Some(url) = self.auth.as_ref().and_then(|auth| auth.url.clone()) {
@@ -162,10 +192,10 @@ impl App {
         }
     }
 
-    fn open_terminal(&self, server: &str, args: &[&str]) {
+    fn open_terminal(&self, cli: &Cli, server: &str, args: &[&str]) {
         if let Err(err) = term::open(
             self.config().terminal.as_deref(),
-            &self.config().werbot_path,
+            cli.path(),
             Some(server),
             args,
         ) {
@@ -200,7 +230,7 @@ impl App {
         Outcome::OpenMain(crate::action::Page::Servers)
     }
 
-    fn start_login(&mut self, input: &str) -> Outcome {
+    fn start_login(&mut self, cli: &Cli, input: &str) -> Outcome {
         let server = match login::normalize(input) {
             Ok(server) => server,
             Err(err) => {
@@ -218,7 +248,7 @@ impl App {
         let seq = self.auth_seq;
         self.auth = Some(login::Auth::waiting(server.clone()));
         let send = self.send();
-        self.auth_job = Some(login::spawn(self.cli().clone(), server, move |event| {
+        self.auth_job = Some(login::spawn(cli.clone(), server, move |event| {
             send(UserEvent::Login { seq, event });
         }));
         Outcome::State
@@ -273,8 +303,8 @@ impl App {
         }
     }
 
-    fn auth(&self, server: String, command: &'static str, done: &'static str) {
-        let cli = self.cli().clone();
+    fn auth(&self, cli: &Cli, server: String, command: &'static str, done: &'static str) {
+        let cli = cli.clone();
         let send = self.send();
         let commands = self.commands().clone();
         std::thread::spawn(move || {

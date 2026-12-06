@@ -13,6 +13,7 @@ mod log;
 mod login;
 mod notify;
 mod poll;
+mod setup;
 mod state;
 mod term;
 mod tunnels;
@@ -21,6 +22,7 @@ mod ui;
 #[cfg(target_os = "macos")]
 mod app_menu;
 
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
@@ -32,6 +34,7 @@ use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconEvent};
 use crate::app::{App, Outcome, UserEvent};
 use crate::bridge::Message;
 use crate::cli::{Cli, MIN_WERBOT, check_version};
+use crate::setup::{Detected, Setup};
 use crate::tunnels::Tunnels;
 use crate::ui::panel;
 use crate::ui::{TrayAction, Ui, View, panel_supported, tray_action};
@@ -46,12 +49,21 @@ fn main() {
         Err(err) => fail(&err),
     };
     let exe = std::env::current_exe().unwrap_or_default();
-    let cfg = match config::load(&dir, &exe) {
+    let cfg = match config::load(&dir) {
         Ok(cfg) => cfg,
         Err(err) => fail(&err),
     };
     log::set_enabled(cfg.logging);
-    let cli = Cli::new(cfg.werbot_path.clone());
+    let path = cfg.werbot_path.clone().unwrap_or_else(|| {
+        exe.parent()
+            .unwrap_or_else(|| Path::new("."))
+            .join(if cfg!(windows) {
+                "werbot.exe"
+            } else {
+                "werbot"
+            })
+    });
+    let cli = Cli::new(path.clone());
     let version = match cli.version() {
         Ok(out) => out,
         Err(err) => fail(&err.to_string()),
@@ -64,6 +76,7 @@ fn main() {
         env!("CARGO_PKG_VERSION"),
         version.trim()
     ));
+    let setup = Setup::found(Detected { path, version });
     let autostart = autostart::launcher(&exe).ok();
 
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
@@ -125,7 +138,7 @@ fn main() {
             let _ = proxy.send_event(event);
         }
     });
-    let mut app = App::new(dir, cfg, cli, version, tunnels, commands, send, autostart);
+    let mut app = App::new(dir, cfg, setup, tunnels, commands, send, autostart);
 
     let mut tray: Option<TrayIcon> = None;
     let mut ui: Option<Ui> = None;

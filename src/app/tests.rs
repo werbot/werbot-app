@@ -7,6 +7,7 @@ use super::*;
 use crate::action::{Action, Page};
 use crate::config::{self, Theme};
 use crate::poll::{PollCommand, PollUpdate, ServerState, Snapshot};
+use crate::setup::Detected;
 
 fn temp(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("werbot-tray-app-{name}-{}", std::process::id()));
@@ -18,7 +19,7 @@ fn temp(name: &str) -> PathBuf {
 fn app(name: &str) -> (App, Receiver<PollCommand>, PathBuf) {
     let dir = temp(name);
     let cfg = Config {
-        werbot_path: dir.join("werbot"),
+        werbot_path: Some(dir.join("werbot")),
         terminal: None,
         poll_seconds: 60,
         theme: Theme::System,
@@ -31,8 +32,10 @@ fn app(name: &str) -> (App, Receiver<PollCommand>, PathBuf) {
     let app = App::new(
         dir.clone(),
         cfg,
-        Cli::new(dir.join("werbot")),
-        "werbot 1.1.1 (commit x)".into(),
+        Setup::found(Detected {
+            path: dir.join("werbot"),
+            version: "werbot 1.1.1 (commit x)".into(),
+        }),
         Tunnels::new(|_| {}),
         commands,
         send,
@@ -100,12 +103,7 @@ fn set_poll_seconds_saves_and_reschedules() {
         PollCommand::SetInterval(Duration::from_secs(120))
     );
     assert_eq!(app.state().poll_seconds, 120);
-    assert_eq!(
-        config::load(&dir, &dir.join("werbot-tray"))
-            .unwrap()
-            .poll_seconds,
-        120
-    );
+    assert_eq!(config::load(&dir).unwrap().poll_seconds, 120);
 }
 
 #[test]
@@ -124,10 +122,7 @@ fn theme_saves() {
         Outcome::State
     );
     assert_eq!(app.state().theme, Theme::Dark);
-    assert_eq!(
-        config::load(&dir, &dir.join("werbot-tray")).unwrap().theme,
-        Theme::Dark
-    );
+    assert_eq!(config::load(&dir).unwrap().theme, Theme::Dark);
 }
 
 #[test]
@@ -175,19 +170,11 @@ fn lightweight_setting_saves() {
 
     assert!(app.set_lightweight(true));
     assert!(app.lightweight());
-    assert!(
-        config::load(&dir, &dir.join("werbot-tray"))
-            .unwrap()
-            .lightweight
-    );
+    assert!(config::load(&dir).unwrap().lightweight);
 
     assert!(!app.set_lightweight(false));
     assert!(!app.lightweight());
-    assert!(
-        !config::load(&dir, &dir.join("werbot-tray"))
-            .unwrap()
-            .lightweight
-    );
+    assert!(!config::load(&dir).unwrap().lightweight);
 }
 
 #[test]
@@ -220,11 +207,7 @@ fn opening_main_leaves_lightweight() {
         Outcome::OpenMain(Page::Settings)
     );
     assert!(!app.lightweight());
-    assert!(
-        !config::load(&dir, &dir.join("werbot-tray"))
-            .unwrap()
-            .lightweight
-    );
+    assert!(!config::load(&dir).unwrap().lightweight);
 }
 
 #[test]
@@ -251,22 +234,14 @@ fn logging_setting_saves() {
         Outcome::State
     );
     assert!(!app.state().logging);
-    assert!(
-        !config::load(&dir, &dir.join("werbot-tray"))
-            .unwrap()
-            .logging
-    );
+    assert!(!config::load(&dir).unwrap().logging);
 
     assert_eq!(
         app.dispatch(Action::SetLogging { enabled: true }).unwrap(),
         Outcome::State
     );
     assert!(app.state().logging);
-    assert!(
-        config::load(&dir, &dir.join("werbot-tray"))
-            .unwrap()
-            .logging
-    );
+    assert!(config::load(&dir).unwrap().logging);
 }
 
 #[test]
@@ -389,9 +364,7 @@ fn successful_login_saves_and_refreshes() {
         PollCommand::Wake
     );
     assert_eq!(
-        config::load(&dir, &dir.join("werbot-tray"))
-            .unwrap()
-            .default_server,
+        config::load(&dir).unwrap().default_server,
         "https://self.example.com"
     );
 }
@@ -424,9 +397,7 @@ fn reset_default_server_saves_cloud() {
     );
     assert_eq!(app.state().default_server, crate::login::CLOUD);
     assert_eq!(
-        config::load(&dir, &dir.join("werbot-tray"))
-            .unwrap()
-            .default_server,
+        config::load(&dir).unwrap().default_server,
         crate::login::CLOUD
     );
 }

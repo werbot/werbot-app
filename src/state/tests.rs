@@ -4,13 +4,18 @@ use super::*;
 use crate::cli::{Profile, Resource};
 use crate::config::Theme;
 use crate::poll::merge;
+use crate::setup::{Phase, WerbotView};
 use crate::tunnels::Tunnel;
 
 fn meta() -> Meta {
     Meta {
         app_version: "0.1.0".into(),
-        werbot_version: "werbot 1.1.1 (commit x)".into(),
-        werbot_path: "/opt/werbot".into(),
+        werbot: WerbotView {
+            state: Phase::Ready,
+            path: Some("/opt/werbot".into()),
+            version: Some("werbot 1.1.1 (commit x)".into()),
+            message: None,
+        },
         config_path: "/home/me/config.json".into(),
         log_path: Some("/home/me/werbot-tray.log".into()),
         logs: Vec::new(),
@@ -71,6 +76,10 @@ fn serializes_camel_case_keys() {
     assert_eq!(state["logging"], json!(true));
     assert_eq!(state["defaultServer"], json!(crate::login::CLOUD));
     assert_eq!(state["auth"], Value::Null);
+    assert_eq!(state["werbot"]["state"], json!("ready"));
+    assert_eq!(state["werbot"]["path"], json!("/opt/werbot"));
+    assert_eq!(state["werbot"]["version"], json!("werbot 1.1.1 (commit x)"));
+    assert_eq!(state["werbot"]["message"], Value::Null);
     let server = &state["servers"][0];
     assert_eq!(server["tokenExpires"], json!("2026-12-04T12:00:00Z"));
     assert_eq!(server["certificateExpires"], json!("2026-12-11T12:00:00Z"));

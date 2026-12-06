@@ -166,8 +166,8 @@ function updatePollSave() {
 
 function renderSettings() {
   settingsAppVersion.textContent = state.appVersion || "";
-  werbotVersion.textContent = state.werbotVersion || "";
-  werbotPath.textContent = state.werbotPath || "";
+  werbotVersion.textContent = state.werbot?.version || "";
+  werbotPath.textContent = state.werbot?.path || "";
   configPath.textContent = state.configPath || "";
   logPath.textContent = state.logPath || "Unavailable";
   terminalValue.textContent = state.terminal || "System default";

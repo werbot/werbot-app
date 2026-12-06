@@ -4,12 +4,12 @@ use crate::action::{ResourceAction, resource_actions};
 use crate::cli::{Request, Resource};
 use crate::config::Theme;
 use crate::poll::{ServerState, Snapshot};
+use crate::setup::WerbotView;
 use crate::tunnels::Tunnel;
 
 pub struct Meta {
     pub app_version: String,
-    pub werbot_version: String,
-    pub werbot_path: String,
+    pub werbot: WerbotView,
     pub config_path: String,
     pub log_path: Option<String>,
     pub logs: Vec<crate::log::Entry>,
@@ -28,8 +28,7 @@ pub struct Meta {
 #[serde(rename_all = "camelCase")]
 pub struct UiState {
     pub app_version: String,
-    pub werbot_version: String,
-    pub werbot_path: String,
+    pub werbot: WerbotView,
     pub config_path: String,
     pub log_path: Option<String>,
     pub logs: Vec<crate::log::Entry>,
@@ -98,8 +97,7 @@ pub struct RequestView {
 pub fn build(meta: Meta, snap: &Snapshot, tunnels: &[Tunnel]) -> UiState {
     UiState {
         app_version: meta.app_version,
-        werbot_version: meta.werbot_version,
-        werbot_path: meta.werbot_path,
+        werbot: meta.werbot,
         config_path: meta.config_path,
         log_path: meta.log_path,
         logs: meta.logs,

@@ -14,7 +14,7 @@ pub enum Theme {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Config {
-    pub werbot_path: PathBuf,
+    pub werbot_path: Option<PathBuf>,
     pub terminal: Option<Vec<String>>,
     pub poll_seconds: u64,
     pub theme: Theme,
@@ -37,7 +37,8 @@ struct FileConfig {
 
 #[derive(Serialize)]
 struct SavedConfig<'a> {
-    werbot_path: &'a Path,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    werbot_path: Option<&'a Path>,
     #[serde(skip_serializing_if = "Option::is_none")]
     terminal: Option<&'a Vec<String>>,
     poll_seconds: u64,
@@ -55,7 +56,7 @@ pub fn path(dir: &Path) -> PathBuf {
     dir.join("config.json")
 }
 
-pub fn load(dir: &Path, exe: &Path) -> Result<Config, String> {
+pub fn load(dir: &Path) -> Result<Config, String> {
     let path = path(dir);
     let file = match std::fs::read_to_string(&path) {
         Ok(text) => serde_json::from_str(&text).map_err(|err| format!("config.json: {err}"))?,
@@ -71,16 +72,9 @@ pub fn load(dir: &Path, exe: &Path) -> Result<Config, String> {
         Err(err) => return Err(format!("config.json: {err}")),
     };
 
-    let bundled = exe
-        .parent()
-        .unwrap_or_else(|| Path::new("."))
-        .join(if cfg!(windows) {
-            "werbot.exe"
-        } else {
-            "werbot"
-        });
-    let werbot_path = file.werbot_path.unwrap_or(bundled);
-    if !werbot_path.is_absolute() {
+    if let Some(werbot_path) = &file.werbot_path
+        && !werbot_path.is_absolute()
+    {
         return Err("werbot_path must be absolute".to_string());
     }
     if let Some(terminal) = &file.terminal
@@ -102,7 +96,7 @@ pub fn load(dir: &Path, exe: &Path) -> Result<Config, String> {
         None => crate::login::CLOUD.to_string(),
     };
     Ok(Config {
-        werbot_path,
+        werbot_path: file.werbot_path,
         terminal: file.terminal,
         poll_seconds,
         theme: file.theme.unwrap_or_default(),
@@ -117,7 +111,7 @@ pub fn save(dir: &Path, cfg: &Config) -> Result<(), String> {
     let target = path(dir);
     let tmp = dir.join("config.json.tmp");
     let body = SavedConfig {
-        werbot_path: &cfg.werbot_path,
+        werbot_path: cfg.werbot_path.as_deref(),
         terminal: cfg.terminal.as_ref(),
         poll_seconds: cfg.poll_seconds,
         theme: cfg.theme,

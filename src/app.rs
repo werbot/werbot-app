@@ -10,6 +10,7 @@ use crate::cli::Cli;
 use crate::config::{self, Config};
 use crate::login;
 use crate::poll::{Event, PollCommand, PollUpdate, Snapshot};
+use crate::setup::Setup;
 use crate::state::{self, Meta, UiState};
 use crate::tunnels::{TunnelEvent, Tunnels};
 use crate::ui::View;
@@ -45,8 +46,7 @@ pub enum Outcome {
 pub struct App {
     dir: PathBuf,
     cfg: Config,
-    cli: Cli,
-    werbot_version: String,
+    setup: Setup,
     snap: Snapshot,
     tunnels: Tunnels,
     commands: Sender<PollCommand>,
@@ -61,12 +61,10 @@ pub struct App {
 }
 
 impl App {
-    #[allow(clippy::too_many_arguments)]
     pub fn new(
         dir: PathBuf,
         cfg: Config,
-        cli: Cli,
-        werbot_version: String,
+        setup: Setup,
         tunnels: Tunnels,
         commands: Sender<PollCommand>,
         send: Arc<dyn Fn(UserEvent) + Send + Sync>,
@@ -75,8 +73,7 @@ impl App {
         Self {
             dir,
             cfg,
-            cli,
-            werbot_version,
+            setup,
             snap: Snapshot::new(),
             tunnels,
             commands,
@@ -95,8 +92,7 @@ impl App {
         let mut ui = state::build(
             Meta {
                 app_version: env!("CARGO_PKG_VERSION").to_string(),
-                werbot_version: self.werbot_version.clone(),
-                werbot_path: self.cfg.werbot_path.display().to_string(),
+                werbot: self.setup.view(),
                 config_path: config::path(&self.dir).display().to_string(),
                 log_path: crate::log::path().map(|path| path.display().to_string()),
                 logs: crate::log::entries(),
@@ -252,8 +248,8 @@ impl App {
         &self.dir
     }
 
-    pub(super) fn cli(&self) -> &Cli {
-        &self.cli
+    pub(super) fn cli(&self) -> Option<Cli> {
+        self.setup.cli()
     }
 
     pub(super) fn tunnels_mut(&mut self) -> &mut Tunnels {
