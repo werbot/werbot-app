@@ -129,6 +129,39 @@ fn candidates_are_capped_at_eight() {
 }
 
 #[test]
+fn the_install_candidate_survives_the_cap() {
+    let dir = temp("cap-install");
+    let name = binary();
+    let sidecar = dir.join("app").join(name);
+    let path_var = std::env::join_paths((0..4).map(|i| dir.join(format!("p{i}")))).unwrap();
+    let platform_dirs: Vec<PathBuf> = (0..5).map(|i| dir.join(format!("s{i}"))).collect();
+    let install = dir.join("install").join(name);
+    let plan = DetectPlan {
+        explicit: None,
+        sidecar: sidecar.clone(),
+        install_dir: dir.join("install"),
+        path_var: Some(path_var),
+        platform_dirs: platform_dirs.clone(),
+    };
+
+    let found = candidates(&plan);
+    assert_eq!(found.len(), MAX_CANDIDATES);
+    assert_eq!(found.last(), Some(&install));
+    assert_eq!(
+        &found[..MAX_CANDIDATES - 1],
+        &[
+            sidecar,
+            dir.join("p0").join(name),
+            dir.join("p1").join(name),
+            dir.join("p2").join(name),
+            dir.join("p3").join(name),
+            platform_dirs[0].join(name),
+            platform_dirs[1].join(name),
+        ]
+    );
+}
+
+#[test]
 fn first_valid_candidate_wins_without_probing_later_ones() {
     let dir = temp("first");
     let first = executable(&dir, "first");

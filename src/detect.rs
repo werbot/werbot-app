@@ -49,7 +49,8 @@ pub fn candidates(plan: &DetectPlan) -> Vec<PathBuf> {
     for dir in &plan.platform_dirs {
         all.push(dir.join(binary_name()));
     }
-    all.push(plan.install_dir.join(binary_name()));
+    let install = plan.install_dir.join(binary_name());
+    all.push(install.clone());
 
     let mut seen = HashSet::new();
     let mut unique = Vec::new();
@@ -58,6 +59,16 @@ pub fn candidates(plan: &DetectPlan) -> Vec<PathBuf> {
         if seen.insert(key) {
             unique.push(path);
         }
+    }
+    // The app owns the binary under its config directory, so keep it within
+    // the probe cap even when the host PATH and platform dirs fill every slot.
+    if let Some(index) = unique
+        .iter()
+        .position(|path| path == &install)
+        .filter(|&index| index >= MAX_CANDIDATES)
+    {
+        let path = unique.remove(index);
+        unique.insert(MAX_CANDIDATES - 1, path);
     }
     unique.truncate(MAX_CANDIDATES);
     unique
