@@ -37,13 +37,14 @@ use tao::event::{Event, StartCause};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopWindowTarget};
 use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconEvent};
 
+use crate::action::Page;
 use crate::app::{App, Outcome, UserEvent};
 use crate::bridge::Message;
 use crate::detect::DetectPlan;
 use crate::setup::{Setup, SetupEvent};
 use crate::tunnels::Tunnels;
 use crate::ui::panel;
-use crate::ui::{TrayAction, Ui, View, panel_supported, tray_action};
+use crate::ui::{TrayAction, Ui, View, panel_supported, setup_opens_main, tray_action};
 
 fn main() {
     log::init(log::default_path());
@@ -203,7 +204,8 @@ fn main() {
                 }
             }
             Event::UserEvent(UserEvent::Setup(event)) => {
-                if app.setup_event(event)
+                let ready = app.setup_event(event);
+                if ready
                     && let Some(cli) = app.cli()
                     && let Some(rx) = command_rx.take()
                 {
@@ -215,8 +217,15 @@ fn main() {
                         }
                     });
                 }
-                if let Some(ui) = ui.as_ref() {
-                    ui.render(&app.state());
+                let state = app.state();
+                if let Some(ui) = ui.as_mut() {
+                    ui.render(&state);
+                    if setup_opens_main(app.ready(), ui.main_visible())
+                        && let Err(err) = ui.show_main(target, Page::Servers, &state)
+                    {
+                        log::error(format!("main window: {err}"));
+                        notify::show(&err);
+                    }
                 }
             }
             Event::UserEvent(UserEvent::Poll(update)) => {
@@ -312,8 +321,14 @@ fn apply(
             ui.set_lightweight(enabled);
             ui.render(state);
         }
-        Outcome::Detect(plan) => spawn_detection(plan, send),
-        Outcome::Download(plan) => spawn_download(plan, send),
+        Outcome::Detect(plan) => {
+            ui.render(state);
+            spawn_detection(plan, send);
+        }
+        Outcome::Download(plan) => {
+            ui.render(state);
+            spawn_download(plan, send);
+        }
     }
 }
 

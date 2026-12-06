@@ -69,4 +69,8 @@ impl MainWindow {
     pub fn hide(&self) {
         self.window.set_visible(false);
     }
+
+    pub fn is_visible(&self) -> bool {
+        self.window.is_visible()
+    }
 }

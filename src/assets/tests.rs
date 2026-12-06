@@ -161,6 +161,74 @@ fn brand_is_lowercase_and_the_version_lives_in_settings() {
 }
 
 #[test]
+fn main_setup_screen_covers_every_phase() {
+    let html = std::str::from_utf8(MAIN_HTML).unwrap();
+    let js = std::str::from_utf8(MAIN_JS).unwrap();
+
+    assert!(html.contains(r#"<section class="page setup-page" id="setup" hidden>"#));
+    for id in [
+        "setup-title",
+        "setup-message",
+        "setup-spinner",
+        "setup-status-title",
+        "setup-path",
+        "setup-version",
+        "setup-download",
+        "setup-error",
+    ] {
+        assert!(
+            html.contains(&format!("id=\"{id}\"")),
+            "main.html is missing {id}"
+        );
+    }
+    for action in ["download_werbot", "open_releases", "refresh"] {
+        assert!(
+            html.contains(&format!("data-action=\"{action}\"")),
+            "main.html is missing {action}"
+        );
+    }
+    assert!(
+        !html.contains(r#"id="setup" data-page"#),
+        "the setup section must not be a page section"
+    );
+
+    for needle in [
+        "renderSetup",
+        "setupPhase",
+        "Looking for werbot…",
+        "werbot is not installed",
+        "werbot needs an update",
+        "werbot could not be started",
+        "Downloading werbot…",
+        "Checking common install locations and your PATH.",
+        "Fetching the latest release from GitHub and verifying its checksum.",
+        "download_werbot",
+        "open_releases",
+    ] {
+        assert!(js.contains(needle), "main.js is missing {needle}");
+    }
+}
+
+#[test]
+fn main_setup_styles_use_existing_tokens() {
+    let css = std::str::from_utf8(MAIN_CSS).unwrap();
+    for needle in [
+        ".setup-page",
+        ".setup-card",
+        ".setup-status",
+        ".setup-spinner",
+        ".setup-actions",
+        ".setup-status-text",
+        ".callout",
+        "var(--error-soft)",
+        "var(--error-text)",
+        "var(--surface-3)",
+    ] {
+        assert!(css.contains(needle), "main.css is missing {needle}");
+    }
+}
+
+#[test]
 fn panel_exposes_servers_and_tunnels_tabs() {
     let html = std::str::from_utf8(PANEL_HTML).unwrap();
     for needle in [

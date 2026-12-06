@@ -51,8 +51,17 @@ const loginWait = document.getElementById("login-wait");
 const loginOpenUrl = document.getElementById("login-open-url");
 const loginContinue = document.getElementById("login-continue");
 const loginCancel = document.getElementById("login-cancel");
+const setupSection = document.getElementById("setup");
+const setupMessage = document.getElementById("setup-message");
+const setupStatusTitle = document.getElementById("setup-status-title");
+const setupPath = document.getElementById("setup-path");
+const setupVersion = document.getElementById("setup-version");
+const setupError = document.getElementById("setup-error");
+const setupDownload = document.getElementById("setup-download");
+const setupSpinner = document.getElementById("setup-spinner");
 
 const PAGES = ["servers", "tunnels", "logs", "settings"];
+const SETUP_DOWNLOAD_PHASES = ["missing", "old", "error"];
 
 let state = null;
 let page = "servers";
@@ -86,23 +95,95 @@ function restoreFocus(key) {
   if (target) target.focus({ preventScroll: true });
 }
 
+function setupPhase() {
+  return state?.werbot?.state || "ready";
+}
+
+function setupActive() {
+  return setupPhase() !== "ready";
+}
+
 function openPage(next) {
+  if (setupActive()) return;
   if (!PAGES.includes(next)) return;
   page = next;
   renderPage();
 }
 
 function renderPage() {
+  const active = setupActive();
   for (const section of pages) {
-    section.hidden = section.dataset.page !== page;
+    section.hidden = active || section.dataset.page !== page;
   }
   for (const button of navButtons) {
-    if (button.dataset.page === page) {
+    if (!active && button.dataset.page === page) {
       button.setAttribute("aria-current", "page");
     } else {
       button.removeAttribute("aria-current");
     }
   }
+}
+
+function renderSetup() {
+  const phase = setupPhase();
+  const active = phase !== "ready";
+  setupSection.hidden = !active;
+  if (!active) {
+    setupDownload.disabled = true;
+    setupSpinner.classList.remove("spinning");
+    return;
+  }
+
+  for (const section of pages) section.hidden = true;
+
+  const view = state.werbot || {};
+  const message = view.message || "";
+  let status = "";
+  let subtitle = "";
+
+  switch (phase) {
+    case "detecting":
+      status = "Looking for werbot…";
+      subtitle = "Checking common install locations and your PATH.";
+      break;
+    case "missing":
+      status = "werbot is not installed";
+      subtitle = message;
+      break;
+    case "old":
+      status = "werbot needs an update";
+      subtitle = message;
+      break;
+    case "error":
+      status = "werbot could not be started";
+      subtitle = message;
+      break;
+    case "downloading":
+      status = "Downloading werbot…";
+      subtitle =
+        "Fetching the latest release from GitHub and verifying its checksum.";
+      break;
+    default:
+      return;
+  }
+
+  setupStatusTitle.textContent = status;
+  setupMessage.textContent = subtitle;
+  setupPath.textContent = view.path || "";
+  setupPath.hidden = !view.path;
+  setupVersion.textContent = view.version || "";
+  setupVersion.hidden = !view.version;
+
+  const failed = SETUP_DOWNLOAD_PHASES.includes(phase);
+  const showError = failed && message.length > 0;
+  setupError.hidden = !showError;
+  setupError.textContent = showError ? message : "";
+
+  setupDownload.disabled = !failed;
+  setupSpinner.classList.toggle(
+    "spinning",
+    phase === "detecting" || phase === "downloading",
+  );
 }
 
 function renderNav() {
@@ -257,6 +338,7 @@ function render() {
   const key = activeKey();
   applyTheme(state.theme, root);
   renderPage();
+  renderSetup();
   renderNav();
   renderBanner();
   renderServers();
@@ -347,6 +429,8 @@ document.addEventListener("click", (event) => {
     case "reset_default_server":
     case "refresh":
     case "add_server":
+    case "download_werbot":
+    case "open_releases":
       post({ type: action });
       return;
     default:

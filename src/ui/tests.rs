@@ -21,6 +21,14 @@ fn old_hide_shows() {
 }
 
 #[test]
+fn setup_opens_main_only_when_not_ready_and_hidden() {
+    assert!(setup_opens_main(false, false));
+    assert!(!setup_opens_main(false, true));
+    assert!(!setup_opens_main(true, false));
+    assert!(!setup_opens_main(true, true));
+}
+
+#[test]
 fn support_matches_platform() {
     assert_eq!(
         panel_supported(),

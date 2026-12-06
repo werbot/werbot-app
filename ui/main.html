@@ -370,6 +370,53 @@
             </div>
           </section>
         </section>
+
+        <section class="page setup-page" id="setup" hidden>
+          <header class="page-header">
+            <div class="page-heading">
+              <span class="page-icon" aria-hidden="true">
+                <span data-icon="servers"></span>
+              </span>
+              <div class="page-heading-text">
+                <h1 id="setup-title">Set up werbot</h1>
+                <p class="page-subtitle" id="setup-message"></p>
+              </div>
+            </div>
+          </header>
+          <div class="card setup-card">
+            <div class="setup-status">
+              <span class="setup-spinner" id="setup-spinner" aria-hidden="true">
+                <span data-icon="refresh"></span>
+              </span>
+              <div class="setup-status-text">
+                <p class="setup-status-title" id="setup-status-title"></p>
+                <p class="muted" id="setup-path"></p>
+                <p class="muted" id="setup-version"></p>
+              </div>
+            </div>
+            <div class="setup-actions">
+              <button
+                type="button"
+                class="btn btn-primary"
+                id="setup-download"
+                data-action="download_werbot"
+              >
+                Download werbot
+              </button>
+              <button type="button" class="btn" data-action="open_releases">
+                Open GitHub releases
+              </button>
+              <button type="button" class="btn btn-ghost" data-action="refresh">
+                Retry
+              </button>
+            </div>
+            <p class="callout" id="setup-error" role="alert" hidden></p>
+          </div>
+          <p class="muted setup-note">
+            The CLI is downloaded from the official GitHub releases and verified
+            with SHA-256.
+          </p>
+        </section>
       </main>
     </div>
 

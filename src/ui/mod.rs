@@ -43,6 +43,12 @@ pub fn panel_supported() -> bool {
     cfg!(any(target_os = "macos", target_os = "windows"))
 }
 
+/// A setup event opens the main window only when detection resolved to a
+/// non-ready phase and the window is not already visible.
+pub fn setup_opens_main(ready: bool, main_visible: bool) -> bool {
+    !ready && !main_visible
+}
+
 pub struct Ui {
     panel: Option<panel::Panel>,
     main: Option<MainWindow>,
@@ -186,6 +192,10 @@ impl Ui {
 
     pub fn panel_visible(&self) -> bool {
         self.panel.as_ref().is_some_and(panel::Panel::is_visible)
+    }
+
+    pub fn main_visible(&self) -> bool {
+        self.main.as_ref().is_some_and(MainWindow::is_visible)
     }
 
     pub fn last_hide(&self) -> Option<Instant> {
