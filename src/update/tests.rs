@@ -210,7 +210,7 @@ fn check_reports_a_newer_release() {
 
 #[test]
 fn check_reports_up_to_date_for_equal_older_and_bad_remote_tags() {
-    for tag in ["v0.1.0", "v0.0.9", "nightly"] {
+    for tag in ["v0.1.0", "v0.0.9", "0.2.0", "nightly"] {
         let (_server, api) = json_api(json_release(
             tag,
             &["werbot-tray_9.9.9_macos_universal.zip"],

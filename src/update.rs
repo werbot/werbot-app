@@ -22,18 +22,7 @@ impl Selection {
 }
 
 pub fn asset_name(tag: &str, selection: Selection) -> Result<String, String> {
-    let version = tag
-        .strip_prefix('v')
-        .ok_or_else(|| format!("release tag must start with 'v': {tag}"))?;
-    if version.is_empty() {
-        return Err("release tag has an empty version".to_string());
-    }
-    if !version
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+'))
-    {
-        return Err(format!("invalid release tag: {tag}"));
-    }
+    let version = tag_version(tag)?;
     let (platform, extension) = match (selection.target.os, selection.target.arch) {
         ("darwin", "amd64" | "arm64") => ("macos_universal", "zip"),
         ("windows", "amd64") => ("windows_x64", "msi"),
@@ -48,6 +37,22 @@ pub fn asset_name(tag: &str, selection: Selection) -> Result<String, String> {
         (_, arch) => return Err(format!("unsupported architecture: {arch}")),
     };
     Ok(format!("werbot-tray_{version}_{platform}.{extension}"))
+}
+
+fn tag_version(tag: &str) -> Result<&str, String> {
+    let version = tag
+        .strip_prefix('v')
+        .ok_or_else(|| format!("release tag must start with 'v': {tag}"))?;
+    if version.is_empty() {
+        return Err("release tag has an empty version".to_string());
+    }
+    if !version
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+'))
+    {
+        return Err(format!("invalid release tag: {tag}"));
+    }
+    Ok(version)
 }
 
 pub fn pick_asset(
@@ -295,6 +300,12 @@ pub fn check(
         crate::log::warn(format!(
             "app update: ignoring release with an unparsable tag: {}",
             release.tag
+        ));
+        return Ok(CheckOutcome::UpToDate);
+    }
+    if let Err(err) = tag_version(&release.tag) {
+        crate::log::warn(format!(
+            "app update: ignoring release with an invalid tag: {err}"
         ));
         return Ok(CheckOutcome::UpToDate);
     }
