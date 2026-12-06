@@ -148,15 +148,12 @@ function renderSetup() {
       break;
     case "missing":
       status = "werbot is not installed";
-      subtitle = message;
       break;
     case "old":
       status = "werbot needs an update";
-      subtitle = message;
       break;
     case "error":
       status = "werbot could not be started";
-      subtitle = message;
       break;
     case "downloading":
       status = "Downloading werbot…";
