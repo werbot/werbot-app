@@ -296,7 +296,7 @@ function renderUpdate() {
       break;
   }
 
-  updateStatus.textContent = status;
+  if (updateStatus.textContent !== status) updateStatus.textContent = status;
   updateStatus.hidden = status.length === 0;
   updateCheck.hidden = !check;
   updateCheck.disabled = checkDisabled;

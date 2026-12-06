@@ -670,6 +670,20 @@ fn save_reports_a_missing_checksum_entry_and_leaves_no_file() {
 }
 
 #[test]
+fn save_removes_a_stale_partial_file_before_starting() {
+    let dir = update_temp("save-stale-part");
+    std::fs::write(dir.join(format!("{UPDATE_ASSET}.part")), b"stale").unwrap();
+    let server = update_server(
+        UPDATE_ASSET,
+        UPDATE_BYTES.to_vec(),
+        valid_checksums("werbot-tray_0.2.0_windows_x64.msi", b"other"),
+    );
+    assert!(save(&test_agent(), &server.release, &server.asset, &dir).is_err());
+
+    assert!(!dir.join(format!("{UPDATE_ASSET}.part")).exists());
+}
+
+#[test]
 fn save_enforces_the_injected_body_limit() {
     let dir = update_temp("save-limit");
     let server = update_server(

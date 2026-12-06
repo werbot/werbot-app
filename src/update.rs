@@ -193,6 +193,8 @@ fn save_with_limit(
     limit: u64,
 ) -> Result<Saved, String> {
     std::fs::create_dir_all(dir).map_err(|err| format!("create {}: {err}", dir.display()))?;
+    let part = dir.join(format!("{}.part", asset.name));
+    let _ = std::fs::remove_file(&part);
     let checksums = find_asset(release, "checksums.txt")
         .ok_or_else(|| format!("release {} does not provide checksums.txt", release.tag))?;
     let text = release::fetch_text(agent, &checksums.url, release::MAX_CHECKSUMS_BODY)
@@ -203,7 +205,6 @@ fn save_with_limit(
         message
     })?;
 
-    let part = dir.join(format!("{}.part", asset.name));
     let downloaded = release::download(agent, &asset.url, &part, limit);
     let digest = match downloaded {
         Ok(digest) => digest,

@@ -350,6 +350,7 @@ fn release_assets() {
     for needle in [
         "runs-on: ubuntu-latest",
         "contents: write",
+        "actions/checkout@v4",
         "GH_TOKEN: ${{ github.token }}",
         r#"gh release view "$GITHUB_REF_NAME""#,
         r#"gh release create "$GITHUB_REF_NAME" --draft"#,
@@ -357,6 +358,16 @@ fn release_assets() {
         assert!(
             release.contains(needle),
             "the release job is missing {needle}"
+        );
+    }
+    assert!(
+        !release.contains("--draft=false"),
+        "the release job must only create a draft"
+    );
+    for needle in ["--json isDraft", "exit 1"] {
+        assert!(
+            release.contains(needle),
+            "the release job must refuse to rebuild a published release: {needle}"
         );
     }
 
@@ -648,6 +659,10 @@ fn settings_update_row_covers_every_phase() {
             "renderUpdate is missing the copy {copy}"
         );
     }
+    assert!(
+        render_update.contains("updateStatus.textContent !== status"),
+        "renderUpdate must not rewrite an unchanged live status"
+    );
 
     for (name, source) in [
         ("ui/main.html", html),
