@@ -528,11 +528,26 @@ fn release_assets() {
     }
 }
 
+fn has_inline_script(source: &str) -> bool {
+    source.match_indices("<script").any(|(index, _)| {
+        let rest = &source[index..];
+        let tag = rest.split('>').next().unwrap_or(rest);
+        !tag.contains("src=")
+    })
+}
+
+fn has_inline_style(source: &str) -> bool {
+    source.match_indices("style").any(|(index, _)| {
+        let preceded_by_word = index > 0 && source.as_bytes()[index - 1].is_ascii_alphanumeric();
+        !preceded_by_word && source[index + 5..].trim_start().starts_with('=')
+    })
+}
+
 fn has_inline_handler(source: &str) -> bool {
     source.match_indices(" on").any(|(index, _)| {
         let rest = &source[index + 3..];
         let name: String = rest.chars().take_while(char::is_ascii_alphabetic).collect();
-        !name.is_empty() && rest[name.len()..].starts_with('=')
+        !name.is_empty() && rest[name.len()..].trim_start().starts_with('=')
     })
 }
 
@@ -582,7 +597,12 @@ fn settings_update_row_covers_every_phase() {
         );
     }
 
-    for needle in ["role=\"status\"", "aria-live=\"polite\"", "Updates"] {
+    for needle in [
+        "role=\"status\"",
+        "aria-live=\"polite\"",
+        "tabindex=\"-1\"",
+        "Updates",
+    ] {
         assert!(html.contains(needle), "main.html is missing {needle}");
     }
 
@@ -590,6 +610,11 @@ fn settings_update_row_covers_every_phase() {
         js.contains("state.appUpdate"),
         "main.js must render state.appUpdate"
     );
+    let render_update = js
+        .split_once("function renderUpdate()")
+        .and_then(|(_, rest)| rest.split_once("function renderSettings()"))
+        .map(|(body, _)| body)
+        .expect("main.js must define renderUpdate before renderSettings");
     for phase in [
         "idle",
         "checking",
@@ -600,8 +625,8 @@ fn settings_update_row_covers_every_phase() {
         "error",
     ] {
         assert!(
-            js.contains(&format!("case \"{phase}\":")),
-            "main.js is missing the {phase} phase"
+            render_update.contains(&format!("case \"{phase}\":")),
+            "renderUpdate is missing the {phase} phase"
         );
     }
     for action in ["check_app_update", "download_app_update"] {
@@ -615,24 +640,46 @@ fn settings_update_row_covers_every_phase() {
         "Not checked yet.",
         "Checking…",
         "You're up to date.",
-        "is available.",
+        "werbot-tray${version} is available.",
         "Downloading the update…",
     ] {
-        assert!(js.contains(copy), "main.js is missing the copy {copy}");
+        assert!(
+            render_update.contains(copy),
+            "renderUpdate is missing the copy {copy}"
+        );
     }
 
     for (name, source) in [
         ("ui/main.html", html),
         ("ui/panel.html", std::str::from_utf8(PANEL_HTML).unwrap()),
     ] {
-        for needle in ["<style", "<script>", " style="] {
-            assert!(!source.contains(needle), "{name} contains inline {needle}");
-        }
+        assert!(
+            !has_inline_script(source),
+            "{name} contains an inline script"
+        );
+        assert!(!source.contains("<style"), "{name} contains a style block");
+        assert!(!has_inline_style(source), "{name} contains an inline style");
         assert!(
             !has_inline_handler(source),
             "{name} contains an inline event handler"
         );
     }
+}
+
+#[test]
+fn inline_guards_reject_variants() {
+    assert!(has_inline_script("<script type=\"module\">x()</script>"));
+    assert!(!has_inline_script(
+        "<script type=\"module\" src=\"main.js\"></script>"
+    ));
+    assert!(has_inline_style("<div style=\"color:red\"></div>"));
+    assert!(has_inline_style("<div style = \"color:red\"></div>"));
+    assert!(!has_inline_style(
+        "<link rel=\"stylesheet\" href=\"main.css\" />"
+    ));
+    assert!(has_inline_handler("<button onclick=\"go()\">x</button>"));
+    assert!(has_inline_handler("<button onclick = \"go()\">x</button>"));
+    assert!(!has_inline_handler("<p>go on = record</p>"));
 }
 
 #[test]

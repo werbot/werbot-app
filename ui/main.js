@@ -248,6 +248,9 @@ function updatePollSave() {
 function renderUpdate() {
   const update = state.appUpdate || {};
   const phase = update.state || "idle";
+  const hadFocus =
+    document.activeElement === updateCheck ||
+    document.activeElement === updateDownload;
   let status = "";
   let check = false;
   let checkDisabled = false;
@@ -301,6 +304,17 @@ function renderUpdate() {
   updateDownload.hidden = !download;
   updateDownload.disabled = downloadDisabled;
   updateDownload.classList.toggle("spinning", downloadSpinning);
+
+  if (hadFocus) {
+    const next = !updateCheck.hidden && !updateCheck.disabled
+      ? updateCheck
+      : !updateDownload.hidden && !updateDownload.disabled
+        ? updateDownload
+        : updateStatus.hidden
+          ? null
+          : updateStatus;
+    if (next) next.focus();
+  }
 }
 
 function renderSettings() {
