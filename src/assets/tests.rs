@@ -122,6 +122,32 @@ fn panel_keeps_server_management_in_the_main_window() {
 }
 
 #[test]
+fn panel_setup_hint_never_downloads() {
+    for (name, source) in [
+        ("panel.html", PANEL_HTML),
+        ("panel.js", PANEL_JS),
+        ("panel-view.js", PANEL_VIEW_JS),
+    ] {
+        let source = std::str::from_utf8(source).unwrap();
+        for needle in [
+            "download_werbot",
+            "open_releases",
+            "Add server",
+            "Copy URL",
+            "Re-login",
+            "Log out",
+        ] {
+            assert!(!source.contains(needle), "{name} still contains {needle}");
+        }
+        assert_eq!(
+            source.contains("state.werbot"),
+            name == "panel.js",
+            "{name} must only read setup state from panel.js"
+        );
+    }
+}
+
+#[test]
 fn panel_measures_its_content_without_a_viewport_cap() {
     let css = std::str::from_utf8(PANEL_CSS).unwrap();
     let rule = css
@@ -233,6 +259,8 @@ fn panel_exposes_servers_and_tunnels_tabs() {
     let html = std::str::from_utf8(PANEL_HTML).unwrap();
     for needle in [
         "role=\"tablist\"",
+        "id=\"search-row\"",
+        "id=\"tabs\"",
         "data-tab=\"servers\"",
         "data-tab=\"tunnels\"",
         "id=\"servers-panel\"",

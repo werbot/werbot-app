@@ -26,8 +26,18 @@ const emptyTitle = document.getElementById("empty-title");
 const emptyText = document.getElementById("empty-text");
 const emptyAction = document.getElementById("empty-action");
 const refreshButton = document.querySelector('[data-action="refresh"]');
+const searchRow = document.getElementById("search-row");
+const tabsElement = document.getElementById("tabs");
 const lightweightToggle = document.getElementById("lightweight-toggle");
 const toast = document.getElementById("toast");
+
+const SETUP_HINTS = {
+  detecting: ["Looking for werbot…", "Checking this computer."],
+  missing: ["werbot is not installed", "Open Werbot to download the CLI."],
+  old: ["werbot needs an update", "Open Werbot to install a newer CLI."],
+  error: ["werbot could not be started", "Open Werbot to retry the setup."],
+  downloading: ["Downloading werbot…", "This can take a minute."],
+};
 
 hydrateIcons();
 
@@ -53,6 +63,7 @@ function restoreFocus(key) {
 
 function setTab(next) {
   if (next !== "servers" && next !== "tunnels") return;
+  if (setupPhase() !== "ready") return;
   if (tab === next) return;
   tab = next;
   renderTabs();
@@ -77,6 +88,31 @@ function renderBanner() {
   const nodes = bannerNodes(state.pollError);
   banner.hidden = nodes.length === 0;
   banner.replaceChildren(...nodes);
+}
+
+function setupPhase() {
+  return (state && state.werbot && state.werbot.state) || "ready";
+}
+
+function renderSetupHint() {
+  const phase = setupPhase();
+  const active = phase !== "ready";
+  searchRow.hidden = active;
+  tabsElement.hidden = active;
+  if (!active) return false;
+
+  tab = "servers";
+  serversPanel.hidden = false;
+  tunnelsPanel.hidden = true;
+  tunnelCount.hidden = true;
+  serverListElement.replaceChildren();
+  serversHint.hidden = true;
+  empty.hidden = false;
+  emptyAction.hidden = true;
+  const [title, text] = SETUP_HINTS[phase] || SETUP_HINTS.missing;
+  emptyTitle.textContent = title;
+  emptyText.textContent = text;
+  return true;
 }
 
 function renderRefresh() {
@@ -137,9 +173,11 @@ function render() {
   );
   renderRefresh();
   renderBanner();
-  renderTabs();
-  renderTunnels();
-  renderServers();
+  if (!renderSetupHint()) {
+    renderTabs();
+    renderTunnels();
+    renderServers();
+  }
   restoreFocus(key);
   scheduleResize();
 }
