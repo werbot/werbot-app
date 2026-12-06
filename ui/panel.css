@@ -52,6 +52,11 @@ body {
   gap: 2px;
 }
 
+.header-actions .icon-btn .icon {
+  width: 18px;
+  height: 18px;
+}
+
 .search-row {
   flex: none;
   padding: 0 12px 8px;

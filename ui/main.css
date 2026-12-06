@@ -110,6 +110,11 @@ body {
   margin-bottom: 22px;
 }
 
+.page-header > .icon-btn .icon {
+  width: 18px;
+  height: 18px;
+}
+
 .page-heading {
   display: flex;
   align-items: center;
