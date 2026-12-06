@@ -283,7 +283,7 @@ fn an_exhausted_budget_returns_the_first_recorded_failure() {
         &[missing.clone(), slow],
         |_, _| {
             std::thread::sleep(Duration::from_millis(30));
-            version()
+            Err(CliError::Failed("timed out".into()))
         },
         Duration::from_millis(10),
     )
@@ -299,11 +299,8 @@ fn an_exhausted_budget_without_a_failure_reports_a_timeout() {
     let slow = executable(&dir, "slow");
     let err = select_with_budget(
         std::slice::from_ref(&slow),
-        |_, _| {
-            std::thread::sleep(Duration::from_millis(30));
-            version()
-        },
-        Duration::from_millis(10),
+        |_, _| unreachable!(),
+        Duration::ZERO,
     )
     .unwrap_err();
 
@@ -312,6 +309,29 @@ fn an_exhausted_budget_without_a_failure_reports_a_timeout() {
         DetectError::Failed {
             path: slow,
             message: "detection timed out".into()
+        }
+    );
+}
+
+#[test]
+fn a_probe_that_finishes_after_the_deadline_is_still_accepted() {
+    let dir = temp("budget-deadline");
+    let path = executable(&dir, "werbot");
+    let found = select_with_budget(
+        std::slice::from_ref(&path),
+        |_, _| {
+            std::thread::sleep(Duration::from_millis(30));
+            version()
+        },
+        Duration::from_millis(10),
+    )
+    .unwrap();
+
+    assert_eq!(
+        found,
+        Detected {
+            path,
+            version: "werbot 1.1.1 (commit x)".into(),
         }
     );
 }

@@ -1,5 +1,3 @@
-#![allow(dead_code)] // TODO(Task 5): remove when download.rs uses this module.
-
 use std::fs::File;
 use std::io::Read;
 use std::path::{Component, Path};

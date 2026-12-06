@@ -11,6 +11,7 @@ pub enum Phase {
     Missing,
     Old,
     Error,
+    Downloading,
     Ready,
 }
 
@@ -73,6 +74,7 @@ impl DetectError {
 #[derive(Clone, Debug, PartialEq)]
 pub enum SetupEvent {
     Detected(Result<Detected, DetectError>),
+    Downloaded(Result<Detected, String>),
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -89,6 +91,14 @@ pub struct Setup {
     detected: Option<Detected>,
     path: Option<PathBuf>,
     message: Option<String>,
+    previous: Option<Saved>,
+}
+
+struct Saved {
+    phase: Phase,
+    detected: Option<Detected>,
+    path: Option<PathBuf>,
+    message: Option<String>,
 }
 
 impl Setup {
@@ -98,6 +108,7 @@ impl Setup {
             path: Some(found.path.clone()),
             detected: Some(found),
             message: None,
+            previous: None,
         }
     }
 
@@ -107,10 +118,66 @@ impl Setup {
             detected: None,
             path: None,
             message: None,
+            previous: None,
+        }
+    }
+
+    /// Moves a failed setup into `Downloading`, remembering the state to
+    /// restore if the download fails. Detection never starts a download, so
+    /// only the three actionable phases are accepted.
+    pub fn begin_download(&mut self) -> bool {
+        if !matches!(self.phase, Phase::Missing | Phase::Old | Phase::Error) {
+            return false;
+        }
+        self.previous = Some(Saved {
+            phase: self.phase,
+            detected: self.detected.clone(),
+            path: self.path.clone(),
+            message: self.message.clone(),
+        });
+        self.phase = Phase::Downloading;
+        self.message = None;
+        true
+    }
+
+    /// Completes a download. Success replaces the setup with the installed CLI
+    /// and reports `true`; failure restores the phase saved by
+    /// `begin_download` with the download error as its message.
+    pub fn finish_download(&mut self, result: Result<Detected, String>) -> bool {
+        if self.phase != Phase::Downloading {
+            return false;
+        }
+        match result {
+            Ok(found) => {
+                *self = Self::found(found);
+                true
+            }
+            Err(message) => {
+                if let Some(Saved {
+                    phase,
+                    detected,
+                    path,
+                    message: previous_message,
+                }) = self.previous.take()
+                {
+                    self.phase = phase;
+                    self.detected = detected;
+                    self.path = path;
+                    self.message = previous_message;
+                } else {
+                    self.phase = Phase::Error;
+                    self.detected = None;
+                }
+                self.message = Some(message);
+                false
+            }
         }
     }
 
     pub fn set_detection(&mut self, result: Result<Detected, DetectError>) {
+        if self.phase == Phase::Downloading {
+            return;
+        }
         match result {
             Ok(found) => *self = Self::found(found),
             Err(error) => {

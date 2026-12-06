@@ -80,6 +80,23 @@ fn invalid_name_gets_nothing() {
 }
 
 #[test]
+fn download_actions_use_snake_case_tags() {
+    for (action, tag) in [
+        (Action::DownloadWerbot, "download_werbot"),
+        (Action::OpenReleases, "open_releases"),
+    ] {
+        assert_eq!(
+            serde_json::to_value(&action).unwrap(),
+            serde_json::json!({ "type": tag })
+        );
+        assert_eq!(
+            serde_json::from_str::<Action>(&format!(r#"{{"type":"{tag}"}}"#)).unwrap(),
+            action
+        );
+    }
+}
+
+#[test]
 fn action_names_are_stable() {
     assert_eq!(ResourceAction::Terminal.as_str(), "terminal");
     assert_eq!(ResourceAction::Connect.as_str(), "connect");

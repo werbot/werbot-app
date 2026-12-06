@@ -107,6 +107,11 @@ impl App {
                 Outcome::State
             }
             Action::AddServer => self.open_login(),
+            Action::DownloadWerbot => self.start_download(),
+            Action::OpenReleases => {
+                self.open_url(crate::release::RELEASES_PAGE.to_string());
+                Outcome::None
+            }
             Action::Login { server } => {
                 let Some(cli) = self.cli() else {
                     crate::notify::show("werbot is not available");
@@ -151,6 +156,21 @@ impl App {
             Action::OpenMain { page } => {
                 self.leave_lightweight();
                 Outcome::OpenMain(page)
+            }
+        }
+    }
+
+    fn start_download(&mut self) -> Outcome {
+        if self.ready() || !self.setup.begin_download() {
+            return Outcome::State;
+        }
+        match &self.download {
+            Ok(plan) => Outcome::Download(plan.clone()),
+            Err(message) => {
+                let message = message.clone();
+                crate::log::warn(format!("download plan: {message}"));
+                self.setup.finish_download(Err(message));
+                Outcome::State
             }
         }
     }

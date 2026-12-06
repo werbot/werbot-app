@@ -9,6 +9,7 @@ use crate::bridge::{self, BridgeError};
 use crate::cli::Cli;
 use crate::config::{self, Config};
 use crate::detect::DetectPlan;
+use crate::download::DownloadPlan;
 use crate::login;
 use crate::poll::{Event, PollCommand, PollUpdate, Snapshot};
 use crate::setup::{Phase, Setup, SetupEvent};
@@ -44,6 +45,7 @@ pub enum Outcome {
     Quit,
     Lightweight(bool),
     Detect(DetectPlan),
+    Download(DownloadPlan),
 }
 
 pub struct App {
@@ -51,6 +53,7 @@ pub struct App {
     cfg: Config,
     setup: Setup,
     plan: DetectPlan,
+    download: Result<DownloadPlan, String>,
     snap: Snapshot,
     tunnels: Tunnels,
     commands: Sender<PollCommand>,
@@ -76,11 +79,13 @@ impl App {
         send: Arc<dyn Fn(UserEvent) + Send + Sync>,
         autostart: Option<AutoLaunch>,
     ) -> Self {
+        let download = DownloadPlan::host(&dir);
         Self {
             dir,
             cfg,
             setup,
             plan,
+            download,
             snap: Snapshot::new(),
             tunnels,
             commands,
@@ -121,6 +126,27 @@ impl App {
                     ));
                 }
                 self.setup.set_detection(result);
+            }
+            SetupEvent::Downloaded(Ok(found)) => {
+                if !self.setup.finish_download(Ok(found.clone())) {
+                    return self.ready();
+                }
+                self.cfg.werbot_path = Some(found.path.clone());
+                if let Err(err) = config::save(self.dir(), &self.cfg) {
+                    crate::log::error(&err);
+                    crate::notify::show(&err);
+                }
+                crate::log::info(format!(
+                    "installed werbot {} at {}",
+                    found.version.trim(),
+                    found.path.display()
+                ));
+                return true;
+            }
+            SetupEvent::Downloaded(Err(message)) => {
+                self.setup.finish_download(Err(message.clone()));
+                crate::log::warn(format!("werbot download: {message}"));
+                return false;
             }
         }
         self.ready()

@@ -110,9 +110,6 @@ fn select_with_budget(
             break;
         }
         let outcome = probe(path, PROBE_TIMEOUT.min(remaining));
-        if Instant::now() >= deadline {
-            break;
-        }
         match outcome {
             Ok(out) => match check_version(&out, MIN_WERBOT, cfg!(debug_assertions)) {
                 Ok(()) => {

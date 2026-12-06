@@ -9,6 +9,7 @@ mod bridge;
 mod cli;
 mod config;
 mod detect;
+mod download;
 mod icon;
 mod instance;
 mod log;
@@ -203,8 +204,8 @@ fn main() {
             }
             Event::UserEvent(UserEvent::Setup(event)) => {
                 if app.setup_event(event)
-                    && command_rx.is_some()
-                    && let (Some(cli), Some(rx)) = (app.cli(), command_rx.take())
+                    && let Some(cli) = app.cli()
+                    && let Some(rx) = command_rx.take()
                 {
                     let every = Duration::from_secs(app.config().poll_seconds);
                     poll::spawn(cli, every, rx, {
@@ -312,6 +313,7 @@ fn apply(
             ui.render(state);
         }
         Outcome::Detect(plan) => spawn_detection(plan, send),
+        Outcome::Download(plan) => spawn_download(plan, send),
     }
 }
 
@@ -319,6 +321,17 @@ fn spawn_detection(plan: DetectPlan, send: &Arc<dyn Fn(UserEvent) + Send + Sync>
     let send = Arc::clone(send);
     detect::spawn(plan, move |result| {
         send(UserEvent::Setup(SetupEvent::Detected(result)));
+    });
+}
+
+fn spawn_download(plan: download::DownloadPlan, send: &Arc<dyn Fn(UserEvent) + Send + Sync>) {
+    let send = Arc::clone(send);
+    std::thread::spawn(move || {
+        let agent = release::github_agent();
+        let result = download::run(&plan, &agent, |path| {
+            cli::Cli::new(path.to_path_buf()).version_timeout(detect::PROBE_TIMEOUT)
+        });
+        send(UserEvent::Setup(SetupEvent::Downloaded(result)));
     });
 }
 

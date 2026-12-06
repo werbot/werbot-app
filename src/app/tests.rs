@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
@@ -547,4 +547,194 @@ fn poll_is_ignored_until_ready() {
     let state = app.state();
     assert!(state.servers.is_empty());
     assert!(state.loading);
+}
+
+fn missing(name: &str) -> (App, Receiver<PollCommand>, PathBuf) {
+    let (mut app, rx, dir) = detecting(name);
+    assert!(!app.setup_event(SetupEvent::Detected(Err(DetectError::NotFound))));
+    (app, rx, dir)
+}
+
+fn downloaded(dir: &Path) -> Detected {
+    Detected {
+        path: dir.join("bin").join(if cfg!(windows) {
+            "werbot.exe"
+        } else {
+            "werbot"
+        }),
+        version: "werbot 1.1.1 (commit x)".into(),
+    }
+}
+
+#[test]
+fn downloading_from_missing_returns_a_plan_and_enters_downloading() {
+    let (mut app, _, dir) = missing("download-plan");
+
+    match app.dispatch(Action::DownloadWerbot).unwrap() {
+        Outcome::Download(plan) => {
+            assert_eq!(plan.install_dir, dir.join("bin"));
+            assert_eq!(plan.temp_dir, dir.join("tmp"));
+            assert_eq!(plan.target, crate::release::host_target().unwrap());
+        }
+        other => panic!("unexpected outcome: {other:?}"),
+    }
+    assert_eq!(app.state().werbot.state, Phase::Downloading);
+    assert!(!app.ready());
+    assert!(app.cli().is_none());
+}
+
+#[test]
+fn a_second_download_is_ignored() {
+    let (mut app, _, _) = missing("download-second");
+    assert!(matches!(
+        app.dispatch(Action::DownloadWerbot).unwrap(),
+        Outcome::Download(_)
+    ));
+
+    assert_eq!(
+        app.dispatch(Action::DownloadWerbot).unwrap(),
+        Outcome::State
+    );
+    assert_eq!(app.state().werbot.state, Phase::Downloading);
+}
+
+#[test]
+fn download_while_detecting_is_ignored() {
+    let (mut app, _, _) = detecting("download-detecting");
+
+    assert_eq!(
+        app.dispatch(Action::DownloadWerbot).unwrap(),
+        Outcome::State
+    );
+    assert_eq!(app.state().werbot.state, Phase::Detecting);
+}
+
+#[test]
+fn download_while_ready_is_ignored() {
+    let (mut app, _, _) = app("download-ready");
+
+    assert_eq!(
+        app.dispatch(Action::DownloadWerbot).unwrap(),
+        Outcome::State
+    );
+    assert!(app.ready());
+}
+
+#[test]
+fn a_download_plan_failure_restores_the_previous_phase() {
+    let (mut app, _, _) = missing("download-plan-failure");
+    app.download = Err("unsupported architecture".into());
+
+    assert_eq!(
+        app.dispatch(Action::DownloadWerbot).unwrap(),
+        Outcome::State
+    );
+
+    let view = app.state().werbot;
+    assert_eq!(view.state, Phase::Missing);
+    assert_eq!(view.message.as_deref(), Some("unsupported architecture"));
+}
+
+#[test]
+fn refresh_during_a_download_is_ignored() {
+    let (mut app, rx, _) = missing("download-refresh");
+    assert!(matches!(
+        app.dispatch(Action::DownloadWerbot).unwrap(),
+        Outcome::Download(_)
+    ));
+
+    assert_eq!(app.dispatch(Action::Refresh).unwrap(), Outcome::State);
+    assert_eq!(app.state().werbot.state, Phase::Downloading);
+    assert!(rx.try_recv().is_err());
+}
+
+#[test]
+fn a_downloaded_binary_becomes_ready_and_saves_the_path() {
+    let (mut app, _, dir) = missing("downloaded-ok");
+    assert!(matches!(
+        app.dispatch(Action::DownloadWerbot).unwrap(),
+        Outcome::Download(_)
+    ));
+    let found = downloaded(&dir);
+
+    assert!(app.setup_event(SetupEvent::Downloaded(Ok(found.clone()))));
+
+    assert!(app.ready());
+    let view = app.state().werbot;
+    assert_eq!(view.state, Phase::Ready);
+    assert_eq!(view.path, Some(found.path.display().to_string()));
+    assert_eq!(view.version, Some(found.version.clone()));
+    assert_eq!(app.cli().unwrap().path(), found.path);
+    assert_eq!(
+        config::load(&dir).unwrap().werbot_path,
+        Some(found.path.clone())
+    );
+}
+
+#[test]
+fn a_failed_config_save_keeps_the_downloaded_state_ready() {
+    let (mut app, _, dir) = missing("downloaded-save-failure");
+    assert!(matches!(
+        app.dispatch(Action::DownloadWerbot).unwrap(),
+        Outcome::Download(_)
+    ));
+    std::fs::create_dir_all(dir.join("config.json.tmp")).unwrap();
+    let found = downloaded(&dir);
+
+    assert!(app.setup_event(SetupEvent::Downloaded(Ok(found))));
+
+    assert!(app.ready());
+    assert_eq!(app.state().werbot.state, Phase::Ready);
+}
+
+#[test]
+fn a_download_error_restores_every_previous_phase() {
+    let cases = [
+        (DetectError::NotFound, Phase::Missing),
+        (
+            DetectError::Old {
+                path: PathBuf::from("/x/werbot"),
+                version: "werbot 1.1.0 (commit x)".into(),
+            },
+            Phase::Old,
+        ),
+        (
+            DetectError::Failed {
+                path: PathBuf::from("/x/werbot"),
+                message: "boom".into(),
+            },
+            Phase::Error,
+        ),
+    ];
+    for (index, (error, phase)) in cases.into_iter().enumerate() {
+        let name = format!("downloaded-error-{index}");
+        let (mut app, _, _) = detecting(&name);
+        app.setup_event(SetupEvent::Detected(Err(error)));
+        assert!(matches!(
+            app.dispatch(Action::DownloadWerbot).unwrap(),
+            Outcome::Download(_)
+        ));
+
+        assert!(!app.setup_event(SetupEvent::Downloaded(Err("network down".into()))));
+
+        let view = app.state().werbot;
+        assert_eq!(view.state, phase);
+        assert_eq!(view.message.as_deref(), Some("network down"));
+        assert!(!app.ready());
+    }
+}
+
+#[test]
+fn a_detection_during_a_download_is_ignored() {
+    let (mut app, _, dir) = missing("download-late-detection");
+    assert!(matches!(
+        app.dispatch(Action::DownloadWerbot).unwrap(),
+        Outcome::Download(_)
+    ));
+
+    assert!(!app.setup_event(SetupEvent::Detected(Ok(downloaded(&dir)))));
+    assert_eq!(app.state().werbot.state, Phase::Downloading);
+
+    assert!(app.setup_event(SetupEvent::Downloaded(Ok(downloaded(&dir)))));
+    assert!(app.ready());
 }

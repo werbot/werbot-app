@@ -96,6 +96,8 @@ pub enum Action {
     CopyLogs,
     ClearLogs,
     AddServer,
+    DownloadWerbot,
+    OpenReleases,
     Refresh,
     HidePanel,
     Quit,
