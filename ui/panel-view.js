@@ -2,9 +2,11 @@ import {
   actionButtons,
   h,
   icon,
+  serverInitial,
   serverLabel,
   serverMeta,
   serverMetaClass,
+  serverTone,
 } from "./lib.js";
 
 function matches(value, query) {
@@ -19,8 +21,16 @@ function resourceRow(server, resource, disabled, tunnels) {
   return h(
     "div",
     { class: "resource" },
-    h("span", { class: "resource-type", text: resource.type || "" }),
-    h("span", { class: "resource-name", text: resource.name }),
+    h("span", {
+      class: "resource-type",
+      title: resource.type || "",
+      text: resource.type || "",
+    }),
+    h("span", {
+      class: "resource-name",
+      title: resource.name,
+      text: resource.name,
+    }),
     resource.access ? h("span", { class: "badge", text: resource.access }) : null,
     h(
       "span",
@@ -39,6 +49,7 @@ function resourceRow(server, resource, disabled, tunnels) {
 }
 
 function serverItem(server, expanded, tunnels) {
+  const host = serverLabel(server.server);
   const item = h("li", { class: expanded ? "server expanded" : "server" });
   item.append(
     h(
@@ -55,8 +66,9 @@ function serverItem(server, expanded, tunnels) {
         },
       },
       h("span", {
-        class: `dot ${server.state || ""}`.trim(),
+        class: `server-avatar ${serverTone(server.server)}`,
         "aria-hidden": "true",
+        text: serverInitial(server.server),
       }),
       h(
         "span",
@@ -64,18 +76,27 @@ function serverItem(server, expanded, tunnels) {
         h(
           "span",
           { class: "server-line" },
-          h("span", {
-            class: "server-host",
-            text: serverLabel(server.server),
-          }),
+          h("span", { class: "server-host", title: host, text: host }),
           server.login
-            ? h("span", { class: "server-login", text: server.login })
+            ? h("span", {
+                class: "server-login",
+                title: server.login,
+                text: server.login,
+              })
             : null,
         ),
-        h("span", {
-          class: serverMetaClass(server),
-          text: serverMeta(server),
-        }),
+        h(
+          "span",
+          { class: "server-meta-line" },
+          h("span", {
+            class: `dot ${server.state || ""}`.trim(),
+            "aria-hidden": "true",
+          }),
+          h("span", {
+            class: serverMetaClass(server),
+            text: serverMeta(server),
+          }),
+        ),
       ),
       h("span", { class: "chevron" }, icon("chevron")),
     ),
@@ -88,7 +109,7 @@ function serverItem(server, expanded, tunnels) {
     body.append(resourceRow(server, resource, disabled, tunnels));
   }
   if (!(server.resources || []).length) {
-    body.append(h("p", { class: "muted", text: "No resources" }));
+    body.append(h("p", { class: "muted resource-empty", text: "No resources" }));
   }
   const pending = (server.toApprove || []).length;
   if (pending) {
@@ -143,7 +164,7 @@ function skeletonRows() {
     h(
       "li",
       { class: "skeleton-row" },
-      h("span", { class: "skeleton-dot" }),
+      h("span", { class: "skeleton skeleton-avatar" }),
       h(
         "span",
         { class: "skeleton-lines" },
@@ -187,54 +208,69 @@ export function serverList(state, query, expandedServer) {
 }
 
 export function tunnelList(tunnels) {
-  return tunnels.map((tunnel) =>
-    h(
+  return tunnels.map((tunnel) => {
+    const server = serverLabel(tunnel.server);
+    const addr = tunnel.addr || "starting…";
+    return h(
       "li",
       { class: "tunnel", title: tunnel.server },
-      h("span", { class: "dot ok", "aria-hidden": "true" }),
+      h(
+        "span",
+        { class: "row-icon", "aria-hidden": "true" },
+        icon("tunnels"),
+      ),
       h(
         "span",
         { class: "tunnel-main" },
-        h("span", { class: "tunnel-name", text: tunnel.resource }),
+        h("span", {
+          class: "tunnel-resource",
+          title: tunnel.resource,
+          text: tunnel.resource,
+        }),
         h("span", {
           class: "tunnel-server",
-          text: serverLabel(tunnel.server),
+          title: server,
+          text: server,
         }),
       ),
-      h("span", { class: "tunnel-addr", text: tunnel.addr || "starting…" }),
+      h("span", { class: "tunnel-addr", title: addr, text: addr }),
       h(
-        "button",
-        {
-          type: "button",
-          class: "icon-btn",
-          "aria-label": `Copy address for ${tunnel.resource}`,
-          title: "Copy address",
-          disabled: tunnel.addr ? undefined : true,
-          dataset: {
-            action: "copy_address",
-            id: tunnel.id,
-            key: `t|${tunnel.id}|copy`,
-            nav: "",
+        "span",
+        { class: "tunnel-actions" },
+        h(
+          "button",
+          {
+            type: "button",
+            class: "icon-btn",
+            "aria-label": `Copy address for ${tunnel.resource}`,
+            title: "Copy address",
+            disabled: tunnel.addr ? undefined : true,
+            dataset: {
+              action: "copy_address",
+              id: tunnel.id,
+              key: `t|${tunnel.id}|copy`,
+              nav: "",
+            },
           },
-        },
-        icon("copy"),
-      ),
-      h(
-        "button",
-        {
-          type: "button",
-          class: "icon-btn",
-          "aria-label": `Stop tunnel ${tunnel.resource}`,
-          title: "Stop tunnel",
-          dataset: {
-            action: "stop_tunnel",
-            id: tunnel.id,
-            key: `t|${tunnel.id}|stop`,
-            nav: "",
+          icon("copy"),
+        ),
+        h(
+          "button",
+          {
+            type: "button",
+            class: "icon-btn",
+            "aria-label": `Stop tunnel ${tunnel.resource}`,
+            title: "Stop tunnel",
+            dataset: {
+              action: "stop_tunnel",
+              id: tunnel.id,
+              key: `t|${tunnel.id}|stop`,
+              nav: "",
+            },
           },
-        },
-        icon("stop"),
+          icon("stop"),
+        ),
       ),
-    ),
-  );
+    );
+  });
 }

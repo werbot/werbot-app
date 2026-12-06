@@ -15,7 +15,7 @@
     <div class="panel" id="panel">
       <header class="panel-header">
         <div class="brand">
-          <span class="brand-dot" aria-hidden="true"></span>
+          <span class="brand-mark" aria-hidden="true">W</span>
           <span class="brand-name">Werbot</span>
         </div>
         <div class="header-actions">
@@ -26,14 +26,7 @@
             aria-label="Refresh"
             title="Refresh"
           >
-            <svg
-              class="icon"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-              focusable="false"
-            >
-              <path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v6h-6" />
-            </svg>
+            <span data-icon="refresh" aria-hidden="true"></span>
           </button>
           <button
             type="button"
@@ -43,30 +36,24 @@
             aria-label="Settings"
             title="Settings"
           >
-            <svg
-              class="icon"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-              focusable="false"
-            >
-              <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
-              <circle cx="15" cy="7" r="2" />
-              <circle cx="9" cy="17" r="2" />
-            </svg>
+            <span data-icon="settings" aria-hidden="true"></span>
           </button>
         </div>
       </header>
 
       <div class="search-row">
-        <input
-          id="search"
-          class="search"
-          type="search"
-          placeholder="Search resources…"
-          aria-label="Search resources"
-          autocomplete="off"
-          spellcheck="false"
-        />
+        <div class="search-wrap">
+          <span class="search-icon" data-icon="search" aria-hidden="true"></span>
+          <input
+            id="search"
+            class="search"
+            type="search"
+            placeholder="Search resources…"
+            aria-label="Search resources"
+            autocomplete="off"
+            spellcheck="false"
+          />
+        </div>
       </div>
 
       <div class="tabs" role="tablist" aria-label="Quick access">
@@ -119,6 +106,9 @@
             Manage servers and accounts in the Werbot window.
           </p>
           <div class="empty" id="empty" hidden>
+            <span class="empty-icon" aria-hidden="true">
+              <span data-icon="servers"></span>
+            </span>
             <p class="empty-title" id="empty-title"></p>
             <p class="muted" id="empty-text"></p>
             <button
@@ -144,6 +134,9 @@
         >
           <ul class="tunnel-list" id="tunnel-list"></ul>
           <div class="empty" id="tunnels-empty" hidden>
+            <span class="empty-icon" aria-hidden="true">
+              <span data-icon="tunnels"></span>
+            </span>
             <p class="empty-title" id="tunnels-empty-title"></p>
             <p class="muted" id="tunnels-empty-text"></p>
           </div>

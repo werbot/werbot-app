@@ -1,4 +1,10 @@
-import { applyTheme, bannerNodes, post, showToast } from "./lib.js";
+import {
+  applyTheme,
+  bannerNodes,
+  hydrateIcons,
+  post,
+  showToast,
+} from "./lib.js";
 import { filterTunnels, serverList, tunnelList } from "./panel-view.js";
 
 const root = document.documentElement;
@@ -22,6 +28,8 @@ const emptyAction = document.getElementById("empty-action");
 const refreshButton = document.querySelector('[data-action="refresh"]');
 const lightweightToggle = document.getElementById("lightweight-toggle");
 const toast = document.getElementById("toast");
+
+hydrateIcons();
 
 let state = null;
 let tab = "servers";
