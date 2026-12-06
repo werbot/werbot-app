@@ -215,15 +215,23 @@ export function skeletonCards() {
 }
 
 function tunnelRow(tunnel) {
+  const server = serverLabel(tunnel.server);
+  const addr = tunnel.addr || "Starting…";
   return h(
     "div",
     { class: "tunnel-row" },
-    h("span", { class: "tunnel-resource", text: tunnel.resource }),
-    h("span", { class: "tunnel-server", text: serverLabel(tunnel.server) }),
-    h("span", {
-      class: "tunnel-addr",
-      text: tunnel.addr || "Starting…",
-    }),
+    h("span", { class: "row-icon", "aria-hidden": "true" }, icon("tunnels")),
+    h(
+      "div",
+      { class: "tunnel-main" },
+      h("span", {
+        class: "tunnel-resource",
+        title: tunnel.resource,
+        text: tunnel.resource,
+      }),
+      h("span", { class: "tunnel-server", title: server, text: server }),
+    ),
+    h("span", { class: "tunnel-addr", title: addr, text: addr }),
     h(
       "div",
       { class: "tunnel-actions" },
