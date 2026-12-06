@@ -137,17 +137,14 @@ impl Logger {
 
     fn clear(&self) -> Result<(), String> {
         let mut inner = self.lock();
+        // Append mode on Windows does not grant truncation rights, so the
+        // handle is dropped and the file reopened with write access.
+        inner.file = None;
+        truncate_file(&self.path).map_err(|err| format!("{}: {err}", self.path.display()))?;
         inner.entries.clear();
         inner.bytes = 0;
-        match inner.file.as_mut() {
-            Some(file) => file
-                .set_len(0)
-                .map_err(|err| format!("{}: {err}", self.path.display())),
-            None => {
-                let _ = fs::remove_file(&self.path);
-                Ok(())
-            }
-        }
+        inner.file = open_file(&self.path);
+        Ok(())
     }
 
     fn lock(&self) -> MutexGuard<'_, Inner> {
@@ -155,15 +152,31 @@ impl Logger {
     }
 }
 
-fn open_file(path: &Path) -> Option<File> {
+#[cfg(unix)]
+fn open_options() -> OpenOptions {
+    use std::os::unix::fs::OpenOptionsExt;
+
     let mut options = OpenOptions::new();
-    options.create(true).append(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    options.open(path).ok()
+    options.mode(0o600);
+    options
+}
+
+#[cfg(not(unix))]
+fn open_options() -> OpenOptions {
+    OpenOptions::new()
+}
+
+fn open_file(path: &Path) -> Option<File> {
+    open_options().create(true).append(true).open(path).ok()
+}
+
+fn truncate_file(path: &Path) -> std::io::Result<()> {
+    open_options()
+        .create(true)
+        .write(true)
+        .truncate(true)
+        .open(path)
+        .map(|_| ())
 }
 
 fn format_line(entry: &Entry) -> String {
@@ -342,6 +355,11 @@ mod tests {
 
         assert_eq!(fs::metadata(&path).unwrap().len(), 0);
         assert!(logger.entries().is_empty());
+
+        logger.write(Level::Warn, "two".into());
+        let text = fs::read_to_string(&path).unwrap();
+        assert_eq!(text.lines().count(), 1, "{text}");
+        assert!(text.ends_with("[WARN] two\n"), "{text}");
     }
 
     #[test]

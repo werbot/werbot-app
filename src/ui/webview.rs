@@ -14,6 +14,14 @@ use crate::ui::View;
     target_os = "netbsd",
     target_os = "openbsd",
 ))]
+use tao::platform::unix::WindowExtUnix;
+#[cfg(any(
+    target_os = "linux",
+    target_os = "dragonfly",
+    target_os = "freebsd",
+    target_os = "netbsd",
+    target_os = "openbsd",
+))]
 use wry::WebViewBuilderExtUnix;
 
 pub fn build(
