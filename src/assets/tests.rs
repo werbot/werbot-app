@@ -330,6 +330,146 @@ fn installers_no_longer_bundle_the_cli() {
     );
 }
 
+fn workflow_job<'a>(workflow: &'a str, name: &str) -> &'a str {
+    let marker = format!("\n  {name}:\n");
+    let start = workflow
+        .find(&marker)
+        .unwrap_or_else(|| panic!("release.yml is missing the {name} job"));
+    let body = &workflow[start + marker.len()..];
+    body.find("\n\n  ").map_or(body, |end| &body[..end])
+}
+
+#[test]
+fn release_assets() {
+    let release_yml = include_str!("../../.github/workflows/release.yml");
+    let bundle_sh = include_str!("../../packaging/macos/bundle.sh");
+    let appimage_sh = include_str!("../../packaging/linux/appimage.sh");
+    let readme = include_str!("../../README.md");
+
+    let macos = workflow_job(release_yml, "macos");
+    let set_version = macos
+        .find("Set package version")
+        .expect("the macOS job must pin the package version");
+    let macos_sed = macos
+        .find(r#"sed -i '' "s/^version = \".*\"/version = \"${GITHUB_REF_NAME#v}\"/" Cargo.toml"#)
+        .expect("the macOS job must set the version with sed -i ''");
+    let bundle = macos
+        .find("bash packaging/macos/bundle.sh")
+        .expect("the macOS job must run bundle.sh");
+    assert!(
+        set_version < macos_sed && macos_sed < bundle,
+        "the macOS job must pin Cargo.toml before bundling"
+    );
+
+    let windows = workflow_job(release_yml, "windows");
+    let sign = windows
+        .find("signtool sign")
+        .expect("the Windows job must keep signing the MSI");
+    let rename = windows
+        .find(r#"Move-Item $msi "werbot-tray_${version}_windows_x64.msi""#)
+        .expect("the Windows job must rename the signed MSI");
+    assert!(
+        sign < rename,
+        "the Windows job must rename the MSI after signing"
+    );
+
+    let linux = workflow_job(release_yml, "linux");
+    assert!(
+        linux.contains(
+            r#"mv target/debian/*.deb "werbot-tray_${GITHUB_REF_NAME#v}_linux_amd64.deb""#
+        ),
+        "the Linux job must rename the deb before upload"
+    );
+
+    assert!(
+        appimage_sh.contains("arch=${ARCH:-x86_64}"),
+        "appimage.sh must keep x86_64 for the tool"
+    );
+    assert!(
+        appimage_sh.contains(r#"ARCH="$arch""#),
+        "appimage.sh must pass the tool arch to appimagetool"
+    );
+    assert!(
+        appimage_sh.contains(r#"output="$root/werbot-tray_${version}_linux_amd64.AppImage""#),
+        "appimage.sh must emit the linux_amd64 asset name"
+    );
+
+    let checksums = workflow_job(release_yml, "checksums");
+    for needle in [
+        "needs: [macos, windows, linux]",
+        "runs-on: ubuntu-latest",
+        "contents: write",
+        "actions/checkout@v4",
+        "GH_TOKEN: ${{ github.token }}",
+        r#"gh release download "$GITHUB_REF_NAME" --dir dist --pattern 'werbot-tray_*'"#,
+        r#"(cd dist && sha256sum werbot-tray_* > checksums.txt)"#,
+        r#"gh release upload "$GITHUB_REF_NAME" dist/checksums.txt --clobber"#,
+    ] {
+        assert!(
+            checksums.contains(needle),
+            "the checksums job is missing {needle}"
+        );
+    }
+    for name in [
+        "werbot-tray_${version}_macos_universal.zip",
+        "werbot-tray_${version}_windows_x64.msi",
+        "werbot-tray_${version}_linux_amd64.deb",
+        "werbot-tray_${version}_linux_amd64.AppImage",
+    ] {
+        assert!(
+            checksums.contains(name),
+            "the checksums job must assert {name}"
+        );
+    }
+
+    for glob in [
+        "werbot-tray_*_macos_universal.zip",
+        "werbot-tray_*_windows_x64.msi",
+        "werbot-tray_*_linux_amd64.deb",
+        "werbot-tray_*_linux_amd64.AppImage",
+    ] {
+        assert_eq!(
+            release_yml.matches(glob).count(),
+            1,
+            "{glob} must appear once as an upload target"
+        );
+    }
+    assert!(!release_yml.contains("files: target/wix"));
+    assert!(!release_yml.contains("files: target/debian"));
+    assert!(
+        !release_yml.contains("_x86_64.AppImage"),
+        "release.yml still uploads the old AppImage name"
+    );
+
+    let staple = bundle_sh
+        .find("xcrun stapler staple")
+        .expect("bundle.sh must keep stapling the app");
+    let assess = bundle_sh
+        .find(r#"spctl --assess --type execute --verbose=4 "$app""#)
+        .expect("bundle.sh must assess the stapled app with spctl");
+    let final_zip = bundle_sh
+        .rfind("ditto -c -k --keepParent")
+        .expect("bundle.sh must build the final zip");
+    assert!(
+        staple < assess && assess < final_zip,
+        "spctl must run after stapling and before the final zip"
+    );
+
+    assert!(
+        readme.contains("## Updates"),
+        "README.md is missing the Updates section"
+    );
+    for name in [
+        "werbot-tray_<version>_macos_universal.zip",
+        "werbot-tray_<version>_windows_x64.msi",
+        "werbot-tray_<version>_linux_amd64.deb",
+        "werbot-tray_<version>_linux_amd64.AppImage",
+        "checksums.txt",
+    ] {
+        assert!(readme.contains(name), "README.md is missing {name}");
+    }
+}
+
 fn has_inline_handler(source: &str) -> bool {
     source.match_indices(" on").any(|(index, _)| {
         let rest = &source[index + 3..];

@@ -38,6 +38,7 @@ if [[ -n ${APPLE_ID:-} && -n ${APPLE_TEAM_ID:-} && -n ${APPLE_APP_PASSWORD:-} ]]
         --password "$APPLE_APP_PASSWORD" \
         --wait
     xcrun stapler staple "$app"
+    spctl --assess --type execute --verbose=4 "$app"
     rm -f "$zip"
     ditto -c -k --keepParent "$app" "$zip"
 fi

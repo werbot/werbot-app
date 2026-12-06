@@ -6,7 +6,8 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 arch=${ARCH:-x86_64}
 tool=${APPIMAGETOOL:-appimagetool}
 appdir="$root/AppDir"
-output="$root/werbot-tray_${version}_${arch}.AppImage"
+# The asset name uses amd64; the tool and the image internals stay x86_64.
+output="$root/werbot-tray_${version}_linux_amd64.AppImage"
 
 cd "$root"
 rm -rf "$appdir" "$output"

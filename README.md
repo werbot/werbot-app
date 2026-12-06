@@ -33,6 +33,20 @@ Adding a server opens a sign-in dialog instead of a terminal. The dialog offers 
 
 Closing the main window hides it to the tray. Quit from the panel footer, with Cmd+Q on macOS, Ctrl+Q on Windows and Linux, or from the macOS app menu. Quitting stops every tunnel.
 
+## Updates
+
+On startup, the app checks the latest public release of `werbot/werbot-app` once and shows the result in Settings under Updates; **Check for updates** repeats the check on demand. When a newer stable version exists, **Download update** fetches the matching installer, verifies its SHA-256 against the release's `checksums.txt`, and hands it to the platform: Finder on macOS, `msiexec` on Windows, the package handler for a `.deb`, or the download folder for an AppImage. The app never replaces itself silently; the installer or the user finishes the update.
+
+Every release publishes these assets:
+
+- `werbot-tray_<version>_macos_universal.zip`
+- `werbot-tray_<version>_windows_x64.msi`
+- `werbot-tray_<version>_linux_amd64.deb`
+- `werbot-tray_<version>_linux_amd64.AppImage`
+- `checksums.txt` — SHA-256 of the four assets in `sha256sum` format
+
+The AppImage file name uses `amd64`; the image itself still targets `x86_64`.
+
 ## Logs
 
 The app records startup, polling, tunnels, authentication and errors in a rotating journal. The current file is capped at 512 KiB with one `.1` backup:
@@ -92,4 +106,4 @@ Each package ships only the tray binary; `werbot` is detected or downloaded by t
 - Windows: copy `packaging/windows/main.wxs` to `wix/main.wxs`, then run `cargo wix`. The MSVC build links `WebView2LoaderStatic` and does not ship `WebView2Loader.dll`.
 - Linux: run `cargo build --release`, then `cargo deb` and `bash packaging/linux/appimage.sh <version>`. Both need the OpenSSL development files.
 
-The release workflow builds the `.app` zip, `.msi`, `.deb` and `.AppImage` and uploads them to the GitHub release.
+The release workflow sets the `Cargo.toml` version from the tag on every platform, builds the `.app` zip, `.msi`, `.deb` and `.AppImage`, renames them to the asset names above, and uploads them plus `checksums.txt` to the GitHub release.

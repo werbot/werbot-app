@@ -34,6 +34,8 @@ jobs:
           security unlock-keychain -p actions build.keychain
           security import certificate.p12 -k build.keychain -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
           security set-key-partition-list -S apple-tool:,apple: -k actions build.keychain
+      - name: Set package version
+        run: sed -i '' "s/^version = \".*\"/version = \"${GITHUB_REF_NAME#v}\"/" Cargo.toml
       - name: Bundle
         run: bash packaging/macos/bundle.sh "${GITHUB_REF_NAME#v}"
       - uses: softprops/action-gh-release@v2
@@ -69,9 +71,15 @@ jobs:
           [IO.File]::WriteAllBytes("$PWD\certificate.pfx", [Convert]::FromBase64String($env:WINDOWS_CERT_PFX_BASE64))
           $msi = (Get-ChildItem target\wix\*.msi | Select-Object -First 1).FullName
           signtool sign /f certificate.pfx /p $env:WINDOWS_CERT_PASSWORD /tr http://timestamp.digicert.com /td sha256 $msi
+      - name: Rename MSI
+        shell: pwsh
+        run: |
+          $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          $msi = (Get-ChildItem target\wix\*.msi | Select-Object -First 1).FullName
+          Move-Item $msi "werbot-tray_${version}_windows_x64.msi"
       - uses: softprops/action-gh-release@v2
         with:
-          files: target/wix/*.msi
+          files: werbot-tray_*_windows_x64.msi
 
   linux:
     runs-on: ubuntu-latest
@@ -97,8 +105,34 @@ jobs:
           cargo build --release
           cargo deb
           bash packaging/linux/appimage.sh "${GITHUB_REF_NAME#v}"
+      - name: Rename deb
+        run: mv target/debian/*.deb "werbot-tray_${GITHUB_REF_NAME#v}_linux_amd64.deb"
       - uses: softprops/action-gh-release@v2
         with:
           files: |
-            target/debian/*.deb
-            werbot-tray_*_x86_64.AppImage
+            werbot-tray_*_linux_amd64.deb
+            werbot-tray_*_linux_amd64.AppImage
+
+  checksums:
+    needs: [macos, windows, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=${GITHUB_REF_NAME#v}
+          gh release download "$GITHUB_REF_NAME" --dir dist --pattern 'werbot-tray_*'
+          for name in \
+            "werbot-tray_${version}_macos_universal.zip" \
+            "werbot-tray_${version}_windows_x64.msi" \
+            "werbot-tray_${version}_linux_amd64.deb" \
+            "werbot-tray_${version}_linux_amd64.AppImage"; do
+            test -f "dist/$name"
+          done
+          (cd dist && sha256sum werbot-tray_* > checksums.txt)
+          gh release upload "$GITHUB_REF_NAME" dist/checksums.txt --clobber
