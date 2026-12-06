@@ -20,6 +20,55 @@ const ICONS = {
     ],
   ],
   stop: [["rect", { x: 6, y: 6, width: 12, height: 12, rx: 2 }]],
+  servers: [
+    ["rect", { x: 3, y: 4, width: 18, height: 6, rx: 2 }],
+    ["rect", { x: 3, y: 14, width: 18, height: 6, rx: 2 }],
+    ["line", { x1: 7, y1: 7, x2: 7.01, y2: 7 }],
+    ["line", { x1: 7, y1: 17, x2: 7.01, y2: 17 }],
+  ],
+  tunnels: [
+    ["circle", { cx: 6, cy: 19, r: 2 }],
+    ["circle", { cx: 18, cy: 5, r: 2 }],
+    ["path", { d: "M8 19h5a5 5 0 0 0 5-5V7" }],
+  ],
+  logs: [
+    [
+      "path",
+      {
+        d: "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z",
+      },
+    ],
+    ["path", { d: "M14 2v4a2 2 0 0 0 2 2h4" }],
+    ["line", { x1: 9, y1: 13, x2: 15, y2: 13 }],
+    ["line", { x1: 9, y1: 17, x2: 15, y2: 17 }],
+  ],
+  settings: [
+    ["line", { x1: 4, y1: 6, x2: 11, y2: 6 }],
+    ["line", { x1: 17, y1: 6, x2: 20, y2: 6 }],
+    ["circle", { cx: 14, cy: 6, r: 3 }],
+    ["line", { x1: 4, y1: 12, x2: 7, y2: 12 }],
+    ["line", { x1: 13, y1: 12, x2: 20, y2: 12 }],
+    ["circle", { cx: 10, cy: 12, r: 3 }],
+    ["line", { x1: 4, y1: 18, x2: 15, y2: 18 }],
+    ["line", { x1: 19, y1: 18, x2: 20, y2: 18 }],
+    ["circle", { cx: 17, cy: 18, r: 2 }],
+  ],
+  search: [
+    ["circle", { cx: 11, cy: 11, r: 7 }],
+    ["line", { x1: 16.5, y1: 16.5, x2: 21, y2: 21 }],
+  ],
+  plus: [
+    ["line", { x1: 12, y1: 5, x2: 12, y2: 19 }],
+    ["line", { x1: 5, y1: 12, x2: 19, y2: 12 }],
+  ],
+  refresh: [
+    ["path", { d: "M20 12a8 8 0 1 1-2.34-5.66" }],
+    ["path", { d: "M20 4v6h-6" }],
+  ],
+  clear: [
+    ["line", { x1: 6, y1: 6, x2: 18, y2: 18 }],
+    ["line", { x1: 18, y1: 6, x2: 6, y2: 18 }],
+  ],
 };
 
 export function post(message) {
@@ -88,6 +137,26 @@ export function icon(name) {
     },
     ...ICONS[name].map(([tag, attrs]) => h(tag, attrs)),
   );
+}
+
+export function hydrateIcons(root = document) {
+  for (const slot of root.querySelectorAll("[data-icon]")) {
+    const svg = icon(slot.dataset.icon);
+    for (const name of slot.classList) svg.classList.add(name);
+    slot.replaceWith(svg);
+  }
+}
+
+export function serverTone(server) {
+  let sum = 0;
+  for (const char of String(server ?? "")) sum += char.charCodeAt(0);
+  return `tone-${(sum % 4) + 1}`;
+}
+
+export function serverInitial(server) {
+  const label = serverLabel(String(server ?? ""));
+  const first = label.match(/[a-z0-9]/i);
+  return first ? first[0].toUpperCase() : "?";
 }
 
 export function serverLabel(server) {
