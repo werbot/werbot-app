@@ -171,6 +171,22 @@ fn fetch_latest_rejects_drafts_and_prereleases() {
 }
 
 #[test]
+fn fetch_latest_rejects_an_empty_tag() {
+    let server = body_server(r#"{"tag_name":"","draft":false,"prerelease":false,"assets":[{"name":"werbot_1.1.1_darwin_arm64.tar.gz","browser_download_url":"https://example.invalid/werbot_1.1.1_darwin_arm64.tar.gz"}]}"#.to_string());
+    let api = format!("{}/releases/latest", server.base);
+    assert!(fetch_latest(&test_agent(), &api).is_err());
+}
+
+#[test]
+fn fetch_latest_rejects_empty_assets() {
+    let server = body_server(
+        r#"{"tag_name":"v1.1.1","draft":false,"prerelease":false,"assets":[]}"#.to_string(),
+    );
+    let api = format!("{}/releases/latest", server.base);
+    assert!(fetch_latest(&test_agent(), &api).is_err());
+}
+
+#[test]
 fn fetch_latest_rejects_malformed_json() {
     let server = body_server("not json".to_string());
     let api = format!("{}/releases/latest", server.base);
