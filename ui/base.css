@@ -8,6 +8,7 @@
   --muted: #6e6e73;
   --border: #e5e5ea;
   --border-strong: #d1d1d6;
+  --switch-off: #8a8a8e;
   --primary: #f97316;
   --primary-text: #1d1d1f;
   --selection: #0a6cff;
@@ -21,7 +22,7 @@
   --error: #ff3b30;
   --error-soft: rgba(255, 59, 48, 0.12);
   --error-text: #c4161c;
-  --toggle-on: #34c759;
+  --toggle-on: #1e7d3a;
   --tone-1-bg: #e8f1ff;
   --tone-1-text: #1d5fbf;
   --tone-2-bg: #e6f7ec;
