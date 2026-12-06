@@ -174,160 +174,200 @@
             </button>
           </header>
 
-          <div class="card settings-card">
-            <div class="setting-row">
-              <div class="setting-label">
-                <span>Theme</span>
-                <span class="muted">Applied immediately</span>
+          <section class="settings-group">
+            <h2 class="settings-group-title">Appearance</h2>
+            <div class="card settings-card">
+              <div class="setting-row">
+                <div class="setting-label">
+                  <span>Theme</span>
+                  <span class="muted">Applied immediately</span>
+                </div>
+                <div class="setting-control">
+                  <div
+                    class="segmented"
+                    id="theme-select"
+                    role="radiogroup"
+                    aria-label="Theme"
+                  >
+                    <label class="segment">
+                      <input type="radio" name="theme" value="system" />
+                      <span>System</span>
+                    </label>
+                    <label class="segment">
+                      <input type="radio" name="theme" value="light" />
+                      <span>Light</span>
+                    </label>
+                    <label class="segment">
+                      <input type="radio" name="theme" value="dark" />
+                      <span>Dark</span>
+                    </label>
+                  </div>
+                </div>
               </div>
-              <div class="setting-control">
-                <select class="select" id="theme-select" aria-label="Theme">
-                  <option value="system">System</option>
-                  <option value="light">Light</option>
-                  <option value="dark">Dark</option>
-                </select>
+
+              <div class="setting-row">
+                <div class="setting-label">
+                  <span>Lightweight mode</span>
+                  <span class="muted">
+                    Close the main window and unload the tray panel; polling and
+                    tunnels continue
+                  </span>
+                </div>
+                <div class="setting-control">
+                  <label class="switch">
+                    <input
+                      type="checkbox"
+                      id="lightweight"
+                      role="switch"
+                      aria-label="Lightweight mode"
+                    />
+                    <span class="switch-track" aria-hidden="true"></span>
+                  </label>
+                </div>
               </div>
             </div>
+          </section>
 
-            <div class="setting-row">
-              <div class="setting-label">
-                <span>Poll interval</span>
-                <span class="muted">10–3600 seconds</span>
+          <section class="settings-group">
+            <h2 class="settings-group-title">Behavior</h2>
+            <div class="card settings-card">
+              <div class="setting-row">
+                <div class="setting-label">
+                  <span>Poll interval</span>
+                  <span class="muted">10–3600 seconds</span>
+                </div>
+                <div class="setting-control">
+                  <input
+                    type="number"
+                    class="input"
+                    id="poll-seconds"
+                    min="10"
+                    max="3600"
+                    step="1"
+                    aria-label="Poll interval in seconds"
+                  />
+                  <button
+                    type="button"
+                    class="btn"
+                    id="poll-save"
+                    data-action="save_poll"
+                  >
+                    Save
+                  </button>
+                </div>
               </div>
-              <div class="setting-control">
-                <input
-                  type="number"
-                  class="input"
-                  id="poll-seconds"
-                  min="10"
-                  max="3600"
-                  step="1"
-                  aria-label="Poll interval in seconds"
-                />
+
+              <div class="setting-row">
+                <div class="setting-label">
+                  <span>Start at login</span>
+                  <span class="muted" id="autostart-note"></span>
+                </div>
+                <div class="setting-control">
+                  <label class="switch">
+                    <input
+                      type="checkbox"
+                      id="autostart"
+                      role="switch"
+                      aria-label="Start at login"
+                    />
+                    <span class="switch-track" aria-hidden="true"></span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-label">
+                  <span>Logging</span>
+                  <span class="muted">Record app activity to the log file</span>
+                </div>
+                <div class="setting-control">
+                  <label class="switch">
+                    <input
+                      type="checkbox"
+                      id="logging"
+                      role="switch"
+                      aria-label="Logging"
+                    />
+                    <span class="switch-track" aria-hidden="true"></span>
+                  </label>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="settings-group">
+            <h2 class="settings-group-title">Paths</h2>
+            <div class="card settings-card">
+              <div class="setting-row">
+                <span class="setting-label">werbot</span>
+                <code class="path" id="werbot-path"></code>
+                <button
+                  type="button"
+                  class="icon-btn path-copy"
+                  data-action="copy_path"
+                  data-which="werbot"
+                  aria-label="Copy werbot path"
+                  title="Copy werbot path"
+                >
+                  <span data-icon="copy"></span>
+                </button>
+              </div>
+              <div class="setting-row">
+                <span class="setting-label">Config</span>
+                <code class="path" id="config-path"></code>
+                <button
+                  type="button"
+                  class="icon-btn path-copy"
+                  data-action="copy_path"
+                  data-which="config"
+                  aria-label="Copy config path"
+                  title="Copy config path"
+                >
+                  <span data-icon="copy"></span>
+                </button>
+              </div>
+              <div class="setting-row">
+                <span class="setting-label">Log file</span>
+                <code class="path" id="log-path"></code>
+                <button
+                  type="button"
+                  class="icon-btn path-copy"
+                  data-action="copy_path"
+                  data-which="logs"
+                  aria-label="Copy log path"
+                  title="Copy log path"
+                >
+                  <span data-icon="copy"></span>
+                </button>
+              </div>
+              <div class="setting-row">
+                <span class="setting-label">Terminal</span>
+                <span class="setting-value" id="terminal"></span>
+              </div>
+              <div class="setting-row">
+                <div class="setting-label">
+                  <span>Default server</span>
+                  <span class="muted">Pre-filled when adding a server</span>
+                </div>
+                <span class="setting-value" id="default-server"></span>
                 <button
                   type="button"
                   class="btn"
-                  id="poll-save"
-                  data-action="save_poll"
+                  data-action="reset_default_server"
                 >
-                  Save
+                  Use Werbot Cloud
                 </button>
               </div>
-            </div>
-
-            <div class="setting-row">
-              <div class="setting-label">
-                <span>Start at login</span>
-                <span class="muted" id="autostart-note"></span>
+              <div class="setting-row">
+                <span class="setting-label">App version</span>
+                <span class="setting-value" id="settings-app-version"></span>
               </div>
-              <div class="setting-control">
-                <input
-                  type="checkbox"
-                  class="checkbox"
-                  id="autostart"
-                  aria-label="Start at login"
-                />
+              <div class="setting-row">
+                <span class="setting-label">werbot version</span>
+                <span class="setting-value" id="werbot-version"></span>
               </div>
             </div>
-
-            <div class="setting-row">
-              <div class="setting-label">
-                <span>Logging</span>
-                <span class="muted">Record app activity to the log file</span>
-              </div>
-              <div class="setting-control">
-                <input
-                  type="checkbox"
-                  class="checkbox"
-                  id="logging"
-                  aria-label="Logging"
-                />
-              </div>
-            </div>
-
-            <div class="setting-row">
-              <div class="setting-label">
-                <span>Lightweight mode</span>
-                <span class="muted">
-                  Close the main window and unload the tray panel; polling and
-                  tunnels continue
-                </span>
-              </div>
-              <div class="setting-control">
-                <input
-                  type="checkbox"
-                  class="checkbox"
-                  id="lightweight"
-                  aria-label="Lightweight mode"
-                />
-              </div>
-            </div>
-          </div>
-
-          <div class="card settings-card">
-            <div class="setting-row">
-              <span class="setting-label">werbot</span>
-              <code class="path" id="werbot-path"></code>
-              <button
-                type="button"
-                class="btn"
-                data-action="copy_path"
-                data-which="werbot"
-              >
-                Copy
-              </button>
-            </div>
-            <div class="setting-row">
-              <span class="setting-label">Config</span>
-              <code class="path" id="config-path"></code>
-              <button
-                type="button"
-                class="btn"
-                data-action="copy_path"
-                data-which="config"
-              >
-                Copy
-              </button>
-            </div>
-            <div class="setting-row">
-              <span class="setting-label">Terminal</span>
-              <span class="setting-value" id="terminal"></span>
-            </div>
-            <div class="setting-row">
-              <span class="setting-label">Log file</span>
-              <code class="path" id="log-path"></code>
-              <button
-                type="button"
-                class="btn"
-                data-action="copy_path"
-                data-which="logs"
-              >
-                Copy
-              </button>
-            </div>
-            <div class="setting-row">
-              <div class="setting-label">
-                <span>Default server</span>
-                <span class="muted">Pre-filled when adding a server</span>
-              </div>
-              <span class="setting-value" id="default-server"></span>
-              <button
-                type="button"
-                class="btn"
-                data-action="reset_default_server"
-              >
-                Use Werbot Cloud
-              </button>
-            </div>
-            <div class="setting-row">
-              <span class="setting-label">App version</span>
-              <span class="setting-value" id="settings-app-version"></span>
-            </div>
-            <div class="setting-row">
-              <span class="setting-label">werbot version</span>
-              <span class="setting-value" id="werbot-version"></span>
-            </div>
-          </div>
+          </section>
         </section>
       </main>
     </div>

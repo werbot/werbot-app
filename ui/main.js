@@ -27,7 +27,10 @@ const appVersion = document.getElementById("app-version");
 const toast = document.getElementById("toast");
 const navButtons = Array.from(document.querySelectorAll(".nav-item"));
 const pages = Array.from(document.querySelectorAll("section[data-page]"));
-const themeSelect = document.getElementById("theme-select");
+const themeGroup = document.getElementById("theme-select");
+const themeRadios = Array.from(
+  themeGroup.querySelectorAll('input[name="theme"]'),
+);
 const pollInput = document.getElementById("poll-seconds");
 const pollSave = document.getElementById("poll-save");
 const autostartInput = document.getElementById("autostart");
@@ -172,9 +175,10 @@ function renderSettings() {
   terminalValue.textContent = state.terminal || "System default";
   defaultServer.textContent = state.defaultServer || "";
 
-  if (!pending.theme) {
-    themeSelect.value = state.theme || "system";
-    themeSelect.disabled = false;
+  const theme = state.theme || "system";
+  for (const radio of themeRadios) {
+    radio.checked = radio.value === theme;
+    radio.disabled = pending.theme;
   }
 
   autostartInput.checked = Boolean(state.autostart);
@@ -352,10 +356,12 @@ document.addEventListener("click", (event) => {
   }
 });
 
-themeSelect.addEventListener("change", () => {
+themeGroup.addEventListener("change", (event) => {
+  const radio = event.target;
+  if (!themeRadios.includes(radio) || radio.disabled) return;
   pending.theme = true;
-  themeSelect.disabled = true;
-  post({ type: "set_theme", value: themeSelect.value });
+  for (const item of themeRadios) item.disabled = true;
+  post({ type: "set_theme", value: radio.value });
 });
 
 autostartInput.addEventListener("change", () => {
