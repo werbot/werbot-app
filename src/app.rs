@@ -16,6 +16,7 @@ use crate::setup::{Phase, Setup, SetupEvent};
 use crate::state::{self, Meta, UiState};
 use crate::tunnels::{TunnelEvent, Tunnels};
 use crate::ui::View;
+use crate::update::{Update, UpdateEvent};
 
 pub enum UserEvent {
     Tray(tray_icon::Rect),
@@ -26,6 +27,7 @@ pub enum UserEvent {
     Poll(PollUpdate),
     Tunnel(TunnelEvent),
     Setup(SetupEvent),
+    Update(UpdateEvent),
     Login {
         seq: u64,
         event: login::Event,
@@ -46,6 +48,7 @@ pub enum Outcome {
     Lightweight(bool),
     Detect(DetectPlan),
     Download(DownloadPlan),
+    CheckUpdate,
 }
 
 pub struct App {
@@ -54,6 +57,7 @@ pub struct App {
     setup: Setup,
     plan: DetectPlan,
     download: Result<DownloadPlan, String>,
+    update: Update,
     snap: Snapshot,
     tunnels: Tunnels,
     commands: Sender<PollCommand>,
@@ -86,6 +90,7 @@ impl App {
             setup,
             plan,
             download,
+            update: Update::default(),
             snap: Snapshot::new(),
             tunnels,
             commands,
@@ -112,6 +117,16 @@ impl App {
                 Some(self.plan.clone())
             }
             _ => None,
+        }
+    }
+
+    pub fn start_update_check(&mut self, manual: bool) -> bool {
+        self.update.begin_check(manual)
+    }
+
+    pub fn update_event(&mut self, event: UpdateEvent) {
+        match event {
+            UpdateEvent::Checked(result) => self.update.finish_check(result),
         }
     }
 
@@ -173,6 +188,7 @@ impl App {
                 logging: self.cfg.logging,
                 default_server: self.cfg.default_server.clone(),
                 auth: self.auth.clone(),
+                app_update: self.update.view(),
             },
             &self.snap,
             &self.tunnels.list(),

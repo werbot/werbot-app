@@ -108,6 +108,13 @@ impl App {
             }
             Action::AddServer => self.open_login(),
             Action::DownloadWerbot => self.start_download(),
+            Action::CheckAppUpdate => {
+                if self.start_update_check(true) {
+                    Outcome::CheckUpdate
+                } else {
+                    Outcome::State
+                }
+            }
             Action::OpenReleases => {
                 self.open_url(crate::release::RELEASES_PAGE.to_string());
                 Outcome::None

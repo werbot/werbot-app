@@ -7,6 +7,7 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
 pub const API_LATEST: &str = "https://api.github.com/repos/werbot/werbot/releases/latest";
+pub const APP_API_LATEST: &str = "https://api.github.com/repos/werbot/werbot-app/releases/latest";
 pub const RELEASES_PAGE: &str = "https://github.com/werbot/werbot/releases/latest";
 pub const USER_AGENT: &str = concat!("werbot-tray/", env!("CARGO_PKG_VERSION"));
 pub const MAX_API_BODY: u64 = 1 << 20;
@@ -127,7 +128,12 @@ struct AssetJson {
 }
 
 pub fn fetch_latest(agent: &ureq::Agent, api: &str) -> Result<Release, String> {
-    let mut response = agent
+    fetch_latest_optional(agent, api)?
+        .ok_or_else(|| format!("release request failed: http status: 404 for {api}"))
+}
+
+pub fn fetch_latest_optional(agent: &ureq::Agent, api: &str) -> Result<Option<Release>, String> {
+    let mut response = match agent
         .get(api)
         .header("User-Agent", USER_AGENT)
         .header("Accept", "application/vnd.github+json")
@@ -135,7 +141,11 @@ pub fn fetch_latest(agent: &ureq::Agent, api: &str) -> Result<Release, String> {
         .timeout_global(Some(METADATA_TIMEOUT))
         .build()
         .call()
-        .map_err(|err| format!("release request failed: {err}"))?;
+    {
+        Ok(response) => response,
+        Err(ureq::Error::StatusCode(404)) => return Ok(None),
+        Err(err) => return Err(format!("release request failed: {err}")),
+    };
     let text = response
         .body_mut()
         .with_config()
@@ -165,7 +175,7 @@ pub fn fetch_latest(agent: &ureq::Agent, api: &str) -> Result<Release, String> {
             url: asset.browser_download_url,
         })
         .collect();
-    Ok(Release { tag, assets })
+    Ok(Some(Release { tag, assets }))
 }
 
 pub fn fetch_text(agent: &ureq::Agent, url: &str, max: u64) -> Result<String, String> {

@@ -6,6 +6,7 @@ use crate::config::Theme;
 use crate::poll::{ServerState, Snapshot};
 use crate::setup::WerbotView;
 use crate::tunnels::Tunnel;
+use crate::update::UpdateView;
 
 pub struct Meta {
     pub app_version: String,
@@ -22,6 +23,7 @@ pub struct Meta {
     pub logging: bool,
     pub default_server: String,
     pub auth: Option<crate::login::Auth>,
+    pub app_update: UpdateView,
 }
 
 #[derive(Serialize)]
@@ -44,6 +46,7 @@ pub struct UiState {
     pub logging: bool,
     pub default_server: String,
     pub auth: Option<crate::login::Auth>,
+    pub app_update: UpdateView,
     pub servers: Vec<ServerView>,
     pub tunnels: Vec<TunnelView>,
 }
@@ -113,6 +116,7 @@ pub fn build(meta: Meta, snap: &Snapshot, tunnels: &[Tunnel]) -> UiState {
         logging: meta.logging,
         default_server: meta.default_server,
         auth: meta.auth,
+        app_update: meta.app_update,
         servers: snap
             .iter()
             .map(|(server, state)| server_view(server, state, tunnels))

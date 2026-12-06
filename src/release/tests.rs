@@ -243,3 +243,12 @@ fn download_removes_the_partial_file_over_the_limit() {
     assert!(err.contains("limit"), "unexpected error: {err}");
     assert!(!dest.exists());
 }
+
+#[test]
+fn fetch_latest_optional_maps_404_to_none() {
+    let server = test_http::serve(|_| (404, Vec::new()));
+    let api = format!("{}/releases/latest", server.base);
+    assert_eq!(fetch_latest_optional(&test_agent(), &api).unwrap(), None);
+    let err = fetch_latest(&test_agent(), &api).unwrap_err();
+    assert!(err.contains("404"), "unexpected error: {err}");
+}

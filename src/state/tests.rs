@@ -6,6 +6,7 @@ use crate::config::Theme;
 use crate::poll::merge;
 use crate::setup::{Phase, WerbotView};
 use crate::tunnels::Tunnel;
+use crate::update::{UpdatePhase, UpdateView};
 
 fn meta() -> Meta {
     Meta {
@@ -28,6 +29,11 @@ fn meta() -> Meta {
         logging: true,
         default_server: crate::login::CLOUD.into(),
         auth: None,
+        app_update: UpdateView {
+            state: UpdatePhase::Idle,
+            version: None,
+            message: None,
+        },
     }
 }
 
@@ -235,4 +241,14 @@ fn serializes_logs() {
         state["logs"][0],
         json!({"ts": 1_700_000_000, "level": "warn", "message": "poll failed"})
     );
+}
+
+#[test]
+fn app_update_serializes_exactly_three_keys() {
+    let state = state_json(meta(), Snapshot::new(), vec![]);
+    let update = &state["appUpdate"];
+    assert_eq!(update["state"], json!("idle"));
+    assert_eq!(update["version"], Value::Null);
+    assert_eq!(update["message"], Value::Null);
+    assert_eq!(update.as_object().unwrap().len(), 3);
 }

@@ -738,3 +738,54 @@ fn a_detection_during_a_download_is_ignored() {
     assert!(app.setup_event(SetupEvent::Downloaded(Ok(downloaded(&dir)))));
     assert!(app.ready());
 }
+
+#[test]
+fn update_check_starts_once() {
+    let (mut app, _, _) = app("update-start");
+    assert!(app.start_update_check(true));
+    assert_eq!(
+        app.state().app_update.state,
+        crate::update::UpdatePhase::Checking
+    );
+    assert!(!app.start_update_check(true));
+}
+
+#[test]
+fn update_action_returns_check_outcome_once() {
+    let (mut app, _, _) = app("update-action");
+    assert_eq!(
+        app.dispatch(Action::CheckAppUpdate).unwrap(),
+        Outcome::CheckUpdate
+    );
+    assert_eq!(
+        app.dispatch(Action::CheckAppUpdate).unwrap(),
+        Outcome::State
+    );
+}
+
+#[test]
+fn update_newer_event_becomes_available() {
+    let (mut app, _, _) = app("update-newer");
+    assert!(app.start_update_check(false));
+    app.update_event(crate::update::UpdateEvent::Checked(Ok(
+        crate::update::CheckOutcome::Newer {
+            release: crate::release::Release {
+                tag: "v0.2.0".into(),
+                assets: Vec::new(),
+            },
+        },
+    )));
+    let view = app.state().app_update;
+    assert_eq!(view.state, crate::update::UpdatePhase::Available);
+    assert_eq!(view.version.as_deref(), Some("0.2.0"));
+}
+
+#[test]
+fn update_automatic_failure_stays_idle() {
+    let (mut app, _, _) = app("update-silent");
+    assert!(app.start_update_check(false));
+    app.update_event(crate::update::UpdateEvent::Checked(Err("offline".into())));
+    let view = app.state().app_update;
+    assert_eq!(view.state, crate::update::UpdatePhase::Idle);
+    assert_eq!(view.message, None);
+}

@@ -97,6 +97,7 @@ pub enum Action {
     ClearLogs,
     AddServer,
     DownloadWerbot,
+    CheckAppUpdate,
     OpenReleases,
     Refresh,
     HidePanel,

@@ -106,3 +106,21 @@ fn action_names_are_stable() {
     assert_eq!(Page::Logs.as_str(), "logs");
     assert_eq!(Page::Settings.as_str(), "settings");
 }
+
+#[test]
+fn check_update_action_decodes_and_authorizes() {
+    let body = r#"{"type":"check_app_update"}"#;
+    assert_eq!(
+        serde_json::from_str::<Action>(body).unwrap(),
+        Action::CheckAppUpdate
+    );
+    assert_eq!(
+        serde_json::to_value(Action::CheckAppUpdate).unwrap(),
+        serde_json::json!({"type": "check_app_update"})
+    );
+    assert!(
+        crate::bridge::authorize(Action::CheckAppUpdate, &crate::poll::Snapshot::new(), &[])
+            .is_ok()
+    );
+    assert!(serde_json::from_str::<Action>(r#"{"type":"nope"}"#).is_err());
+}

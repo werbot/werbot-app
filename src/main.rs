@@ -22,6 +22,7 @@ mod state;
 mod term;
 mod tunnels;
 mod ui;
+mod update;
 
 #[cfg(test)]
 mod test_http;
@@ -155,6 +156,9 @@ fn main() {
                 if let Some(plan) = app.start_detection() {
                     spawn_detection(plan, &send);
                 }
+                if app.start_update_check(false) {
+                    spawn_update_check(&send);
+                }
             }
             Event::WindowEvent {
                 window_id, event, ..
@@ -226,6 +230,12 @@ fn main() {
                         log::error(format!("main window: {err}"));
                         notify::show(&err);
                     }
+                }
+            }
+            Event::UserEvent(UserEvent::Update(event)) => {
+                app.update_event(event);
+                if let Some(ui) = ui.as_ref() {
+                    ui.render(&app.state());
                 }
             }
             Event::UserEvent(UserEvent::Poll(update)) => {
@@ -329,6 +339,10 @@ fn apply(
             ui.render(state);
             spawn_download(plan, send);
         }
+        Outcome::CheckUpdate => {
+            ui.render(state);
+            spawn_update_check(send);
+        }
     }
 }
 
@@ -347,6 +361,25 @@ fn spawn_download(plan: download::DownloadPlan, send: &Arc<dyn Fn(UserEvent) + S
             cli::Cli::new(path.to_path_buf()).version_timeout(detect::PROBE_TIMEOUT)
         });
         send(UserEvent::Setup(SetupEvent::Downloaded(result)));
+    });
+}
+
+fn spawn_update_check(send: &Arc<dyn Fn(UserEvent) + Send + Sync>) {
+    let send = Arc::clone(send);
+    std::thread::spawn(move || {
+        let result = match update::Selection::host() {
+            Ok(selection) => {
+                let agent = release::github_agent();
+                update::check(
+                    &agent,
+                    release::APP_API_LATEST,
+                    env!("CARGO_PKG_VERSION"),
+                    selection,
+                )
+            }
+            Err(message) => Err(message),
+        };
+        send(UserEvent::Update(update::UpdateEvent::Checked(result)));
     });
 }
 
