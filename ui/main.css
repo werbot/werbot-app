@@ -208,7 +208,7 @@ body {
 .server-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
 .card {
@@ -218,36 +218,58 @@ body {
 }
 
 .server-card {
-  padding: 13px 14px 12px;
+  padding: 16px 18px;
 }
 
 .server-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) minmax(0, 260px) 30px;
+  align-items: center;
+  gap: 12px;
+}
+
+.server-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
 }
 
 .server-id {
-  flex: 1;
   min-width: 0;
 }
 
 .server-title {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
   min-width: 0;
 }
 
 .server-host {
+  min-width: 0;
   overflow: hidden;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.server-org {
+  flex: 0 1 auto;
+  max-width: 140px;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .server-login {
+  display: block;
   min-width: 0;
   overflow: hidden;
   color: var(--muted);
@@ -256,9 +278,23 @@ body {
   white-space: nowrap;
 }
 
+.server-status {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+  min-width: 0;
+}
+
+.server-status .server-meta {
+  font-size: 12px;
+  text-align: right;
+}
+
 .menu-wrap {
   position: relative;
   flex: none;
+  justify-self: end;
 }
 
 .menu-toggle {
@@ -268,7 +304,7 @@ body {
 
 .menu {
   position: absolute;
-  top: 30px;
+  top: 34px;
   right: 0;
   z-index: 10;
   min-width: 170px;
@@ -293,23 +329,40 @@ body {
 }
 
 .resource-table {
-  margin-top: 12px;
-  padding-top: 5px;
+  margin-top: 13px;
+  padding-top: 6px;
   border-top: 1px solid var(--border);
+}
+
+.resource-table .muted {
+  margin: 0;
+  padding: 8px 0 2px;
+  font-size: 12px;
 }
 
 .resource-row {
   display: grid;
-  grid-template-columns: 46px minmax(0, 1fr) minmax(0, 170px) auto auto;
+  grid-template-columns:
+    minmax(0, 90px) minmax(0, 1fr) minmax(0, 170px) auto
+    auto;
   align-items: center;
-  gap: 10px;
-  padding: 6px 0;
+  gap: 12px;
+  padding: 10px 0;
 }
 
 .resource-type {
+  justify-self: start;
+  max-width: 100%;
   overflow: hidden;
+  padding: 2px 7px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
   color: var(--muted);
   font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.4;
   text-overflow: ellipsis;
   text-transform: uppercase;
   white-space: nowrap;
@@ -317,6 +370,7 @@ body {
 
 .resource-name {
   overflow: hidden;
+  font-size: 13px;
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -325,78 +379,109 @@ body {
 .resource-gateway {
   overflow: hidden;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .resource-actions {
   display: flex;
-  gap: 4px;
+  gap: 6px;
   justify-self: end;
 }
 
 .resource-actions .btn {
-  height: 24px;
-  padding: 0 8px;
-  font-size: 11px;
-}
-
-.approvals {
-  margin-top: 10px;
-  padding-top: 9px;
-  border-top: 1px solid var(--border);
-}
-
-.link-btn {
-  color: var(--accent);
+  height: 28px;
+  padding: 0 10px;
   font-size: 12px;
 }
 
-.link-btn:hover {
-  text-decoration: underline;
+.approvals {
+  margin-top: 11px;
+  border-radius: var(--radius-sm);
+  background: var(--warn-soft);
+  color: var(--warn-text);
 }
 
-.skeleton-card {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+.approvals .btn {
+  width: 100%;
+  height: 32px;
+  justify-content: flex-start;
+  padding: 0 12px;
+  border-color: transparent;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 600;
 }
 
-.skeleton-card .server-head {
-  align-items: center;
+.approvals .btn:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--warn-soft);
 }
 
-.skeleton-dot {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
+.skeleton-card .skeleton-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
 }
 
 .skeleton-lines {
   display: flex;
-  flex: 1;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
 }
 
 .skeleton-line {
   width: 55%;
-  height: 9px;
+  height: 10px;
 }
 
 .skeleton-line.short {
   width: 32%;
+  height: 8px;
+}
+
+.skeleton-status {
+  justify-self: end;
+  width: 70%;
+  height: 10px;
+}
+
+.skeleton-menu {
+  justify-self: end;
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
 }
 
 .skeleton-resource {
+  display: block;
   width: 100%;
-  height: 22px;
+  /* Match the "No resources" line box so loading cards keep the same height. */
+  height: 17.4px;
+  margin: 8px 0 2px;
 }
 
 .empty {
   padding: 64px 16px;
+}
+
+.empty-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 4px;
+  border-radius: var(--radius);
+  background: var(--surface-3);
+  color: var(--muted);
+}
+
+.empty-icon .icon {
+  width: 22px;
+  height: 22px;
 }
 
 .tunnel-list {
@@ -545,12 +630,18 @@ body {
     grid-template-columns: 170px minmax(0, 1fr) auto;
   }
 
+  .server-head {
+    grid-template-columns: 40px minmax(0, 1fr) minmax(0, 200px) 30px;
+    gap: 10px;
+  }
+
   .resource-gateway {
     display: none;
   }
 
   .resource-row {
-    grid-template-columns: 42px minmax(0, 1fr) auto auto;
+    grid-template-columns: minmax(0, 90px) minmax(0, 1fr) auto auto;
+    gap: 10px;
   }
 
   .log-row {

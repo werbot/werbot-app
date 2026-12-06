@@ -167,11 +167,11 @@ export function serverLabel(server) {
   }
 }
 
-export function serverMeta(server) {
+export function serverMeta(server, { organization = true } = {}) {
   if (server.state === "error" && server.error) return server.error;
   const parts = [];
   if (server.state === "expired") parts.push("expired");
-  if (server.organization) parts.push(server.organization);
+  if (organization && server.organization) parts.push(server.organization);
   const token = relativeExpiry(server.tokenExpires);
   if (token) parts.push(`token ${token}`);
   const cert = relativeExpiry(server.certificateExpires);

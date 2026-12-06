@@ -2,9 +2,11 @@ import {
   actionButtons,
   h,
   icon,
+  serverInitial,
   serverLabel,
   serverMeta,
   serverMetaClass,
+  serverTone,
 } from "./lib.js";
 
 function menuItem(label, action, server) {
@@ -78,35 +80,65 @@ function resourceRow(server, resource, disabled) {
   );
 }
 
+function serverAvatar(server) {
+  return h("span", {
+    class: `server-avatar ${serverTone(server.server)}`,
+    "aria-hidden": "true",
+    text: serverInitial(server.server),
+  });
+}
+
+function serverStatus(server) {
+  return h(
+    "div",
+    { class: "server-status" },
+    h("span", {
+      class: `dot ${server.state || ""}`.trim(),
+      "aria-hidden": "true",
+    }),
+    h("span", {
+      class: serverMetaClass(server),
+      text: serverMeta(server, { organization: false }),
+    }),
+  );
+}
+
+function serverIdentity(server) {
+  const host = serverLabel(server.server);
+  return h(
+    "div",
+    { class: "server-id" },
+    h(
+      "div",
+      { class: "server-title" },
+      h("span", { class: "server-host", title: host, text: host }),
+      server.organization
+        ? h("span", {
+            class: "badge server-org",
+            title: server.organization,
+            text: server.organization,
+          })
+        : null,
+    ),
+    server.login
+      ? h("span", {
+          class: "server-login",
+          title: server.login,
+          text: server.login,
+        })
+      : null,
+  );
+}
+
 function serverCard(server, menuOpen) {
   const card = h("article", { class: "card server-card" });
   card.append(
     h(
       "div",
       { class: "server-head" },
-      h("span", {
-        class: `dot ${server.state || ""}`.trim(),
-        "aria-hidden": "true",
-      }),
-      h(
-        "div",
-        { class: "server-id" },
-        h(
-          "div",
-          { class: "server-title" },
-          h("span", {
-            class: "server-host",
-            text: serverLabel(server.server),
-          }),
-          server.login
-            ? h("span", { class: "server-login", text: server.login })
-            : null,
-        ),
-        h("div", {
-          class: serverMetaClass(server),
-          text: serverMeta(server),
-        }),
-      ),
+      serverAvatar(server),
+      serverIdentity(server),
+      serverStatus(server),
       menuButton(server.server, menuOpen),
     ),
   );
@@ -133,7 +165,7 @@ function serverCard(server, menuOpen) {
           "button",
           {
             type: "button",
-            class: "link-btn",
+            class: "btn",
             dataset: {
               action: "open_requests",
               server: server.server,
@@ -163,16 +195,21 @@ export function skeletonCards() {
       h(
         "div",
         { class: "server-head" },
-        h("span", { class: "skeleton skeleton-dot" }),
+        h("span", { class: "skeleton skeleton-avatar" }),
         h(
           "div",
           { class: "skeleton-lines" },
           h("span", { class: "skeleton skeleton-line" }),
           h("span", { class: "skeleton skeleton-line short" }),
         ),
+        h("span", { class: "skeleton skeleton-status" }),
+        h("span", { class: "skeleton skeleton-menu" }),
       ),
-      h("div", { class: "skeleton skeleton-resource" }),
-      h("div", { class: "skeleton skeleton-resource" }),
+      h(
+        "div",
+        { class: "resource-table" },
+        h("span", { class: "skeleton skeleton-resource" }),
+      ),
     ),
   );
 }
