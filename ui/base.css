@@ -294,14 +294,6 @@ button:disabled {
   color: var(--tone-4-text);
 }
 
-.brand-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--ok);
-  box-shadow: 0 0 0 3px var(--ok-soft);
-}
-
 .brand-mark {
   display: inline-grid;
   flex: none;
