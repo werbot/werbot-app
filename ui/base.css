@@ -12,9 +12,6 @@
   --primary-text: #1d1d1f;
   --selection: #0a6cff;
   --selection-soft: #eaf3ff;
-  --accent: var(--selection);
-  --accent-text: var(--primary-text);
-  --accent-soft: var(--selection-soft);
   --ok: #34c759;
   --ok-soft: rgba(52, 199, 89, 0.16);
   --ok-text: #1e7d3a;

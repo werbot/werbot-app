@@ -344,7 +344,7 @@ body {
 }
 
 .menu-item:hover {
-  background: var(--accent-soft);
+  background: var(--selection-soft);
 }
 
 .resource-table {
