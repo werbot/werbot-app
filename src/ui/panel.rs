@@ -7,7 +7,7 @@ use crate::app::UserEvent;
 use crate::ui::View;
 use crate::ui::webview;
 
-pub const WIDTH: f64 = 380.0;
+pub const WIDTH: f64 = 460.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Area {

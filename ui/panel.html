@@ -69,6 +69,36 @@
         />
       </div>
 
+      <div class="tabs" role="tablist" aria-label="Quick access">
+        <button
+          type="button"
+          class="tab"
+          id="tab-servers"
+          role="tab"
+          aria-selected="true"
+          aria-controls="servers-panel"
+          data-tab="servers"
+          data-key="tab|servers"
+          data-nav
+        >
+          Servers
+        </button>
+        <button
+          type="button"
+          class="tab"
+          id="tab-tunnels"
+          role="tab"
+          aria-selected="false"
+          aria-controls="tunnels-panel"
+          data-tab="tunnels"
+          data-key="tab|tunnels"
+          data-nav
+        >
+          Tunnels
+          <span class="tab-count" id="tunnel-count" hidden></span>
+        </button>
+      </div>
+
       <div class="panel-body" id="panel-body">
         <div
           class="banner"
@@ -78,14 +108,16 @@
           hidden
         ></div>
 
-        <section class="tunnels" id="tunnels" aria-label="Active tunnels" hidden>
-          <h2 class="section-title">Tunnels</h2>
-          <ul class="tunnel-list" id="tunnel-list"></ul>
-        </section>
-
-        <section class="servers" aria-label="Servers">
-          <h2 class="section-title">Servers</h2>
+        <section
+          class="tab-panel"
+          id="servers-panel"
+          role="tabpanel"
+          aria-labelledby="tab-servers"
+        >
           <ul class="server-list" id="server-list"></ul>
+          <p class="panel-hint" id="servers-hint">
+            Manage servers and accounts in the Werbot window.
+          </p>
           <div class="empty" id="empty" hidden>
             <p class="empty-title" id="empty-title"></p>
             <p class="muted" id="empty-text"></p>
@@ -93,12 +125,27 @@
               type="button"
               class="btn btn-primary"
               id="empty-action"
-              data-action="add_server"
+              data-action="open_main"
+              data-page="servers"
               data-nav
               hidden
             >
-              Add server
+              Open Werbot
             </button>
+          </div>
+        </section>
+
+        <section
+          class="tab-panel"
+          id="tunnels-panel"
+          role="tabpanel"
+          aria-labelledby="tab-tunnels"
+          hidden
+        >
+          <ul class="tunnel-list" id="tunnel-list"></ul>
+          <div class="empty" id="tunnels-empty" hidden>
+            <p class="empty-title" id="tunnels-empty-title"></p>
+            <p class="muted" id="tunnels-empty-text"></p>
           </div>
         </section>
       </div>
@@ -120,14 +167,6 @@
       </div>
 
       <footer class="panel-footer">
-        <button
-          type="button"
-          class="btn btn-ghost"
-          data-action="add_server"
-          data-nav
-        >
-          + Add server
-        </button>
         <span class="spacer"></span>
         <button
           type="button"

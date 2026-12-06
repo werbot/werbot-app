@@ -22,7 +22,7 @@ fn monitor(width: f64, height: f64) -> Area {
 fn places_below_the_icon_aligned_right() {
     assert_eq!(
         place(icon(800.0, 10.0), monitor(1440.0, 900.0), 1.0, 400.0),
-        (444, 42)
+        (364, 42)
     );
 }
 
@@ -30,7 +30,7 @@ fn places_below_the_icon_aligned_right() {
 fn flips_above_near_the_bottom() {
     assert_eq!(
         place(icon(800.0, 850.0), monitor(1440.0, 900.0), 1.0, 400.0),
-        (444, 442)
+        (364, 442)
     );
 }
 
@@ -38,7 +38,7 @@ fn flips_above_near_the_bottom() {
 fn clamps_to_the_right_edge() {
     assert_eq!(
         place(icon(1430.0, 10.0), monitor(1440.0, 900.0), 1.0, 400.0),
-        (1052, 42)
+        (972, 42)
     );
 }
 
@@ -50,14 +50,14 @@ fn keeps_secondary_monitor_origin() {
         width: 1920.0,
         height: 1080.0,
     };
-    assert_eq!(place(icon(-100.0, 500.0), area, 1.0, 400.0), (-456, 532));
+    assert_eq!(place(icon(-100.0, 500.0), area, 1.0, 400.0), (-536, 532));
 }
 
 #[test]
 fn scales_physical_geometry() {
     assert_eq!(
         place(icon(2000.0, 500.0), monitor(2880.0, 2160.0), 2.0, 300.0),
-        (1264, 540)
+        (1104, 540)
     );
 }
 

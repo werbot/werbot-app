@@ -87,3 +87,53 @@ fn allows_only_app_origins() {
     assert!(!allowed("werbot://localhost.evil/panel.html"));
     assert!(!allowed("javascript:alert(1)"));
 }
+
+#[test]
+fn panel_keeps_server_management_in_the_main_window() {
+    for (name, source) in [
+        ("panel.html", PANEL_HTML),
+        ("panel.js", PANEL_JS),
+        ("panel-view.js", PANEL_VIEW_JS),
+    ] {
+        let source = std::str::from_utf8(source).unwrap();
+        for needle in [
+            "add_server",
+            "copy_server_url",
+            "relogin",
+            "logout",
+            "Add server",
+            "Copy URL",
+            "Re-login",
+            "Log out",
+        ] {
+            assert!(!source.contains(needle), "{name} still contains {needle}");
+        }
+    }
+
+    let main_html = std::str::from_utf8(MAIN_HTML).unwrap();
+    let main_js = std::str::from_utf8(MAIN_JS).unwrap();
+    let main_view = std::str::from_utf8(MAIN_VIEW_JS).unwrap();
+    assert!(main_html.contains("add_server"));
+    assert!(main_js.contains("add_server"));
+    for needle in ["copy_server_url", "relogin", "logout"] {
+        assert!(main_js.contains(needle), "main.js lost {needle}");
+        assert!(main_view.contains(needle), "main-view.js lost {needle}");
+    }
+}
+
+#[test]
+fn panel_exposes_servers_and_tunnels_tabs() {
+    let html = std::str::from_utf8(PANEL_HTML).unwrap();
+    for needle in [
+        "role=\"tablist\"",
+        "data-tab=\"servers\"",
+        "data-tab=\"tunnels\"",
+        "id=\"servers-panel\"",
+        "id=\"tunnels-panel\"",
+        "id=\"tunnel-count\"",
+        "id=\"tunnels-empty\"",
+        "id=\"servers-hint\"",
+    ] {
+        assert!(html.contains(needle), "panel.html is missing {needle}");
+    }
+}

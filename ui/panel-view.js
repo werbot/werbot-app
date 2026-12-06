@@ -11,7 +11,11 @@ function matches(value, query) {
   return Boolean(value) && value.toLowerCase().includes(query.toLowerCase());
 }
 
-function resourceRow(server, resource, disabled) {
+function resourceRow(server, resource, disabled, tunnels) {
+  const tunnel = (tunnels || []).find(
+    (entry) =>
+      entry.server === server.server && entry.resource === resource.name,
+  );
   return h(
     "div",
     { class: "resource" },
@@ -23,27 +27,18 @@ function resourceRow(server, resource, disabled) {
       { class: "resource-actions" },
       ...actionButtons(resource, server.server, disabled),
     ),
+    resource.connected
+      ? h(
+          "span",
+          { class: "resource-note" },
+          h("span", { class: "dot ok", "aria-hidden": "true" }),
+          `Tunnel is running · ${tunnel?.addr || "starting…"}`,
+        )
+      : null,
   );
 }
 
-function linkButton(label, action, server) {
-  return h(
-    "button",
-    {
-      type: "button",
-      class: "link-btn",
-      dataset: {
-        action,
-        server,
-        key: `a|${server}|${action}`,
-        nav: "",
-      },
-    },
-    label,
-  );
-}
-
-function serverItem(server, expanded) {
+function serverItem(server, expanded, tunnels) {
   const item = h("li", { class: expanded ? "server expanded" : "server" });
   item.append(
     h(
@@ -90,7 +85,7 @@ function serverItem(server, expanded) {
   const body = h("div", { class: "server-body" });
   const disabled = server.state !== "ok";
   for (const resource of server.resources || []) {
-    body.append(resourceRow(server, resource, disabled));
+    body.append(resourceRow(server, resource, disabled, tunnels));
   }
   if (!(server.resources || []).length) {
     body.append(h("p", { class: "muted", text: "No resources" }));
@@ -114,15 +109,6 @@ function serverItem(server, expanded) {
       ),
     );
   }
-  body.append(
-    h(
-      "div",
-      { class: "server-actions" },
-      linkButton("Copy URL", "copy_server_url", server.server),
-      linkButton("Re-login", "relogin", server.server),
-      linkButton("Log out", "logout", server.server),
-    ),
-  );
   item.append(body);
   return item;
 }
@@ -144,6 +130,14 @@ function filterServers(servers, query) {
   return result;
 }
 
+export function filterTunnels(tunnels, query) {
+  if (!query) return tunnels;
+  return (tunnels || []).filter(
+    (tunnel) =>
+      matches(tunnel.resource, query) || matches(tunnel.server, query),
+  );
+}
+
 function skeletonRows() {
   return [0, 1, 2].map(() =>
     h(
@@ -162,6 +156,7 @@ function skeletonRows() {
 
 export function serverList(state, query, expandedServer) {
   const all = state.servers || [];
+  const tunnels = state.tunnels || [];
   if (state.loading) {
     return { nodes: skeletonRows(), empty: null };
   }
@@ -172,6 +167,7 @@ export function serverList(state, query, expandedServer) {
         serverItem(
           server,
           server.server === expandedServer || query.length > 0,
+          tunnels,
         ),
       ),
       empty: null,
@@ -183,7 +179,7 @@ export function serverList(state, query, expandedServer) {
     empty: {
       title: noServers ? "No servers yet" : "No matches",
       text: noServers
-        ? "Add a server to get started."
+        ? "Add a server in the Werbot window."
         : "Try a different search.",
       showAction: noServers,
     },
@@ -196,7 +192,15 @@ export function tunnelList(tunnels) {
       "li",
       { class: "tunnel", title: tunnel.server },
       h("span", { class: "dot ok", "aria-hidden": "true" }),
-      h("span", { class: "tunnel-name", text: tunnel.resource }),
+      h(
+        "span",
+        { class: "tunnel-main" },
+        h("span", { class: "tunnel-name", text: tunnel.resource }),
+        h("span", {
+          class: "tunnel-server",
+          text: serverLabel(tunnel.server),
+        }),
+      ),
       h("span", { class: "tunnel-addr", text: tunnel.addr || "starting…" }),
       h(
         "button",

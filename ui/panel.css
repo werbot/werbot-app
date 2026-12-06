@@ -70,9 +70,52 @@ body {
   outline: none;
 }
 
+.tabs {
+  display: flex;
+  gap: 2px;
+  margin: 0 12px 8px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.tab {
+  flex: 1;
+  height: 26px;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.tab:hover {
+  color: var(--text);
+}
+
+.tab[aria-selected="true"] {
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.tab-count {
+  display: inline-block;
+  min-width: 16px;
+  margin-left: 5px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
 .panel-body {
   flex: 1;
-  max-height: 478px;
+  max-height: 416px;
   padding: 0 8px 8px;
   overflow-y: auto;
 }
@@ -81,13 +124,10 @@ body {
   margin: 0 4px 8px;
 }
 
-.section-title {
-  margin: 8px 6px 4px;
+.panel-hint {
+  margin: 8px 6px 2px;
   color: var(--muted);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 11px;
 }
 
 .tunnel-list,
@@ -115,6 +155,21 @@ body {
   min-width: 0;
   overflow: hidden;
   font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tunnel-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.tunnel-server {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -209,6 +264,7 @@ body {
 
 .resource {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   min-width: 0;
@@ -217,7 +273,7 @@ body {
 
 .resource-type {
   flex: none;
-  width: 34px;
+  width: 58px;
   overflow: hidden;
   color: var(--muted);
   font-size: 10px;
@@ -246,6 +302,16 @@ body {
   font-size: 11px;
 }
 
+.resource-note {
+  display: flex;
+  flex: 1 0 100%;
+  align-items: center;
+  gap: 6px;
+  padding-left: 64px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
 .pending {
   display: flex;
   align-items: center;
@@ -261,23 +327,6 @@ body {
 
 .pending:hover {
   filter: brightness(1.04);
-}
-
-.server-actions {
-  display: flex;
-  gap: 14px;
-  margin-top: 6px;
-  padding-top: 6px;
-  border-top: 1px solid var(--border);
-}
-
-.link-btn {
-  color: var(--accent);
-  font-size: 11px;
-}
-
-.link-btn:hover:not(:disabled) {
-  text-decoration: underline;
 }
 
 .empty {

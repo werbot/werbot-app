@@ -1,13 +1,20 @@
 import { applyTheme, bannerNodes, post, showToast } from "./lib.js";
-import { serverList, tunnelList } from "./panel-view.js";
+import { filterTunnels, serverList, tunnelList } from "./panel-view.js";
 
 const root = document.documentElement;
 const panel = document.getElementById("panel");
 const searchInput = document.getElementById("search");
 const banner = document.getElementById("banner");
-const tunnelsSection = document.getElementById("tunnels");
+const tabs = Array.from(panel.querySelectorAll("[data-tab]"));
+const serversPanel = document.getElementById("servers-panel");
+const tunnelsPanel = document.getElementById("tunnels-panel");
 const tunnelListElement = document.getElementById("tunnel-list");
 const serverListElement = document.getElementById("server-list");
+const tunnelCount = document.getElementById("tunnel-count");
+const tunnelsEmpty = document.getElementById("tunnels-empty");
+const tunnelsEmptyTitle = document.getElementById("tunnels-empty-title");
+const tunnelsEmptyText = document.getElementById("tunnels-empty-text");
+const serversHint = document.getElementById("servers-hint");
 const empty = document.getElementById("empty");
 const emptyTitle = document.getElementById("empty-title");
 const emptyText = document.getElementById("empty-text");
@@ -17,6 +24,7 @@ const lightweightToggle = document.getElementById("lightweight-toggle");
 const toast = document.getElementById("toast");
 
 let state = null;
+let tab = "servers";
 let expandedServer = null;
 let query = "";
 let lastHeight = 0;
@@ -33,6 +41,28 @@ function restoreFocus(key) {
     (element) => element.dataset.key === key,
   );
   if (target) target.focus({ preventScroll: true });
+}
+
+function setTab(next) {
+  if (next !== "servers" && next !== "tunnels") return;
+  if (tab === next) return;
+  tab = next;
+  renderTabs();
+  scheduleResize();
+}
+
+function renderTabs() {
+  for (const button of tabs) {
+    button.setAttribute(
+      "aria-selected",
+      button.dataset.tab === tab ? "true" : "false",
+    );
+  }
+  serversPanel.hidden = tab !== "servers";
+  tunnelsPanel.hidden = tab !== "tunnels";
+  const count = (state?.tunnels || []).length;
+  tunnelCount.hidden = count === 0;
+  tunnelCount.textContent = String(count);
 }
 
 function renderBanner() {
@@ -55,6 +85,7 @@ function renderServers() {
   );
   serverListElement.replaceChildren(...nodes);
   empty.hidden = !message;
+  serversHint.hidden = state.loading || Boolean(message);
   if (!message) return;
   emptyTitle.textContent = message.title;
   emptyText.textContent = message.text;
@@ -62,9 +93,16 @@ function renderServers() {
 }
 
 function renderTunnels() {
-  const tunnels = state.tunnels || [];
-  tunnelsSection.hidden = tunnels.length === 0;
+  const all = state.tunnels || [];
+  const tunnels = filterTunnels(all, query);
   tunnelListElement.replaceChildren(...tunnelList(tunnels));
+  tunnelsEmpty.hidden = tunnels.length > 0;
+  if (tunnels.length) return;
+  const filtered = query.length > 0 && all.length > 0;
+  tunnelsEmptyTitle.textContent = filtered ? "No matches" : "No active tunnels";
+  tunnelsEmptyText.textContent = filtered
+    ? "Try a different search."
+    : "Connect to a resource from the Servers tab.";
 }
 
 function scheduleResize() {
@@ -91,6 +129,7 @@ function render() {
   );
   renderRefresh();
   renderBanner();
+  renderTabs();
   renderTunnels();
   renderServers();
   restoreFocus(key);
@@ -113,6 +152,12 @@ function navItems() {
 }
 
 panel.addEventListener("click", (event) => {
+  const tabButton = event.target.closest("[data-tab]");
+  if (tabButton) {
+    setTab(tabButton.dataset.tab);
+    return;
+  }
+
   const element = event.target.closest("[data-action]");
   if (!element || element.disabled) return;
   const action = element.dataset.action;
@@ -125,9 +170,6 @@ panel.addEventListener("click", (event) => {
       return;
     case "open_main":
       post({ type: "open_main", page: element.dataset.page || "servers" });
-      return;
-    case "add_server":
-      post({ type: "add_server" });
       return;
     case "quit":
       post({ type: "quit" });
@@ -149,10 +191,7 @@ panel.addEventListener("click", (event) => {
     case "stop_tunnel":
       post({ type: action, id: Number(element.dataset.id) });
       return;
-    case "copy_server_url":
     case "open_requests":
-    case "relogin":
-    case "logout":
       post({ type: action, server: element.dataset.server });
       return;
     default:
@@ -163,6 +202,7 @@ panel.addEventListener("click", (event) => {
 searchInput.addEventListener("input", () => {
   query = searchInput.value.trim();
   renderServers();
+  renderTunnels();
   scheduleResize();
 });
 
@@ -191,6 +231,7 @@ document.addEventListener("keydown", (event) => {
       query = "";
       searchInput.value = "";
       renderServers();
+      renderTunnels();
       scheduleResize();
       event.preventDefault();
       return;
@@ -200,6 +241,16 @@ document.addEventListener("keydown", (event) => {
   }
 
   if (typing) return;
+
+  if (target instanceof HTMLElement && target.dataset.tab) {
+    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      const next = target.dataset.tab === "servers" ? "tunnels" : "servers";
+      setTab(next);
+      tabs.find((button) => button.dataset.tab === next)?.focus();
+      event.preventDefault();
+      return;
+    }
+  }
 
   if (event.key === "ArrowDown" || event.key === "ArrowUp") {
     const items = navItems();
