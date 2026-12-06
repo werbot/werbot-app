@@ -123,8 +123,14 @@ impl App {
             }
             Action::ResetDefaultServer => self.reset_default_server(),
             Action::Refresh => {
+                if !self.ready() {
+                    return match self.retry_detection() {
+                        Some(plan) => Outcome::Detect(plan),
+                        None => Outcome::State,
+                    };
+                }
                 self.set_refreshing();
-                let _ = self.commands().send(PollCommand::Wake);
+                self.wake_poll();
                 Outcome::State
             }
             Action::HidePanel => Outcome::HidePanel,
@@ -292,7 +298,7 @@ impl App {
                     crate::notify::show(&err);
                 }
                 crate::log::info(format!("signed in to {}", auth.server));
-                let _ = self.commands().send(PollCommand::Wake);
+                self.wake_poll();
                 Some(Outcome::Toast(format!("Signed in to {}", auth.server)))
             }
             login::Event::Done(Err(error)) => {
@@ -306,7 +312,6 @@ impl App {
     fn auth(&self, cli: &Cli, server: String, command: &'static str, done: &'static str) {
         let cli = cli.clone();
         let send = self.send();
-        let commands = self.commands().clone();
         std::thread::spawn(move || {
             let body = match cli.run_auth(Some(&server), &[command]) {
                 Ok(_) => {
@@ -319,7 +324,6 @@ impl App {
                 }
             };
             send(UserEvent::Done(body));
-            let _ = commands.send(PollCommand::Wake);
         });
     }
 }

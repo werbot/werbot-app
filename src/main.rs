@@ -7,6 +7,7 @@ mod autostart;
 mod bridge;
 mod cli;
 mod config;
+mod detect;
 mod icon;
 mod instance;
 mod log;
@@ -22,7 +23,6 @@ mod ui;
 #[cfg(target_os = "macos")]
 mod app_menu;
 
-use std::path::Path;
 use std::sync::Arc;
 use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
@@ -33,8 +33,8 @@ use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconEvent};
 
 use crate::app::{App, Outcome, UserEvent};
 use crate::bridge::Message;
-use crate::cli::{Cli, MIN_WERBOT, check_version};
-use crate::setup::{Detected, Setup};
+use crate::detect::DetectPlan;
+use crate::setup::{Setup, SetupEvent};
 use crate::tunnels::Tunnels;
 use crate::ui::panel;
 use crate::ui::{TrayAction, Ui, View, panel_supported, tray_action};
@@ -54,29 +54,7 @@ fn main() {
         Err(err) => fail(&err),
     };
     log::set_enabled(cfg.logging);
-    let path = cfg.werbot_path.clone().unwrap_or_else(|| {
-        exe.parent()
-            .unwrap_or_else(|| Path::new("."))
-            .join(if cfg!(windows) {
-                "werbot.exe"
-            } else {
-                "werbot"
-            })
-    });
-    let cli = Cli::new(path.clone());
-    let version = match cli.version() {
-        Ok(out) => out,
-        Err(err) => fail(&err.to_string()),
-    };
-    if let Err(err) = check_version(&version, MIN_WERBOT, cfg!(debug_assertions)) {
-        fail(&err);
-    }
-    log::info(format!(
-        "started werbot-tray {} with {}",
-        env!("CARGO_PKG_VERSION"),
-        version.trim()
-    ));
-    let setup = Setup::found(Detected { path, version });
+    let plan = DetectPlan::host(cfg.werbot_path.clone(), &exe, dir.join("bin"));
     let autostart = autostart::launcher(&exe).ok();
 
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
@@ -115,17 +93,7 @@ fn main() {
     };
 
     let (commands, command_rx) = channel();
-    poll::spawn(
-        cli.clone(),
-        Duration::from_secs(cfg.poll_seconds),
-        command_rx,
-        {
-            let proxy = proxy.clone();
-            move |update| {
-                let _ = proxy.send_event(UserEvent::Poll(update));
-            }
-        },
-    );
+    let mut command_rx = Some(command_rx);
     let tunnels = Tunnels::new({
         let proxy = proxy.clone();
         move |event| {
@@ -138,7 +106,16 @@ fn main() {
             let _ = proxy.send_event(event);
         }
     });
-    let mut app = App::new(dir, cfg, setup, tunnels, commands, send, autostart);
+    let mut app = App::new(
+        dir,
+        cfg,
+        Setup::detecting(),
+        plan,
+        tunnels,
+        commands,
+        Arc::clone(&send),
+        autostart,
+    );
 
     let mut tray: Option<TrayIcon> = None;
     let mut ui: Option<Ui> = None;
@@ -168,6 +145,9 @@ fn main() {
                         *control_flow = ControlFlow::Exit;
                     }
                 }
+                if let Some(plan) = app.start_detection() {
+                    spawn_detection(plan, &send);
+                }
             }
             Event::WindowEvent {
                 window_id, event, ..
@@ -177,7 +157,15 @@ fn main() {
                 }
             }
             Event::UserEvent(UserEvent::Ipc { view, body }) => {
-                handle_ipc(&mut app, ui.as_mut(), target, view, &body, control_flow);
+                handle_ipc(
+                    &mut app,
+                    ui.as_mut(),
+                    target,
+                    view,
+                    &body,
+                    control_flow,
+                    &send,
+                );
             }
             Event::UserEvent(UserEvent::Tray(rect)) => {
                 let Some(ui) = ui.as_mut() else {
@@ -208,6 +196,23 @@ fn main() {
                     }
                 }
             }
+            Event::UserEvent(UserEvent::Setup(event)) => {
+                if app.setup_event(event)
+                    && command_rx.is_some()
+                    && let (Some(cli), Some(rx)) = (app.cli(), command_rx.take())
+                {
+                    let every = Duration::from_secs(app.config().poll_seconds);
+                    poll::spawn(cli, every, rx, {
+                        let send = Arc::clone(&send);
+                        move |update| {
+                            send(UserEvent::Poll(update));
+                        }
+                    });
+                }
+                if let Some(ui) = ui.as_ref() {
+                    ui.render(&app.state());
+                }
+            }
             Event::UserEvent(UserEvent::Poll(update)) => {
                 app.poll(update);
                 if let Some(ui) = ui.as_ref() {
@@ -224,7 +229,7 @@ fn main() {
                 let outcome = app.login_event(seq, event);
                 if let (Some(outcome), Some(ui)) = (outcome, ui.as_mut()) {
                     let state = app.state();
-                    apply(outcome, View::Main, ui, target, &state, control_flow);
+                    apply(outcome, View::Main, ui, target, &state, control_flow, &send);
                 }
             }
             Event::UserEvent(UserEvent::Done(body)) => app.done(body),
@@ -249,6 +254,7 @@ fn handle_ipc(
     view: View,
     body: &str,
     control_flow: &mut ControlFlow,
+    send: &Arc<dyn Fn(UserEvent) + Send + Sync>,
 ) {
     let Some(ui) = ui else {
         return;
@@ -263,7 +269,7 @@ fn handle_ipc(
         Ok(Message::Action(action)) => match app.dispatch(action) {
             Ok(outcome) => {
                 let state = app.state();
-                apply(outcome, view, ui, target, &state, control_flow);
+                apply(outcome, view, ui, target, &state, control_flow, send);
             }
             Err(err) => debug_log(&format!("action: {err}")),
         },
@@ -278,6 +284,7 @@ fn apply(
     target: &EventLoopWindowTarget<UserEvent>,
     state: &crate::state::UiState,
     control_flow: &mut ControlFlow,
+    send: &Arc<dyn Fn(UserEvent) + Send + Sync>,
 ) {
     match outcome {
         Outcome::None => {}
@@ -299,7 +306,15 @@ fn apply(
             ui.set_lightweight(enabled);
             ui.render(state);
         }
+        Outcome::Detect(plan) => spawn_detection(plan, send),
     }
+}
+
+fn spawn_detection(plan: DetectPlan, send: &Arc<dyn Fn(UserEvent) + Send + Sync>) {
+    let send = Arc::clone(send);
+    detect::spawn(plan, move |result| {
+        send(UserEvent::Setup(SetupEvent::Detected(result)));
+    });
 }
 
 fn build_tray() -> Result<TrayIcon, tray_icon::Error> {

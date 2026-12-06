@@ -8,9 +8,10 @@ use crate::action::Action;
 use crate::bridge::{self, BridgeError};
 use crate::cli::Cli;
 use crate::config::{self, Config};
+use crate::detect::DetectPlan;
 use crate::login;
 use crate::poll::{Event, PollCommand, PollUpdate, Snapshot};
-use crate::setup::Setup;
+use crate::setup::{Phase, Setup, SetupEvent};
 use crate::state::{self, Meta, UiState};
 use crate::tunnels::{TunnelEvent, Tunnels};
 use crate::ui::View;
@@ -23,6 +24,7 @@ pub enum UserEvent {
     },
     Poll(PollUpdate),
     Tunnel(TunnelEvent),
+    Setup(SetupEvent),
     Login {
         seq: u64,
         event: login::Event,
@@ -41,12 +43,14 @@ pub enum Outcome {
     Toast(String),
     Quit,
     Lightweight(bool),
+    Detect(DetectPlan),
 }
 
 pub struct App {
     dir: PathBuf,
     cfg: Config,
     setup: Setup,
+    plan: DetectPlan,
     snap: Snapshot,
     tunnels: Tunnels,
     commands: Sender<PollCommand>,
@@ -61,10 +65,12 @@ pub struct App {
 }
 
 impl App {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         dir: PathBuf,
         cfg: Config,
         setup: Setup,
+        plan: DetectPlan,
         tunnels: Tunnels,
         commands: Sender<PollCommand>,
         send: Arc<dyn Fn(UserEvent) + Send + Sync>,
@@ -74,6 +80,7 @@ impl App {
             dir,
             cfg,
             setup,
+            plan,
             snap: Snapshot::new(),
             tunnels,
             commands,
@@ -86,6 +93,41 @@ impl App {
             auth_job: None,
             auth_seq: 0,
         }
+    }
+
+    pub fn start_detection(&mut self) -> Option<DetectPlan> {
+        self.setup = Setup::detecting();
+        Some(self.plan.clone())
+    }
+
+    pub fn retry_detection(&mut self) -> Option<DetectPlan> {
+        match self.setup.phase() {
+            Phase::Missing | Phase::Old | Phase::Error => {
+                self.setup = Setup::detecting();
+                Some(self.plan.clone())
+            }
+            _ => None,
+        }
+    }
+
+    pub fn setup_event(&mut self, event: SetupEvent) -> bool {
+        match event {
+            SetupEvent::Detected(result) => {
+                if let Ok(found) = &result {
+                    crate::log::info(format!(
+                        "started werbot-tray {} with {}",
+                        env!("CARGO_PKG_VERSION"),
+                        found.version.trim()
+                    ));
+                }
+                self.setup.set_detection(result);
+            }
+        }
+        self.ready()
+    }
+
+    pub fn ready(&self) -> bool {
+        self.setup.ready()
     }
 
     pub fn state(&self) -> UiState {
@@ -121,6 +163,9 @@ impl App {
     }
 
     pub fn poll(&mut self, update: PollUpdate) {
+        if !self.ready() {
+            return;
+        }
         self.loading = false;
         self.refreshing = false;
         let recovered = self.poll_error.is_some();
@@ -168,6 +213,7 @@ impl App {
 
     pub fn done(&self, body: String) {
         crate::notify::show(&body);
+        self.wake_poll();
     }
 
     pub fn quit(&mut self) -> Outcome {
@@ -258,6 +304,12 @@ impl App {
 
     pub(super) fn commands(&self) -> &Sender<PollCommand> {
         &self.commands
+    }
+
+    pub(super) fn wake_poll(&self) {
+        if self.ready() {
+            let _ = self.commands.send(PollCommand::Wake);
+        }
     }
 
     pub(super) fn send(&self) -> Arc<dyn Fn(UserEvent) + Send + Sync> {

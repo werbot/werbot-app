@@ -6,8 +6,9 @@ use std::time::Duration;
 use super::*;
 use crate::action::{Action, Page};
 use crate::config::{self, Theme};
+use crate::detect::DetectPlan;
 use crate::poll::{PollCommand, PollUpdate, ServerState, Snapshot};
-use crate::setup::Detected;
+use crate::setup::{DetectError, Detected, Phase, Setup, SetupEvent};
 
 fn temp(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("werbot-tray-app-{name}-{}", std::process::id()));
@@ -18,6 +19,18 @@ fn temp(name: &str) -> PathBuf {
 
 fn app(name: &str) -> (App, Receiver<PollCommand>, PathBuf) {
     let dir = temp(name);
+    let setup = Setup::found(Detected {
+        path: dir.join("werbot"),
+        version: "werbot 1.1.1 (commit x)".into(),
+    });
+    build(dir, setup)
+}
+
+fn detecting(name: &str) -> (App, Receiver<PollCommand>, PathBuf) {
+    build(temp(name), Setup::detecting())
+}
+
+fn build(dir: PathBuf, setup: Setup) -> (App, Receiver<PollCommand>, PathBuf) {
     let cfg = Config {
         werbot_path: Some(dir.join("werbot")),
         terminal: None,
@@ -27,15 +40,20 @@ fn app(name: &str) -> (App, Receiver<PollCommand>, PathBuf) {
         logging: true,
         default_server: crate::login::CLOUD.into(),
     };
+    let plan = DetectPlan {
+        explicit: Some(dir.join("werbot")),
+        sidecar: dir.join("werbot"),
+        install_dir: dir.join("bin"),
+        path_var: None,
+        platform_dirs: Vec::new(),
+    };
     let (commands, rx) = channel();
     let send: Arc<dyn Fn(UserEvent) + Send + Sync> = Arc::new(|_| {});
     let app = App::new(
         dir.clone(),
         cfg,
-        Setup::found(Detected {
-            path: dir.join("werbot"),
-            version: "werbot 1.1.1 (commit x)".into(),
-        }),
+        setup,
+        plan,
         Tunnels::new(|_| {}),
         commands,
         send,
@@ -413,4 +431,120 @@ fn reset_default_server_save_failure_keeps_state() {
         Outcome::State
     );
     assert_eq!(app.state().default_server, "https://self.example.com");
+}
+
+#[test]
+fn refresh_while_detecting_does_not_start_detection_again() {
+    let (mut app, rx, _) = detecting("refresh-detecting");
+
+    assert_eq!(app.dispatch(Action::Refresh).unwrap(), Outcome::State);
+    assert_eq!(app.state().werbot.state, Phase::Detecting);
+    assert!(!app.state().refreshing);
+    assert!(rx.try_recv().is_err());
+}
+
+#[test]
+fn refresh_after_a_failure_retries_detection() {
+    let (mut app, _, dir) = detecting("refresh-retry");
+    app.setup_event(SetupEvent::Detected(Err(DetectError::NotFound)));
+
+    match app.dispatch(Action::Refresh).unwrap() {
+        Outcome::Detect(plan) => assert_eq!(plan.explicit, Some(dir.join("werbot"))),
+        other => panic!("unexpected outcome: {other:?}"),
+    }
+    assert_eq!(app.state().werbot.state, Phase::Detecting);
+    assert_eq!(app.dispatch(Action::Refresh).unwrap(), Outcome::State);
+}
+
+#[test]
+fn not_found_enters_missing_without_a_poll() {
+    let (mut app, rx, _) = detecting("missing");
+
+    assert!(!app.setup_event(SetupEvent::Detected(Err(DetectError::NotFound))));
+
+    assert!(!app.ready());
+    assert_eq!(app.state().werbot.state, Phase::Missing);
+    assert!(app.cli().is_none());
+    assert!(rx.try_recv().is_err());
+}
+
+#[test]
+fn detected_cli_makes_the_app_ready() {
+    let (mut app, _, dir) = detecting("found");
+    let found = Detected {
+        path: dir.join("werbot"),
+        version: "werbot 1.1.1 (commit x)".into(),
+    };
+
+    assert!(app.setup_event(SetupEvent::Detected(Ok(found.clone()))));
+
+    assert!(app.ready());
+    let view = app.state().werbot;
+    assert_eq!(view.state, Phase::Ready);
+    assert_eq!(view.path, Some(found.path.display().to_string()));
+    assert_eq!(view.version, Some(found.version));
+    assert_eq!(app.cli().unwrap().path(), dir.join("werbot"));
+}
+
+#[test]
+fn wake_poll_waits_until_ready() {
+    let (mut app, rx, dir) = detecting("wake");
+
+    app.wake_poll();
+    assert!(rx.try_recv().is_err());
+
+    app.setup_event(SetupEvent::Detected(Ok(Detected {
+        path: dir.join("werbot"),
+        version: "werbot 1.1.1 (commit x)".into(),
+    })));
+    app.wake_poll();
+    assert_eq!(
+        rx.recv_timeout(Duration::from_secs(1)).unwrap(),
+        PollCommand::Wake
+    );
+}
+
+#[test]
+fn cli_actions_are_blocked_until_ready() {
+    let (mut app, _, _) = detecting("cli-actions");
+    let actions = [
+        Action::OpenTerminal {
+            server: "https://w.example.com".into(),
+            resource: "db".into(),
+        },
+        Action::RequestAccess {
+            server: "https://w.example.com".into(),
+            resource: "db".into(),
+        },
+        Action::Connect {
+            server: "https://w.example.com".into(),
+            resource: "db".into(),
+        },
+        Action::Relogin {
+            server: "https://w.example.com".into(),
+        },
+        Action::Logout {
+            server: "https://w.example.com".into(),
+        },
+        Action::Login {
+            server: "https://w.example.com".into(),
+        },
+    ];
+
+    for action in actions {
+        assert_eq!(app.exec(action), Outcome::State);
+    }
+    assert!(app.state().tunnels.is_empty());
+    assert!(app.state().auth.is_none());
+}
+
+#[test]
+fn poll_is_ignored_until_ready() {
+    let (mut app, _, _) = detecting("poll-ignored");
+
+    app.poll(ok_update());
+
+    let state = app.state();
+    assert!(state.servers.is_empty());
+    assert!(state.loading);
 }

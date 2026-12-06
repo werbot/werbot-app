@@ -250,8 +250,8 @@ impl Cli {
         Ok(parse::<RequestsDoc>(&out)?.requests)
     }
 
-    pub fn version(&self) -> Result<String, CliError> {
-        self.run(None, &["version"])
+    pub fn version_timeout(&self, timeout: Duration) -> Result<String, CliError> {
+        self.run_with_timeout(None, &["version"], timeout)
     }
 }
 
