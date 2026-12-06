@@ -151,6 +151,7 @@ fn main() {
                         log::error(format!("ui: {err}"));
                         notify::show(&format!("ui: {err}"));
                         *control_flow = ControlFlow::Exit;
+                        return;
                     }
                 }
                 if let Some(plan) = app.start_detection() {
