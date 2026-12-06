@@ -87,8 +87,9 @@ fn extract_zip_inner(archive: &Path, dest: &Path) -> Result<(), String> {
             .map_err(|err| format!("read {}: {err}", archive.display()))?;
         let name = entry
             .name()
-            .map(|name| name.into_owned())
-            .unwrap_or_else(|_| "<invalid>".to_string());
+            .map_err(|err| format!("read an entry of {}: {err}", archive.display()))?
+            .into_owned();
+        check_path(Path::new(&name))?;
         let path = entry
             .enclosed_name()
             .ok_or_else(|| format!("archive contains an unsafe path: {name}"))?;

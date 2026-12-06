@@ -259,7 +259,8 @@ fn zip_rejects_a_parent_path() {
         zip_file(writer, expected_member(), CONTENT);
     });
     let dest = dest(&dir);
-    assert!(extract_zip(&archive, &dest).is_err());
+    let err = extract_zip(&archive, &dest).unwrap_err();
+    assert!(err.contains("unsafe path"), "unexpected error: {err}");
     assert!(!dest.exists());
     assert!(!dir.join("evil").exists());
 }
@@ -267,11 +268,31 @@ fn zip_rejects_a_parent_path() {
 #[test]
 fn zip_rejects_an_absolute_path() {
     let dir = temp("zip-absolute");
+    let dest = dest(&dir);
+    for (index, hostile) in ["/etc/evil", "/werbot"].iter().enumerate() {
+        let archive = zip_archive(&dir, &format!("absolute-{index}.zip"), |writer| {
+            zip_file(writer, hostile, b"evil");
+            zip_file(writer, expected_member(), CONTENT);
+        });
+        let err = extract_zip(&archive, &dest).unwrap_err();
+        assert!(
+            err.contains("absolute path"),
+            "{hostile} must be rejected as absolute, got: {err}"
+        );
+        assert!(!dest.exists());
+    }
+}
+
+#[test]
+fn zip_rejects_a_sanitized_path() {
+    let dir = temp("zip-sanitized");
     let archive = zip_archive(&dir, "evil.zip", |writer| {
-        zip_file(writer, "/etc/evil", b"evil");
+        zip_file(writer, "a/../werbot", b"evil");
+        zip_file(writer, expected_member(), CONTENT);
     });
     let dest = dest(&dir);
-    assert!(extract_zip(&archive, &dest).is_err());
+    let err = extract_zip(&archive, &dest).unwrap_err();
+    assert!(err.contains("unsafe path"), "unexpected error: {err}");
     assert!(!dest.exists());
 }
 
