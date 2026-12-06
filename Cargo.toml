@@ -33,10 +33,9 @@ tauri-winres = "=0.3.7"
 
 [package.metadata.deb]
 maintainer = "werbot <admin@werbot.net>"
-depends = "libwebkit2gtk-4.1-0, libgtk-3-0"
+depends = "libwebkit2gtk-4.1-0, libgtk-3-0, libssl3"
 assets = [
   ["target/release/werbot-tray", "usr/bin/werbot-tray", "755"],
-  ["werbot", "usr/bin/werbot", "755"],
   ["packaging/linux/werbot-tray.desktop", "usr/share/applications/werbot-tray.desktop", "644"],
   ["packaging/linux/werbot-tray.svg", "usr/share/icons/hicolor/scalable/apps/werbot-tray.svg", "644"],
 ]

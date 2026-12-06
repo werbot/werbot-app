@@ -20,19 +20,10 @@ lipo -create \
     target/x86_64-apple-darwin/release/werbot-tray \
     -output "$app/Contents/MacOS/werbot-tray"
 
-if [[ -n ${WERBOT_ARM64:-} && -n ${WERBOT_X86_64:-} ]]; then
-    lipo -create "$WERBOT_ARM64" "$WERBOT_X86_64" -output "$app/Contents/MacOS/werbot"
-elif [[ -n ${WERBOT_BIN:-} ]]; then
-    cp "$WERBOT_BIN" "$app/Contents/MacOS/werbot"
-else
-    echo "set WERBOT_ARM64 and WERBOT_X86_64 (or WERBOT_BIN) to the werbot binaries" >&2
-    exit 1
-fi
-chmod +x "$app/Contents/MacOS/werbot-tray" "$app/Contents/MacOS/werbot"
+chmod +x "$app/Contents/MacOS/werbot-tray"
 
 if [[ -n ${APPLE_SIGNING_IDENTITY:-} ]]; then
     entitlements="$root/packaging/macos/werbot-tray.entitlements"
-    codesign --force --options runtime --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$app/Contents/MacOS/werbot"
     codesign --force --options runtime --timestamp --entitlements "$entitlements" --sign "$APPLE_SIGNING_IDENTITY" "$app/Contents/MacOS/werbot-tray"
     codesign --force --options runtime --timestamp --entitlements "$entitlements" --sign "$APPLE_SIGNING_IDENTITY" "$app"
 fi

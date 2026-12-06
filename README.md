@@ -4,15 +4,17 @@ A tray app for macOS, Windows and Linux that wraps the `werbot` CLI: it lists th
 
 ## Status
 
-Early development. Build from source; the app requires `werbot` 1.1.1 or newer.
+Early development. Build from source; the app requires `werbot` 1.1.1 or newer. It detects an existing CLI at startup and offers to download the latest release when none is found.
 
 ## Requirements
 
 - **macOS:** no extra runtime; the app bundles WebKit through the system.
 - **Windows 10/11:** the WebView2 Evergreen runtime. Windows 11 and current Windows 10 installs already include it; otherwise install it from <https://developer.microsoft.com/microsoft-edge/webview2/>.
-- **Linux:** WebKitGTK 4.1 and GTK 3 (`libwebkit2gtk-4.1-0`, `libgtk-3-0` in the `.deb`). The tray icon uses StatusNotifierItem, so GNOME needs the AppIndicator/KStatusNotifierItem extension.
+- **Linux:** WebKitGTK 4.1 and GTK 3 (`libwebkit2gtk-4.1-0`, `libgtk-3-0` in the `.deb`). Source and AppImage builds also need OpenSSL: `libssl-dev` and `pkg-config` to build, `libssl3` to run (the `.deb` declares it). The tray icon uses StatusNotifierItem, so GNOME needs the AppIndicator/KStatusNotifierItem extension.
 
 ## Using the app
+
+On startup, the app looks for `werbot`: the path from `config.json` when set, next to the tray executable, every directory on `PATH`, the usual platform install locations, and finally the app's own config directory. When no usable CLI is found, the main window opens on the setup screen. It shows whether the CLI is missing, too old or could not be started, together with the path it tried. `Download werbot` fetches the latest official release from GitHub, verifies its SHA-256 checksum and installs it in the app's config directory (the path is shown on the screen); `Open GitHub releases` opens the release page for a manual install; `Retry` runs detection again. The tray panel shows the same setup state and opens the window instead of downloading.
 
 On macOS and Windows, click the tray icon to open the panel: it lists every server with its resources, pending access requests and open tunnels, and has a search field. Click outside the panel or press Esc to close it. The footer holds the `Lightweight mode` switch, `Open werbot` and `Quit`. There is no separate tray menu; every tray action lives in this panel.
 
@@ -27,7 +29,7 @@ The main window has four pages:
 - **Logs:** the recent application journal with Copy and Clear actions.
 - **Settings:** theme, poll interval, autostart, logging, lightweight mode, the default server, and the paths to the `werbot` binary, `config.json` and the log file.
 
-Adding a server opens a sign-in dialog instead of a terminal. The dialog offers werbot Cloud (`https://werbot.net`) on first use and pre-fills the last successful server afterwards; replace the URL with your own self-hosted server to use it instead. The app runs the bundled `werbot login` in the background, opens the browser for authorization and waits in the dialog until the profile and SSH certificate are saved. Cancel stops the process; if the browser does not open, the dialog offers the sign-in link. Re-login uses the same dialog. The terminal is only used for `Open` and `Request`.
+Adding a server opens a sign-in dialog instead of a terminal. The dialog offers werbot Cloud (`https://werbot.net`) on first use and pre-fills the last successful server afterwards; replace the URL with your own self-hosted server to use it instead. The app runs `werbot login` in the background using the detected CLI, opens the browser for authorization and waits in the dialog until the profile and SSH certificate are saved. Cancel stops the process; if the browser does not open, the dialog offers the sign-in link. Re-login uses the same dialog. The terminal is only used for `Open` and `Request`.
 
 Closing the main window hides it to the tray. Quit from the panel footer, with Cmd+Q on macOS, Ctrl+Q on Windows and Linux, or from the macOS app menu. Quitting stops every tunnel.
 
@@ -63,7 +65,7 @@ All fields are optional:
 }
 ```
 
-- `werbot_path`: absolute path to the `werbot` binary. Defaults to `werbot` next to the tray executable.
+- `werbot_path`: optional absolute path to the `werbot` binary. When set, it is tried first. When unset, the app detects the CLI in this order: next to the tray executable, every `PATH` directory, the usual platform install locations, and the app's config directory. Downloading the CLI records its path here.
 - `terminal`: terminal command prefix used on Linux and as a fallback on macOS. Defaults to `$TERMINAL` or the first installed terminal from a known list.
 - `poll_seconds`: polling interval in seconds, from 10 to 3600. Defaults to 60.
 - `theme`: `system`, `light` or `dark`. Defaults to `system`.
@@ -84,10 +86,10 @@ The binary is `target/release/werbot-tray`. Debug builds accept `werbot dev`; re
 
 ## Packaging
 
-Each package bundles the matching `werbot` CLI next to the tray binary. The pinned CLI version is `WERBOT_VERSION` in `.github/workflows/release.yml`.
+Each package ships only the tray binary; `werbot` is detected or downloaded by the app at runtime.
 
-- macOS: `bash packaging/macos/bundle.sh <version>` builds a universal `.app`. Set `WERBOT_ARM64` and `WERBOT_X86_64` to the arm64 and amd64 `werbot` binaries. `APPLE_*` variables enable signing and notarization.
-- Windows: place `werbot.exe` in the repository root, copy `packaging/windows/main.wxs` to `wix/main.wxs`, then run `cargo wix`. The MSVC build links `WebView2LoaderStatic` and does not ship `WebView2Loader.dll`.
-- Linux: place `werbot` in the repository root, then run `cargo deb` and `bash packaging/linux/appimage.sh <version>`.
+- macOS: `bash packaging/macos/bundle.sh <version>` builds a universal `.app` from the two Rust targets. `APPLE_*` variables enable signing and notarization.
+- Windows: copy `packaging/windows/main.wxs` to `wix/main.wxs`, then run `cargo wix`. The MSVC build links `WebView2LoaderStatic` and does not ship `WebView2Loader.dll`.
+- Linux: run `cargo build --release`, then `cargo deb` and `bash packaging/linux/appimage.sh <version>`. Both need the OpenSSL development files.
 
-The release workflow downloads the `werbot` archives and uploads the `.app` zip, `.msi`, `.deb` and `.AppImage` to the GitHub release.
+The release workflow builds the `.app` zip, `.msi`, `.deb` and `.AppImage` and uploads them to the GitHub release.

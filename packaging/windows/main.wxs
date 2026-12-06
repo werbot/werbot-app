@@ -17,15 +17,11 @@
           <Component Id="TrayComponent" Guid="*">
             <File Id="TrayExe" Source="$(var.CargoTargetBinDir)\werbot-tray.exe" KeyPath="yes"/>
           </Component>
-          <Component Id="CliComponent" Guid="*">
-            <File Id="CliExe" Source="werbot.exe" KeyPath="yes"/>
-          </Component>
         </Directory>
       </Directory>
     </Directory>
     <Feature Id="MainFeature" Title="werbot-tray" Level="1">
       <ComponentRef Id="TrayComponent"/>
-      <ComponentRef Id="CliComponent"/>
     </Feature>
   </Product>
 </Wix>

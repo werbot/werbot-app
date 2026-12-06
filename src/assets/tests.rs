@@ -270,6 +270,45 @@ fn main_setup_styles_use_existing_tokens() {
     }
 }
 
+fn copies_cli_binary(source: &str) -> bool {
+    source
+        .match_indices("Contents/MacOS/werbot")
+        .any(|(i, _)| !source[i + "Contents/MacOS/werbot".len()..].starts_with("-tray"))
+}
+
+#[test]
+fn installers_no_longer_bundle_the_cli() {
+    let bundle_sh = include_str!("../../packaging/macos/bundle.sh");
+    let main_wxs = include_str!("../../packaging/windows/main.wxs");
+    let appimage_sh = include_str!("../../packaging/linux/appimage.sh");
+    let cargo_toml = include_str!("../../Cargo.toml");
+    let release_yml = include_str!("../../.github/workflows/release.yml");
+
+    for (name, source) in [
+        ("packaging/macos/bundle.sh", bundle_sh),
+        ("packaging/windows/main.wxs", main_wxs),
+        ("packaging/linux/appimage.sh", appimage_sh),
+        ("Cargo.toml", cargo_toml),
+        (".github/workflows/release.yml", release_yml),
+    ] {
+        for needle in [
+            "WERBOT_BIN",
+            "WERBOT_ARM64",
+            "WERBOT_X86_64",
+            "WERBOT_VERSION",
+            "CliComponent",
+            "werbot.exe",
+            "Fetch werbot",
+        ] {
+            assert!(!source.contains(needle), "{name} still contains {needle}");
+        }
+    }
+    assert!(
+        !copies_cli_binary(bundle_sh),
+        "packaging/macos/bundle.sh still copies the CLI into Contents/MacOS"
+    );
+}
+
 #[test]
 fn panel_exposes_servers_and_tunnels_tabs() {
     let html = std::str::from_utf8(PANEL_HTML).unwrap();
