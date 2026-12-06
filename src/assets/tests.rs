@@ -122,6 +122,18 @@ fn panel_keeps_server_management_in_the_main_window() {
 }
 
 #[test]
+fn panel_measures_its_content_without_a_viewport_cap() {
+    let css = std::str::from_utf8(PANEL_CSS).unwrap();
+    let rule = css
+        .split(".panel {")
+        .nth(1)
+        .and_then(|rest| rest.split('}').next())
+        .expect("panel.css has no .panel rule");
+    assert!(rule.contains("max-height: 620px"), "{rule}");
+    assert!(!rule.contains("100vh"), "{rule}");
+}
+
+#[test]
 fn panel_exposes_servers_and_tunnels_tabs() {
     let html = std::str::from_utf8(PANEL_HTML).unwrap();
     for needle in [

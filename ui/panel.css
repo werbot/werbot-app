@@ -13,7 +13,7 @@ body {
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-height: min(620px, 100vh);
+  max-height: 620px;
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: var(--radius);
