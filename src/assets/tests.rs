@@ -277,6 +277,15 @@ fn copies_cli_binary(source: &str) -> bool {
 }
 
 #[test]
+fn copies_cli_binary_only_matches_the_cli_path() {
+    assert!(copies_cli_binary(r#"cp bin "$app/Contents/MacOS/werbot""#));
+    assert!(!copies_cli_binary(
+        r#"cp bin "$app/Contents/MacOS/werbot-tray""#
+    ));
+    assert!(!copies_cli_binary(""));
+}
+
+#[test]
 fn installers_no_longer_bundle_the_cli() {
     let bundle_sh = include_str!("../../packaging/macos/bundle.sh");
     let main_wxs = include_str!("../../packaging/windows/main.wxs");
@@ -306,6 +315,18 @@ fn installers_no_longer_bundle_the_cli() {
     assert!(
         !copies_cli_binary(bundle_sh),
         "packaging/macos/bundle.sh still copies the CLI into Contents/MacOS"
+    );
+    assert!(
+        !cargo_toml.contains("\"usr/bin/werbot\""),
+        "Cargo.toml still installs usr/bin/werbot"
+    );
+    assert!(
+        !appimage_sh.contains("usr/bin/werbot\""),
+        "packaging/linux/appimage.sh still copies usr/bin/werbot"
+    );
+    assert!(
+        !release_yml.contains("github.com/werbot/werbot/releases/download"),
+        ".github/workflows/release.yml still fetches the CLI release"
     );
 }
 
