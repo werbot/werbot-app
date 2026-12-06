@@ -60,12 +60,13 @@ pub fn candidates(plan: &DetectPlan) -> Vec<PathBuf> {
             unique.push(path);
         }
     }
-    // The app owns the binary under its config directory, so keep it within
-    // the probe cap even when the host PATH and platform dirs fill every slot.
+    // The app owns an executable binary under its config directory, so keep
+    // that within the probe cap even when the host PATH and platform dirs fill
+    // every slot. A missing or non-executable install path keeps its place.
     if let Some(index) = unique
         .iter()
         .position(|path| path == &install)
-        .filter(|&index| index >= MAX_CANDIDATES)
+        .filter(|&index| index >= MAX_CANDIDATES && is_executable(&install))
     {
         let path = unique.remove(index);
         unique.insert(MAX_CANDIDATES - 1, path);

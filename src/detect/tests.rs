@@ -135,11 +135,13 @@ fn the_install_candidate_survives_the_cap() {
     let sidecar = dir.join("app").join(name);
     let path_var = std::env::join_paths((0..4).map(|i| dir.join(format!("p{i}")))).unwrap();
     let platform_dirs: Vec<PathBuf> = (0..5).map(|i| dir.join(format!("s{i}"))).collect();
-    let install = dir.join("install").join(name);
+    let install_dir = dir.join("install");
+    std::fs::create_dir_all(&install_dir).unwrap();
+    let install = executable(&install_dir, name);
     let plan = DetectPlan {
         explicit: None,
         sidecar: sidecar.clone(),
-        install_dir: dir.join("install"),
+        install_dir,
         path_var: Some(path_var),
         platform_dirs: platform_dirs.clone(),
     };
@@ -157,6 +159,42 @@ fn the_install_candidate_survives_the_cap() {
             dir.join("p3").join(name),
             platform_dirs[0].join(name),
             platform_dirs[1].join(name),
+        ]
+    );
+}
+
+#[test]
+fn a_missing_install_candidate_does_not_displace_a_real_one() {
+    let dir = temp("cap-no-install");
+    let name = binary();
+    let sidecar = dir.join("app").join(name);
+    let path_var = std::env::join_paths((0..4).map(|i| dir.join(format!("p{i}")))).unwrap();
+    let platform_dirs: Vec<PathBuf> = (0..5).map(|i| dir.join(format!("s{i}"))).collect();
+    let install_dir = dir.join("install");
+    std::fs::create_dir_all(&install_dir).unwrap();
+    let install = install_dir.join(name);
+    let plan = DetectPlan {
+        explicit: None,
+        sidecar: sidecar.clone(),
+        install_dir,
+        path_var: Some(path_var),
+        platform_dirs: platform_dirs.clone(),
+    };
+
+    let found = candidates(&plan);
+    assert_eq!(found.len(), MAX_CANDIDATES);
+    assert!(!found.contains(&install));
+    assert_eq!(
+        found,
+        vec![
+            sidecar,
+            dir.join("p0").join(name),
+            dir.join("p1").join(name),
+            dir.join("p2").join(name),
+            dir.join("p3").join(name),
+            platform_dirs[0].join(name),
+            platform_dirs[1].join(name),
+            platform_dirs[2].join(name),
         ]
     );
 }
