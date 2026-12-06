@@ -2,6 +2,7 @@
 
 mod action;
 mod app;
+mod archive;
 mod assets;
 mod autostart;
 mod bridge;
