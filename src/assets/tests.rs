@@ -148,6 +148,22 @@ fn panel_setup_hint_never_downloads() {
 }
 
 #[test]
+fn panel_list_renderers_skip_setup_phase() {
+    let js = std::str::from_utf8(PANEL_JS).unwrap();
+    for name in ["function renderServers()", "function renderTunnels()"] {
+        let start = js
+            .find(name)
+            .unwrap_or_else(|| panic!("panel.js is missing {name}"));
+        let body = &js[start..];
+        let body = &body[..body.find("\n}\n").expect("unterminated function body")];
+        assert!(
+            body.contains("setupPhase() !== \"ready\""),
+            "{name} must skip the setup phase"
+        );
+    }
+}
+
+#[test]
 fn panel_measures_its_content_without_a_viewport_cap() {
     let css = std::str::from_utf8(PANEL_CSS).unwrap();
     let rule = css

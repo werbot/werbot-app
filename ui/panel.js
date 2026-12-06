@@ -122,6 +122,7 @@ function renderRefresh() {
 }
 
 function renderServers() {
+  if (setupPhase() !== "ready") return;
   const { nodes, empty: message } = serverList(
     state,
     query,
@@ -137,6 +138,7 @@ function renderServers() {
 }
 
 function renderTunnels() {
+  if (setupPhase() !== "ready") return;
   const all = state.tunnels || [];
   const tunnels = filterTunnels(all, query);
   tunnelListElement.replaceChildren(...tunnelList(tunnels));
