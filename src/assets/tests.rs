@@ -394,6 +394,15 @@ fn installers_no_longer_bundle_the_cli() {
     );
 }
 
+// light.exe resolves relative paths against the repository root, not against wix/.
+#[test]
+fn msi_icon_path_matches_the_copied_icon() {
+    let main_wxs = include_str!("../../packaging/windows/main.wxs");
+    let release_yml = include_str!("../../.github/workflows/release.yml");
+    assert!(main_wxs.contains(r#"SourceFile="wix\werbot-tray.ico""#));
+    assert!(release_yml.contains(r"copy packaging\windows\werbot-tray.ico wix\werbot-tray.ico"));
+}
+
 fn workflow_job<'a>(workflow: &'a str, name: &str) -> &'a str {
     let marker = format!("\n  {name}:\n");
     let start = workflow
