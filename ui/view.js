@@ -1,0 +1,167 @@
+import { icon } from "./icons.js";
+import {
+  countLabel,
+  h,
+  serverInitial,
+  serverLabel,
+  serverMeta,
+  serverMetaClass,
+  serverTone,
+} from "./lib.js";
+
+const ACTION_LABELS = {
+  terminal: "Open",
+  connect: "Connect",
+  request: "Request",
+};
+
+const ACTION_TYPES = {
+  terminal: "open_terminal",
+  connect: "connect",
+  request: "request_access",
+};
+
+export function actionButtons(resource, server, disabled) {
+  return (resource.actions || [])
+    .filter((action) => ACTION_LABELS[action] !== undefined)
+    .map((action) => {
+      const connected = action === "connect" && resource.connected;
+      return h(
+        "button",
+        {
+          type: "button",
+          class: "btn",
+          disabled: disabled || connected || undefined,
+          dataset: {
+            action: ACTION_TYPES[action],
+            server,
+            resource: resource.name,
+            key: `r|${server}|${resource.name}|${ACTION_TYPES[action]}`,
+            nav: "",
+          },
+        },
+        ACTION_LABELS[action],
+      );
+    });
+}
+
+export function serverAvatar(server) {
+  return h("span", {
+    class: `server-avatar ${serverTone(server.server)}`,
+    "aria-hidden": "true",
+    text: serverInitial(server.server),
+  });
+}
+
+export function serverStateNodes(server, metaOptions) {
+  return [
+    h("span", {
+      class: `dot ${server.state || ""}`.trim(),
+      "aria-hidden": "true",
+    }),
+    h("span", {
+      class: serverMetaClass(server),
+      text: serverMeta(server, metaOptions),
+    }),
+  ];
+}
+
+export function requestsButton(server, className) {
+  const pending = (server.toApprove || []).length;
+  if (!pending) return null;
+  return h(
+    "button",
+    {
+      type: "button",
+      class: className,
+      dataset: {
+        action: "open_requests",
+        server: server.server,
+        key: `p|${server.server}`,
+        nav: "",
+      },
+    },
+    `${countLabel(pending, "request", "requests")} to approve`,
+  );
+}
+
+export function tunnelParts(tunnel, pendingAddr) {
+  const server = serverLabel(tunnel.server);
+  const addr = tunnel.addr || pendingAddr;
+  return [
+    h("span", { class: "row-icon", "aria-hidden": "true" }, icon("tunnels")),
+    h(
+      "div",
+      { class: "tunnel-main" },
+      h("span", {
+        class: "tunnel-resource",
+        title: tunnel.resource,
+        text: tunnel.resource,
+      }),
+      h("span", { class: "tunnel-server", title: server, text: server }),
+    ),
+    h("span", { class: "tunnel-addr", title: addr, text: addr }),
+    h(
+      "div",
+      { class: "tunnel-actions" },
+      h(
+        "button",
+        {
+          type: "button",
+          class: "icon-btn",
+          "aria-label": `Copy address for ${tunnel.resource}`,
+          title: "Copy address",
+          disabled: tunnel.addr ? undefined : true,
+          dataset: {
+            action: "copy_address",
+            id: tunnel.id,
+            key: `t|${tunnel.id}|copy`,
+            nav: "",
+          },
+        },
+        icon("copy"),
+      ),
+      h(
+        "button",
+        {
+          type: "button",
+          class: "icon-btn",
+          "aria-label": `Stop tunnel ${tunnel.resource}`,
+          title: "Stop tunnel",
+          dataset: {
+            action: "stop_tunnel",
+            id: tunnel.id,
+            key: `t|${tunnel.id}|stop`,
+            nav: "",
+          },
+        },
+        icon("stop"),
+      ),
+    ),
+  ];
+}
+
+export function renderBanner(banner, error) {
+  const nodes = error
+    ? [
+        h("span", { class: "banner-text", text: error }),
+        h(
+          "button",
+          {
+            type: "button",
+            class: "btn",
+            dataset: { action: "refresh", key: "banner|retry", nav: "" },
+          },
+          "Retry",
+        ),
+      ]
+    : [];
+  banner.hidden = nodes.length === 0;
+  banner.replaceChildren(...nodes);
+}
+
+export function renderRefresh(button, refreshing) {
+  button.disabled = Boolean(refreshing);
+  button.classList.toggle("spinning", Boolean(refreshing));
+  button.setAttribute("aria-busy", refreshing ? "true" : "false");
+}

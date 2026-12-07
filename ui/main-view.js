@@ -1,13 +1,11 @@
+import { h, serverLabel } from "./lib.js";
 import {
   actionButtons,
-  h,
-  icon,
-  serverInitial,
-  serverLabel,
-  serverMeta,
-  serverMetaClass,
-  serverTone,
-} from "./lib.js";
+  requestsButton,
+  serverAvatar,
+  serverStateNodes,
+  tunnelParts,
+} from "./view.js";
 
 function menuItem(label, action, server) {
   return h(
@@ -80,26 +78,11 @@ function resourceRow(server, resource, disabled) {
   );
 }
 
-function serverAvatar(server) {
-  return h("span", {
-    class: `server-avatar ${serverTone(server.server)}`,
-    "aria-hidden": "true",
-    text: serverInitial(server.server),
-  });
-}
-
 function serverStatus(server) {
   return h(
     "div",
     { class: "server-status" },
-    h("span", {
-      class: `dot ${server.state || ""}`.trim(),
-      "aria-hidden": "true",
-    }),
-    h("span", {
-      class: serverMetaClass(server),
-      text: serverMeta(server, { organization: false }),
-    }),
+    ...serverStateNodes(server, { organization: false }),
   );
 }
 
@@ -155,29 +138,8 @@ function serverCard(server, menuOpen) {
   }
   card.append(table);
 
-  const pending = (server.toApprove || []).length;
-  if (pending) {
-    card.append(
-      h(
-        "div",
-        { class: "approvals" },
-        h(
-          "button",
-          {
-            type: "button",
-            class: "btn",
-            dataset: {
-              action: "open_requests",
-              server: server.server,
-              key: `p|${server.server}`,
-              nav: "",
-            },
-          },
-          `${pending} ${pending === 1 ? "request" : "requests"} to approve`,
-        ),
-      ),
-    );
-  }
+  const requests = requestsButton(server, "btn");
+  if (requests) card.append(h("div", { class: "approvals" }, requests));
   return card;
 }
 
@@ -214,66 +176,10 @@ export function skeletonCards() {
   );
 }
 
-function tunnelRow(tunnel) {
-  const server = serverLabel(tunnel.server);
-  const addr = tunnel.addr || "Starting…";
-  return h(
-    "div",
-    { class: "tunnel-row" },
-    h("span", { class: "row-icon", "aria-hidden": "true" }, icon("tunnels")),
-    h(
-      "div",
-      { class: "tunnel-main" },
-      h("span", {
-        class: "tunnel-resource",
-        title: tunnel.resource,
-        text: tunnel.resource,
-      }),
-      h("span", { class: "tunnel-server", title: server, text: server }),
-    ),
-    h("span", { class: "tunnel-addr", title: addr, text: addr }),
-    h(
-      "div",
-      { class: "tunnel-actions" },
-      h(
-        "button",
-        {
-          type: "button",
-          class: "icon-btn",
-          "aria-label": `Copy address for ${tunnel.resource}`,
-          title: "Copy address",
-          disabled: tunnel.addr ? undefined : true,
-          dataset: {
-            action: "copy_address",
-            id: tunnel.id,
-            key: `t|${tunnel.id}|copy`,
-            nav: "",
-          },
-        },
-        icon("copy"),
-      ),
-      h(
-        "button",
-        {
-          type: "button",
-          class: "icon-btn",
-          "aria-label": `Stop tunnel ${tunnel.resource}`,
-          title: "Stop tunnel",
-          dataset: {
-            action: "stop_tunnel",
-            id: tunnel.id,
-            key: `t|${tunnel.id}|stop`,
-            nav: "",
-          },
-        },
-        icon("stop"),
-      ),
-    ),
-  );
-}
-
 export function tunnelRows(tunnels) {
-  return (tunnels || []).map(tunnelRow);
+  return (tunnels || []).map((tunnel) =>
+    h("div", { class: "tunnel-row" }, ...tunnelParts(tunnel, "Starting…")),
+  );
 }
 
 function logTime(ts) {

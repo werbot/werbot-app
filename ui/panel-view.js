@@ -1,13 +1,12 @@
+import { icon } from "./icons.js";
+import { h, serverLabel } from "./lib.js";
 import {
   actionButtons,
-  h,
-  icon,
-  serverInitial,
-  serverLabel,
-  serverMeta,
-  serverMetaClass,
-  serverTone,
-} from "./lib.js";
+  requestsButton,
+  serverAvatar,
+  serverStateNodes,
+  tunnelParts,
+} from "./view.js";
 
 function matches(value, query) {
   return Boolean(value) && value.toLowerCase().includes(query.toLowerCase());
@@ -65,11 +64,7 @@ function serverItem(server, expanded, tunnels) {
           nav: "",
         },
       },
-      h("span", {
-        class: `server-avatar ${serverTone(server.server)}`,
-        "aria-hidden": "true",
-        text: serverInitial(server.server),
-      }),
+      serverAvatar(server),
       h(
         "span",
         { class: "server-main" },
@@ -85,18 +80,7 @@ function serverItem(server, expanded, tunnels) {
               })
             : null,
         ),
-        h(
-          "span",
-          { class: "server-meta-line" },
-          h("span", {
-            class: `dot ${server.state || ""}`.trim(),
-            "aria-hidden": "true",
-          }),
-          h("span", {
-            class: serverMetaClass(server),
-            text: serverMeta(server),
-          }),
-        ),
+        h("span", { class: "server-meta-line" }, ...serverStateNodes(server)),
       ),
       h("span", { class: "chevron" }, icon("chevron")),
     ),
@@ -111,25 +95,8 @@ function serverItem(server, expanded, tunnels) {
   if (!(server.resources || []).length) {
     body.append(h("p", { class: "muted resource-empty", text: "No resources" }));
   }
-  const pending = (server.toApprove || []).length;
-  if (pending) {
-    body.append(
-      h(
-        "button",
-        {
-          type: "button",
-          class: "pending",
-          dataset: {
-            action: "open_requests",
-            server: server.server,
-            key: `p|${server.server}`,
-            nav: "",
-          },
-        },
-        `${pending} ${pending === 1 ? "request" : "requests"} to approve`,
-      ),
-    );
-  }
+  const requests = requestsButton(server, "pending");
+  if (requests) body.append(requests);
   item.append(body);
   return item;
 }
@@ -208,69 +175,11 @@ export function serverList(state, query, expandedServer) {
 }
 
 export function tunnelList(tunnels) {
-  return tunnels.map((tunnel) => {
-    const server = serverLabel(tunnel.server);
-    const addr = tunnel.addr || "starting…";
-    return h(
+  return tunnels.map((tunnel) =>
+    h(
       "li",
       { class: "tunnel", title: tunnel.server },
-      h(
-        "span",
-        { class: "row-icon", "aria-hidden": "true" },
-        icon("tunnels"),
-      ),
-      h(
-        "span",
-        { class: "tunnel-main" },
-        h("span", {
-          class: "tunnel-resource",
-          title: tunnel.resource,
-          text: tunnel.resource,
-        }),
-        h("span", {
-          class: "tunnel-server",
-          title: server,
-          text: server,
-        }),
-      ),
-      h("span", { class: "tunnel-addr", title: addr, text: addr }),
-      h(
-        "span",
-        { class: "tunnel-actions" },
-        h(
-          "button",
-          {
-            type: "button",
-            class: "icon-btn",
-            "aria-label": `Copy address for ${tunnel.resource}`,
-            title: "Copy address",
-            disabled: tunnel.addr ? undefined : true,
-            dataset: {
-              action: "copy_address",
-              id: tunnel.id,
-              key: `t|${tunnel.id}|copy`,
-              nav: "",
-            },
-          },
-          icon("copy"),
-        ),
-        h(
-          "button",
-          {
-            type: "button",
-            class: "icon-btn",
-            "aria-label": `Stop tunnel ${tunnel.resource}`,
-            title: "Stop tunnel",
-            dataset: {
-              action: "stop_tunnel",
-              id: tunnel.id,
-              key: `t|${tunnel.id}|stop`,
-              nav: "",
-            },
-          },
-          icon("stop"),
-        ),
-      ),
-    );
-  });
+      ...tunnelParts(tunnel, "starting…"),
+    ),
+  );
 }

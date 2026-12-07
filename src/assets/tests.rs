@@ -60,6 +60,61 @@ fn serves_windows_origin() {
     );
 }
 
+fn ui_dir() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui")
+}
+
+#[test]
+fn serves_every_ui_file() {
+    for entry in std::fs::read_dir(ui_dir()).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap().to_str().unwrap();
+        let response = respond(&format!("werbot://localhost/{name}"));
+        assert_eq!(response.status(), StatusCode::OK, "{name} is not served");
+        assert_eq!(
+            response.body().as_ref(),
+            std::fs::read(&path).unwrap(),
+            "{name} serves stale bytes"
+        );
+        let expected = match path.extension().and_then(|ext| ext.to_str()) {
+            Some("html") => HTML,
+            Some("css") => CSS,
+            Some("js") => JS,
+            other => panic!("{name} has an unexpected extension {other:?}"),
+        };
+        assert_eq!(header(&response, header::CONTENT_TYPE), expected, "{name}");
+    }
+}
+
+fn quoted_after<'a>(source: &'a str, marker: &str) -> Vec<&'a str> {
+    source
+        .match_indices(marker)
+        .filter_map(|(index, _)| {
+            let rest = &source[index + marker.len()..];
+            rest.find('"').map(|end| &rest[..end])
+        })
+        .collect()
+}
+
+#[test]
+fn every_referenced_ui_file_is_served() {
+    for entry in std::fs::read_dir(ui_dir()).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap().to_str().unwrap().to_owned();
+        let source = std::fs::read_to_string(&path).unwrap();
+        let mut refs = quoted_after(&source, "href=\"");
+        refs.extend(quoted_after(&source, "src=\""));
+        refs.extend(quoted_after(&source, "from \"./"));
+        for reference in refs {
+            assert_eq!(
+                respond(&format!("werbot://localhost/{reference}")).status(),
+                StatusCode::OK,
+                "{name} references {reference}, which is not served"
+            );
+        }
+    }
+}
+
 #[test]
 fn rejects_unknown_and_traversal_paths() {
     for uri in [
@@ -209,7 +264,9 @@ fn brand_is_lowercase_and_the_version_lives_in_settings() {
 #[test]
 fn main_setup_screen_covers_every_phase() {
     let html = std::str::from_utf8(MAIN_HTML).unwrap();
-    let js = std::str::from_utf8(MAIN_JS).unwrap();
+    let js = [MAIN_JS, MAIN_SETUP_JS]
+        .map(|source| std::str::from_utf8(source).unwrap())
+        .concat();
 
     assert!(html.contains(r#"<section class="page setup-page" id="setup" hidden>"#));
     for id in [
@@ -251,13 +308,16 @@ fn main_setup_screen_covers_every_phase() {
         "download_werbot",
         "open_releases",
     ] {
-        assert!(js.contains(needle), "main.js is missing {needle}");
+        assert!(
+            js.contains(needle),
+            "main.js + main-setup.js are missing {needle}"
+        );
     }
 }
 
 #[test]
 fn main_setup_styles_use_existing_tokens() {
-    let css = std::str::from_utf8(MAIN_CSS).unwrap();
+    let css = std::str::from_utf8(MAIN_SETUP_CSS).unwrap();
     for needle in [
         ".setup-page",
         ".setup-card",
@@ -270,7 +330,7 @@ fn main_setup_styles_use_existing_tokens() {
         "var(--error-text)",
         "var(--surface-3)",
     ] {
-        assert!(css.contains(needle), "main.css is missing {needle}");
+        assert!(css.contains(needle), "main-setup.css is missing {needle}");
     }
 }
 
@@ -570,6 +630,7 @@ fn has_inline_handler(source: &str) -> bool {
 fn settings_update_row_covers_every_phase() {
     let html = std::str::from_utf8(MAIN_HTML).unwrap();
     let js = std::str::from_utf8(MAIN_JS).unwrap();
+    let settings = std::str::from_utf8(MAIN_SETTINGS_JS).unwrap();
 
     for id in [
         "settings-update-status",
@@ -622,14 +683,14 @@ fn settings_update_row_covers_every_phase() {
     }
 
     assert!(
-        js.contains("state.appUpdate"),
-        "main.js must render state.appUpdate"
+        settings.contains("state.appUpdate"),
+        "main-settings.js must render state.appUpdate"
     );
-    let render_update = js
+    let render_update = settings
         .split_once("function renderUpdate()")
         .and_then(|(_, rest)| rest.split_once("function renderSettings()"))
         .map(|(body, _)| body)
-        .expect("main.js must define renderUpdate before renderSettings");
+        .expect("main-settings.js must define renderUpdate before renderSettings");
     for phase in [
         "idle",
         "checking",
