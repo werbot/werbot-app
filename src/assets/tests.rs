@@ -13,6 +13,10 @@ fn header(
     response.headers()[name].to_str().unwrap().to_string()
 }
 
+fn normalize_newlines(source: &str) -> String {
+    source.replace("\r\n", "\n")
+}
+
 #[test]
 fn serves_both_pages_with_csp() {
     for page in ["panel.html", "main.html"] {
@@ -149,7 +153,7 @@ fn panel_setup_hint_never_downloads() {
 
 #[test]
 fn panel_list_renderers_skip_setup_phase() {
-    let js = std::str::from_utf8(PANEL_JS).unwrap();
+    let js = normalize_newlines(std::str::from_utf8(PANEL_JS).unwrap());
     for name in ["function renderServers()", "function renderTunnels()"] {
         let start = js
             .find(name)
@@ -341,12 +345,12 @@ fn workflow_job<'a>(workflow: &'a str, name: &str) -> &'a str {
 
 #[test]
 fn release_assets() {
-    let release_yml = include_str!("../../.github/workflows/release.yml");
+    let release_yml = normalize_newlines(include_str!("../../.github/workflows/release.yml"));
     let bundle_sh = include_str!("../../packaging/macos/bundle.sh");
     let appimage_sh = include_str!("../../packaging/linux/appimage.sh");
     let readme = include_str!("../../README.md");
 
-    let release = workflow_job(release_yml, "release");
+    let release = workflow_job(&release_yml, "release");
     for needle in [
         "runs-on: ubuntu-latest",
         "contents: write",
@@ -371,7 +375,7 @@ fn release_assets() {
         );
     }
 
-    let macos = workflow_job(release_yml, "macos");
+    let macos = workflow_job(&release_yml, "macos");
     assert!(macos.contains("needs: release"));
     let set_version = macos
         .find("Set package version")
@@ -396,7 +400,7 @@ fn release_assets() {
         "the macOS job must upload the literal universal zip"
     );
 
-    let windows = workflow_job(release_yml, "windows");
+    let windows = workflow_job(&release_yml, "windows");
     assert!(windows.contains("needs: release"));
     let pin = windows
         .find("Select-String -Path Cargo.toml -SimpleMatch -Quiet")
@@ -422,7 +426,7 @@ fn release_assets() {
         "the Windows job must upload the literal MSI"
     );
 
-    let linux = workflow_job(release_yml, "linux");
+    let linux = workflow_job(&release_yml, "linux");
     assert!(linux.contains("needs: release"));
     assert!(
         linux.contains(r#"grep -Fq "version = \"$version\"" Cargo.toml"#),
@@ -454,7 +458,7 @@ fn release_assets() {
         "appimage.sh must emit the linux_amd64 asset name"
     );
 
-    let checksums = workflow_job(release_yml, "checksums");
+    let checksums = workflow_job(&release_yml, "checksums");
     for needle in [
         "needs: [macos, windows, linux]",
         "runs-on: ubuntu-latest",
