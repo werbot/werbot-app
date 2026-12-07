@@ -1,0 +1,212 @@
+use std::io::{BufRead, BufReader, Read};
+use std::process::Stdio;
+use std::sync::Arc;
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::time::{Duration, Instant};
+
+use serde::Serialize;
+
+use crate::cli::{Cli, classify};
+use crate::term;
+
+pub const CLOUD: &str = "https://werbot.net";
+pub const TIMEOUT: Duration = Duration::from_secs(10 * 60);
+const WAIT_STEP: Duration = Duration::from_millis(25);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Phase {
+    Form,
+    Waiting,
+    Error,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Auth {
+    pub server: String,
+    pub phase: Phase,
+    pub url: Option<String>,
+    pub error: Option<String>,
+}
+
+impl Auth {
+    pub fn form(server: impl Into<String>) -> Self {
+        Self {
+            server: server.into(),
+            phase: Phase::Form,
+            url: None,
+            error: None,
+        }
+    }
+
+    pub fn waiting(server: String) -> Self {
+        Self {
+            server,
+            phase: Phase::Waiting,
+            url: None,
+            error: None,
+        }
+    }
+
+    pub fn fail(&mut self, error: impl Into<String>) {
+        self.phase = Phase::Error;
+        self.url = None;
+        self.error = Some(error.into());
+    }
+}
+
+pub fn normalize(input: &str) -> Result<String, String> {
+    let input = input.trim();
+    if input.is_empty() {
+        return Err("Enter a server URL".to_string());
+    }
+    let server = if input.contains("://") {
+        input.to_string()
+    } else {
+        format!("https://{input}")
+    };
+    let server = server.trim_end_matches('/').to_string();
+    if !term::valid_server(&server) || server.len() > 2048 {
+        return Err("Enter a server URL like https://werbot.net".to_string());
+    }
+    Ok(server)
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Event {
+    Url(String),
+    Done(Result<(), String>),
+}
+
+pub struct Job {
+    cancel: Sender<()>,
+    worker: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Drop for Job {
+    fn drop(&mut self) {
+        let _ = self.cancel.send(());
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
+        }
+    }
+}
+
+pub fn spawn<F>(cli: Cli, server: String, send: F) -> Job
+where
+    F: Fn(Event) + Send + Sync + 'static,
+{
+    spawn_with_timeout(cli, server, TIMEOUT, send)
+}
+
+fn spawn_with_timeout<F>(cli: Cli, server: String, timeout: Duration, send: F) -> Job
+where
+    F: Fn(Event) + Send + Sync + 'static,
+{
+    let (cancel, cancelled) = mpsc::channel();
+    let send = Arc::new(send);
+    let worker = std::thread::spawn(move || run(cli, server, cancelled, send, timeout));
+    Job {
+        cancel,
+        worker: Some(worker),
+    }
+}
+
+fn run<F>(cli: Cli, server: String, cancelled: Receiver<()>, send: Arc<F>, timeout: Duration)
+where
+    F: Fn(Event) + Send + Sync + 'static,
+{
+    let mut child = match cli
+        .command(Some(&server), &["login"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+    {
+        Ok(child) => child,
+        Err(err) => {
+            send(Event::Done(Err(format!(
+                "cannot start werbot login: {err}"
+            ))));
+            return;
+        }
+    };
+
+    if let Some(stdout) = child.stdout.take() {
+        let send = Arc::clone(&send);
+        std::thread::spawn(move || {
+            for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+                if let Some(url) = parse_sign_in(&line) {
+                    send(Event::Url(url));
+                }
+            }
+        });
+    }
+
+    let stderr = child.stderr.take().map(|mut pipe| {
+        std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            let _ = pipe.read_to_end(&mut buf);
+            buf
+        })
+    });
+
+    let deadline = Instant::now() + timeout;
+    let status = loop {
+        if cancelled.try_recv().is_ok() {
+            let _ = child.kill();
+            let _ = child.wait();
+            return;
+        }
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if Instant::now() >= deadline => {
+                let _ = child.kill();
+                let _ = child.wait();
+                send(Event::Done(Err("sign-in timed out".to_string())));
+                return;
+            }
+            Ok(None) => std::thread::sleep(WAIT_STEP),
+            Err(err) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                send(Event::Done(Err(err.to_string())));
+                return;
+            }
+        }
+    };
+
+    let stderr = stderr
+        .and_then(|reader| reader.join().ok())
+        .unwrap_or_default();
+    if status.success() {
+        send(Event::Done(Ok(())));
+    } else {
+        let message = classify(&String::from_utf8_lossy(&stderr)).to_string();
+        let message = if message.is_empty() {
+            "sign-in failed".to_string()
+        } else {
+            message
+        };
+        send(Event::Done(Err(message)));
+    }
+}
+
+pub fn parse_sign_in(line: &str) -> Option<String> {
+    let line = line.trim();
+    for prefix in [
+        "Opening the browser to log in: ",
+        "Open this URL in a browser: ",
+    ] {
+        if let Some(url) = line.strip_prefix(prefix) {
+            let url = url.trim();
+            if url.starts_with("https://") || url.starts_with("http://") {
+                return Some(url.to_string());
+            }
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+#[path = "login/tests.rs"]
+mod tests;

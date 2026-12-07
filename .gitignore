@@ -6,3 +6,10 @@
 CLAUDE.md
 graphify-out/
 /target
+/werbot-tray.app
+/werbot-tray_*.zip
+/werbot-tray_*.AppImage
+/AppDir/
+/werbot
+/werbot.exe
+/wix/

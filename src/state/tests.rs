@@ -1,0 +1,254 @@
+use serde_json::{Value, json};
+
+use super::*;
+use crate::cli::{Profile, Resource};
+use crate::config::Theme;
+use crate::poll::merge;
+use crate::setup::{Phase, WerbotView};
+use crate::tunnels::Tunnel;
+use crate::update::{UpdatePhase, UpdateView};
+
+fn meta() -> Meta {
+    Meta {
+        app_version: "0.1.0".into(),
+        werbot: WerbotView {
+            state: Phase::Ready,
+            path: Some("/opt/werbot".into()),
+            version: Some("werbot 1.1.1 (commit x)".into()),
+            message: None,
+        },
+        config_path: "/home/me/config.json".into(),
+        log_path: Some("/home/me/werbot-tray.log".into()),
+        logs: Vec::new(),
+        poll_seconds: 60,
+        theme: Theme::System,
+        terminal: None,
+        autostart: true,
+        autostart_available: true,
+        lightweight: false,
+        logging: true,
+        default_server: crate::login::CLOUD.into(),
+        auth: None,
+        app_update: UpdateView {
+            state: UpdatePhase::Idle,
+            version: None,
+            message: None,
+        },
+    }
+}
+
+fn profile(state: &str) -> Profile {
+    Profile {
+        server: "https://w.example.com".into(),
+        login: "alice".into(),
+        state: state.into(),
+        error: None,
+        organization: Some("acme".into()),
+        token_expires: Some("2026-12-04T12:00:00Z".into()),
+        certificate_expires: Some("2026-12-11T12:00:00Z".into()),
+    }
+}
+
+fn resource() -> Resource {
+    Resource {
+        name: "web".into(),
+        kinds: vec!["terminal".into(), "stream".into()],
+        access: "yes".into(),
+        requestable: false,
+        resource_type: Some("ssh".into()),
+        gateway: Some("gw.example.com:2222".into()),
+    }
+}
+
+fn ok_server() -> ServerState {
+    let p = profile("ok");
+    merge(None, &p, Ok(vec![resource()]), Ok(vec![]))
+}
+
+fn state_json(meta: Meta, snap: Snapshot, tunnels: Vec<Tunnel>) -> Value {
+    serde_json::to_value(build(meta, &snap, &tunnels)).unwrap()
+}
+
+#[test]
+fn serializes_camel_case_keys() {
+    let snap = Snapshot::from([("https://w.example.com".into(), ok_server())]);
+    let state = state_json(meta(), snap, vec![]);
+
+    assert_eq!(state["appVersion"], json!("0.1.0"));
+    assert_eq!(state["pollError"], Value::Null);
+    assert_eq!(state["pollSeconds"], json!(60));
+    assert_eq!(state["autostartAvailable"], json!(true));
+    assert_eq!(state["lightweight"], json!(false));
+    assert_eq!(state["logging"], json!(true));
+    assert_eq!(state["defaultServer"], json!(crate::login::CLOUD));
+    assert_eq!(state["auth"], Value::Null);
+    assert_eq!(state["werbot"]["state"], json!("ready"));
+    assert_eq!(state["werbot"]["path"], json!("/opt/werbot"));
+    assert_eq!(state["werbot"]["version"], json!("werbot 1.1.1 (commit x)"));
+    assert_eq!(state["werbot"]["message"], Value::Null);
+    let server = &state["servers"][0];
+    assert_eq!(server["tokenExpires"], json!("2026-12-04T12:00:00Z"));
+    assert_eq!(server["certificateExpires"], json!("2026-12-11T12:00:00Z"));
+    assert_eq!(server["toApprove"], json!([]));
+    assert_eq!(server["resources"][0]["type"], json!("ssh"));
+    assert_eq!(
+        server["resources"][0]["gateway"],
+        json!("gw.example.com:2222")
+    );
+    assert_eq!(
+        server["resources"][0]["actions"],
+        json!(["terminal", "connect"])
+    );
+}
+
+#[test]
+fn maps_server_states() {
+    let mut expired = ok_server();
+    expired.expired = true;
+    let mut failed = ok_server();
+    failed.error = Some("boom".into());
+
+    let snap = Snapshot::from([
+        ("https://a.example.com".into(), ok_server()),
+        ("https://b.example.com".into(), expired),
+        ("https://c.example.com".into(), failed),
+    ]);
+    let state = state_json(meta(), snap, vec![]);
+    let states: Vec<&str> = state["servers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|server| server["state"].as_str().unwrap())
+        .collect();
+    assert_eq!(states, ["ok", "expired", "error"]);
+    assert_eq!(state["servers"][0]["organization"], json!("acme"));
+}
+
+#[test]
+fn terminal_is_a_display_prefix() {
+    let mut base = meta();
+    base.terminal = Some(vec!["alacritty".into(), "-e".into()]);
+    let state = state_json(base, Snapshot::new(), vec![]);
+    assert_eq!(state["terminal"], json!("alacritty -e"));
+
+    assert_eq!(
+        state_json(meta(), Snapshot::new(), vec![])["terminal"],
+        Value::Null
+    );
+}
+
+#[test]
+fn marks_resources_with_running_tunnels() {
+    let snap = Snapshot::from([("https://w.example.com".into(), ok_server())]);
+    let tunnels = vec![Tunnel {
+        id: 1,
+        server: "https://w.example.com".into(),
+        resource: "web".into(),
+        addr: Some("127.0.0.1:3999".into()),
+    }];
+    let state = state_json(meta(), snap, tunnels);
+    assert_eq!(
+        state["servers"][0]["resources"][0]["connected"],
+        json!(true)
+    );
+}
+
+#[test]
+fn ignores_tunnels_on_other_servers() {
+    let snap = Snapshot::from([("https://w.example.com".into(), ok_server())]);
+    let tunnels = vec![Tunnel {
+        id: 1,
+        server: "https://other.example.com".into(),
+        resource: "web".into(),
+        addr: None,
+    }];
+    let state = state_json(meta(), snap, tunnels);
+    assert_eq!(
+        state["servers"][0]["resources"][0]["connected"],
+        json!(false)
+    );
+}
+
+#[test]
+fn ignores_tunnels_for_other_resources() {
+    let snap = Snapshot::from([("https://w.example.com".into(), ok_server())]);
+    let tunnels = vec![Tunnel {
+        id: 1,
+        server: "https://w.example.com".into(),
+        resource: "pg".into(),
+        addr: None,
+    }];
+    let state = state_json(meta(), snap, tunnels);
+    assert_eq!(
+        state["servers"][0]["resources"][0]["connected"],
+        json!(false)
+    );
+}
+
+#[test]
+fn tunnels_keep_null_addresses() {
+    let tunnels = vec![
+        Tunnel {
+            id: 1,
+            server: "https://w.example.com".into(),
+            resource: "pg".into(),
+            addr: None,
+        },
+        Tunnel {
+            id: 2,
+            server: "https://w.example.com".into(),
+            resource: "web".into(),
+            addr: Some("127.0.0.1:3999".into()),
+        },
+    ];
+    let state = state_json(meta(), Snapshot::new(), tunnels);
+    assert_eq!(state["tunnels"][0]["addr"], Value::Null);
+    assert_eq!(state["tunnels"][1]["addr"], json!("127.0.0.1:3999"));
+}
+
+#[test]
+fn empty_lists_serialize_as_arrays() {
+    let state = state_json(meta(), Snapshot::new(), vec![]);
+    assert_eq!(state["servers"], json!([]));
+    assert_eq!(state["tunnels"], json!([]));
+    assert_eq!(state["loading"], json!(false));
+    assert_eq!(state["refreshing"], json!(false));
+}
+
+#[test]
+fn theme_is_lowercase() {
+    let mut meta = meta();
+    meta.theme = Theme::Dark;
+    assert_eq!(
+        state_json(meta, Snapshot::new(), vec![])["theme"],
+        json!("dark")
+    );
+}
+
+#[test]
+fn serializes_logs() {
+    let mut meta = meta();
+    meta.log_path = Some("/tmp/werbot-tray.log".into());
+    meta.logs = vec![crate::log::Entry {
+        ts: 1_700_000_000,
+        level: crate::log::Level::Warn,
+        message: "poll failed".into(),
+    }];
+
+    let state = state_json(meta, Snapshot::new(), vec![]);
+    assert_eq!(state["logPath"], json!("/tmp/werbot-tray.log"));
+    assert_eq!(
+        state["logs"][0],
+        json!({"ts": 1_700_000_000, "level": "warn", "message": "poll failed"})
+    );
+}
+
+#[test]
+fn app_update_serializes_exactly_three_keys() {
+    let state = state_json(meta(), Snapshot::new(), vec![]);
+    let update = &state["appUpdate"];
+    assert_eq!(update["state"], json!("idle"));
+    assert_eq!(update["version"], Value::Null);
+    assert_eq!(update["message"], Value::Null);
+    assert_eq!(update.as_object().unwrap().len(), 3);
+}

@@ -1,0 +1,514 @@
+<!doctype html>
+<html lang="en" data-theme="system">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>werbot</title>
+    <link rel="stylesheet" href="base.css" />
+    <link rel="stylesheet" href="main.css" />
+  </head>
+  <body>
+    <div class="app">
+      <aside class="sidebar">
+        <div class="sidebar-brand">
+          <span class="brand-mark" aria-hidden="true"
+            ><span data-icon="brand"></span
+          ></span>
+          <span>werbot</span>
+        </div>
+        <nav class="nav" aria-label="Main">
+          <button
+            type="button"
+            class="nav-item"
+            data-page="servers"
+            aria-current="page"
+          >
+            <span class="nav-icon" data-icon="servers"></span>
+            Servers
+          </button>
+          <button type="button" class="nav-item" data-page="tunnels">
+            <span class="nav-icon" data-icon="tunnels"></span>
+            Tunnels
+            <span class="nav-count" id="tunnel-count" hidden></span>
+          </button>
+          <button type="button" class="nav-item" data-page="logs">
+            <span class="nav-icon" data-icon="logs"></span>
+            Logs
+          </button>
+        </nav>
+        <div class="sidebar-footer">
+          <button type="button" class="nav-item" data-page="settings">
+            <span class="nav-icon" data-icon="settings"></span>
+            Settings
+          </button>
+        </div>
+      </aside>
+
+      <main class="content">
+        <div
+          class="banner"
+          id="banner"
+          role="status"
+          aria-live="polite"
+          hidden
+        ></div>
+
+        <section class="page" data-page="servers">
+          <header class="page-header">
+            <div class="page-heading">
+              <span class="page-icon" aria-hidden="true">
+                <span data-icon="servers"></span>
+              </span>
+              <div class="page-heading-text">
+                <h1>Servers</h1>
+                <p class="page-subtitle" id="servers-subtitle">
+                  Loading servers…
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              class="btn btn-primary"
+              data-action="add_server"
+            >
+              <span data-icon="plus"></span>
+              Add server
+            </button>
+          </header>
+          <div class="server-list" id="server-list"></div>
+          <div class="empty" id="servers-empty" hidden>
+            <span class="empty-icon" aria-hidden="true">
+              <span data-icon="servers"></span>
+            </span>
+            <p class="empty-title">No servers yet</p>
+            <p class="muted">Add a server to get started.</p>
+            <button
+              type="button"
+              class="btn btn-primary"
+              data-action="add_server"
+            >
+              Add server
+            </button>
+          </div>
+        </section>
+
+        <section class="page" data-page="tunnels" hidden>
+          <header class="page-header">
+            <div class="page-heading">
+              <span class="page-icon" aria-hidden="true">
+                <span data-icon="tunnels"></span>
+              </span>
+              <div class="page-heading-text">
+                <h1>Tunnels</h1>
+                <p class="page-subtitle" id="tunnels-subtitle">
+                  No active tunnels
+                </p>
+              </div>
+            </div>
+          </header>
+          <div class="tunnel-list" id="tunnel-list"></div>
+          <div class="empty" id="tunnels-empty" hidden>
+            <span class="empty-icon" aria-hidden="true">
+              <span data-icon="tunnels"></span>
+            </span>
+            <p class="empty-title">No active tunnels</p>
+            <p class="muted">Start a tunnel from a server resource.</p>
+          </div>
+        </section>
+
+        <section class="page" data-page="logs" hidden>
+          <header class="page-header">
+            <div class="page-heading">
+              <span class="page-icon" aria-hidden="true">
+                <span data-icon="logs"></span>
+              </span>
+              <div class="page-heading-text">
+                <h1>Logs</h1>
+                <p class="page-subtitle">Recent app activity</p>
+              </div>
+            </div>
+            <div class="page-actions">
+              <button type="button" class="btn" data-action="copy_logs">
+                <span data-icon="copy"></span>
+                Copy
+              </button>
+              <button type="button" class="btn" data-action="clear_logs">
+                <span data-icon="clear"></span>
+                Clear
+              </button>
+            </div>
+          </header>
+          <div class="log-list" id="log-list"></div>
+          <div class="empty" id="logs-empty" hidden>
+            <span class="empty-icon" aria-hidden="true">
+              <span data-icon="logs"></span>
+            </span>
+            <p class="empty-title">No log entries yet</p>
+            <p class="muted">Activity will appear here.</p>
+          </div>
+        </section>
+
+        <section class="page" data-page="settings" hidden>
+          <header class="page-header">
+            <div class="page-heading">
+              <span class="page-icon" aria-hidden="true">
+                <span data-icon="settings"></span>
+              </span>
+              <div class="page-heading-text">
+                <h1>Settings</h1>
+                <p class="page-subtitle">Theme, behavior and local paths</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              class="icon-btn"
+              id="refresh"
+              data-action="refresh"
+              aria-label="Refresh"
+              title="Refresh"
+            >
+              <span data-icon="refresh"></span>
+            </button>
+          </header>
+
+          <section class="settings-group">
+            <h2 class="settings-group-title">Appearance</h2>
+            <div class="card settings-card">
+              <div class="setting-row">
+                <div class="setting-label">
+                  <span>Theme</span>
+                  <span class="muted">Applied immediately</span>
+                </div>
+                <div class="setting-control">
+                  <div
+                    class="segmented"
+                    id="theme-select"
+                    role="radiogroup"
+                    aria-label="Theme"
+                  >
+                    <label class="segment">
+                      <input type="radio" name="theme" value="system" />
+                      <span>System</span>
+                    </label>
+                    <label class="segment">
+                      <input type="radio" name="theme" value="light" />
+                      <span>Light</span>
+                    </label>
+                    <label class="segment">
+                      <input type="radio" name="theme" value="dark" />
+                      <span>Dark</span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-label">
+                  <span>Lightweight mode</span>
+                  <span class="muted">
+                    Close the main window and unload the tray panel; polling and
+                    tunnels continue
+                  </span>
+                </div>
+                <div class="setting-control">
+                  <label class="switch">
+                    <input
+                      type="checkbox"
+                      id="lightweight"
+                      role="switch"
+                      aria-label="Lightweight mode"
+                    />
+                    <span class="switch-track" aria-hidden="true"></span>
+                  </label>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="settings-group">
+            <h2 class="settings-group-title">Behavior</h2>
+            <div class="card settings-card">
+              <div class="setting-row">
+                <div class="setting-label">
+                  <span>Poll interval</span>
+                  <span class="muted">10–3600 seconds</span>
+                </div>
+                <div class="setting-control">
+                  <input
+                    type="number"
+                    class="input"
+                    id="poll-seconds"
+                    min="10"
+                    max="3600"
+                    step="1"
+                    aria-label="Poll interval in seconds"
+                  />
+                  <button
+                    type="button"
+                    class="btn"
+                    id="poll-save"
+                    data-action="save_poll"
+                  >
+                    Save
+                  </button>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-label">
+                  <span>Start at login</span>
+                  <span class="muted" id="autostart-note"></span>
+                </div>
+                <div class="setting-control">
+                  <label class="switch">
+                    <input
+                      type="checkbox"
+                      id="autostart"
+                      role="switch"
+                      aria-label="Start at login"
+                    />
+                    <span class="switch-track" aria-hidden="true"></span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-label">
+                  <span>Logging</span>
+                  <span class="muted">Record app activity to the log file</span>
+                </div>
+                <div class="setting-control">
+                  <label class="switch">
+                    <input
+                      type="checkbox"
+                      id="logging"
+                      role="switch"
+                      aria-label="Logging"
+                    />
+                    <span class="switch-track" aria-hidden="true"></span>
+                  </label>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="settings-group">
+            <h2 class="settings-group-title">Paths</h2>
+            <div class="card settings-card">
+              <div class="setting-row">
+                <span class="setting-label">werbot</span>
+                <code class="path" id="werbot-path"></code>
+                <button
+                  type="button"
+                  class="icon-btn path-copy"
+                  data-action="copy_path"
+                  data-which="werbot"
+                  aria-label="Copy werbot path"
+                  title="Copy werbot path"
+                >
+                  <span data-icon="copy"></span>
+                </button>
+              </div>
+              <div class="setting-row">
+                <span class="setting-label">Config</span>
+                <code class="path" id="config-path"></code>
+                <button
+                  type="button"
+                  class="icon-btn path-copy"
+                  data-action="copy_path"
+                  data-which="config"
+                  aria-label="Copy config path"
+                  title="Copy config path"
+                >
+                  <span data-icon="copy"></span>
+                </button>
+              </div>
+              <div class="setting-row">
+                <span class="setting-label">Log file</span>
+                <code class="path" id="log-path"></code>
+                <button
+                  type="button"
+                  class="icon-btn path-copy"
+                  data-action="copy_path"
+                  data-which="logs"
+                  aria-label="Copy log path"
+                  title="Copy log path"
+                >
+                  <span data-icon="copy"></span>
+                </button>
+              </div>
+              <div class="setting-row">
+                <span class="setting-label">Terminal</span>
+                <span class="setting-value" id="terminal"></span>
+              </div>
+              <div class="setting-row">
+                <div class="setting-label">
+                  <span>Default server</span>
+                  <span class="muted">Pre-filled when adding a server</span>
+                </div>
+                <span class="setting-value" id="default-server"></span>
+                <button
+                  type="button"
+                  class="btn"
+                  data-action="reset_default_server"
+                >
+                  Use werbot Cloud
+                </button>
+              </div>
+              <div class="setting-row">
+                <span class="setting-label">App version</span>
+                <span class="setting-value" id="settings-app-version"></span>
+              </div>
+              <div class="setting-row">
+                <span class="setting-label">Updates</span>
+                <span
+                  class="setting-value"
+                  id="settings-update-status"
+                  role="status"
+                  aria-live="polite"
+                  tabindex="-1"
+                ></span>
+                <div class="setting-control">
+                  <button
+                    type="button"
+                    class="btn"
+                    id="settings-update-check"
+                    data-action="check_app_update"
+                  >
+                    <span data-icon="refresh"></span><span>Check for updates</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="btn"
+                    id="settings-update-download"
+                    data-action="download_app_update"
+                    hidden
+                  >
+                    <span data-icon="refresh"></span><span>Download update</span>
+                  </button>
+                </div>
+              </div>
+              <div class="setting-row">
+                <span class="setting-label">werbot version</span>
+                <span class="setting-value" id="werbot-version"></span>
+              </div>
+            </div>
+          </section>
+        </section>
+
+        <section class="page setup-page" id="setup" hidden>
+          <header class="page-header">
+            <div class="page-heading">
+              <span class="page-icon" aria-hidden="true">
+                <span data-icon="servers"></span>
+              </span>
+              <div class="page-heading-text">
+                <h1 id="setup-title">Set up werbot</h1>
+                <p class="page-subtitle" id="setup-message"></p>
+              </div>
+            </div>
+          </header>
+          <div class="card setup-card">
+            <div class="setup-status">
+              <span class="setup-spinner" id="setup-spinner" aria-hidden="true">
+                <span data-icon="refresh"></span>
+              </span>
+              <div class="setup-status-text">
+                <p class="setup-status-title" id="setup-status-title"></p>
+                <p class="muted" id="setup-path"></p>
+                <p class="muted" id="setup-version"></p>
+              </div>
+            </div>
+            <div class="setup-actions">
+              <button
+                type="button"
+                class="btn btn-primary"
+                id="setup-download"
+                data-action="download_werbot"
+              >
+                Download werbot
+              </button>
+              <button type="button" class="btn" data-action="open_releases">
+                Open GitHub releases
+              </button>
+              <button type="button" class="btn btn-ghost" data-action="refresh">
+                Retry
+              </button>
+            </div>
+            <p class="callout" id="setup-error" role="alert" hidden></p>
+          </div>
+          <p class="muted setup-note">
+            The CLI is downloaded from the official GitHub releases and verified
+            with SHA-256.
+          </p>
+        </section>
+      </main>
+    </div>
+
+    <div class="modal-backdrop" id="login-backdrop" hidden>
+      <div
+        class="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="login-title"
+      >
+        <h2 class="modal-title" id="login-title">Add server</h2>
+        <p class="muted">
+          Sign in to werbot Cloud or your self-hosted server. The browser opens
+          for authorization; werbot never sees your password.
+        </p>
+        <label class="modal-field">
+          <span>Server URL</span>
+          <input
+            class="input"
+            id="login-server"
+            type="url"
+            spellcheck="false"
+            autocomplete="off"
+            placeholder="https://werbot.net"
+          />
+        </label>
+        <p class="modal-error" id="login-error" role="alert" hidden></p>
+        <p class="modal-wait" id="login-wait" hidden>
+          <span class="modal-spinner" aria-hidden="true"></span>
+          Waiting for sign-in in your browser…
+        </p>
+        <div class="modal-actions">
+          <button
+            type="button"
+            class="btn"
+            id="login-cancel"
+            data-action="cancel_login"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            class="btn"
+            id="login-open-url"
+            data-action="open_login_url"
+            hidden
+          >
+            Open sign-in page
+          </button>
+          <button
+            type="button"
+            class="btn btn-primary"
+            id="login-continue"
+            data-action="login"
+          >
+            Continue
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script type="module" src="main.js"></script>
+  </body>
+</html>

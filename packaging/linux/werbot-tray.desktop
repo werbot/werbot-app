@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=werbot
+Comment=werbot tray
+Exec=werbot-tray
+Icon=werbot-tray
+Terminal=false
+Categories=Network;Utility;
+StartupNotify=false

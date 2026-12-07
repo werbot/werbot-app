@@ -1,0 +1,174 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)
+            if [ "$draft" != "true" ]; then
+              echo "release $GITHUB_REF_NAME is already published; use a new tag" >&2
+              exit 1
+            fi
+          else
+            gh release create "$GITHUB_REF_NAME" --draft --title "$GITHUB_REF_NAME" --notes ""
+          fi
+
+  macos:
+    needs: release
+    runs-on: macos-latest
+    env:
+      APPLE_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
+      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - name: Import signing certificate
+        if: env.APPLE_CERTIFICATE_P12_BASE64 != ''
+        run: |
+          set -euo pipefail
+          echo "$APPLE_CERTIFICATE_P12_BASE64" | base64 --decode > certificate.p12
+          security create-keychain -p actions build.keychain
+          security default-keychain -s build.keychain
+          security unlock-keychain -p actions build.keychain
+          security import certificate.p12 -k build.keychain -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -k actions build.keychain
+      - name: Set package version
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          sed -i '' "s/^version = \".*\"/version = \"$version\"/" Cargo.toml
+          grep -Fq "version = \"$version\"" Cargo.toml
+      - name: Bundle
+        run: bash packaging/macos/bundle.sh "${GITHUB_REF_NAME#v}"
+      - name: Upload zip
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" "werbot-tray_${GITHUB_REF_NAME#v}_macos_universal.zip" --clobber
+
+  windows:
+    needs: release
+    runs-on: windows-latest
+    env:
+      WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+      WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set package version
+        shell: pwsh
+        run: |
+          $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          (Get-Content Cargo.toml) -replace '^version = ".*"$', ('version = "' + $version + '"') | Set-Content Cargo.toml
+          if (-not (Select-String -Path Cargo.toml -SimpleMatch -Quiet ('version = "' + $version + '"'))) {
+            throw "Cargo.toml is not pinned to version $version"
+          }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install cargo-wix
+        run: cargo install cargo-wix --locked
+      - name: Build MSI
+        run: |
+          mkdir wix
+          copy packaging\windows\main.wxs wix\main.wxs
+          copy packaging\windows\werbot-tray.ico wix\werbot-tray.ico
+          cargo wix --nocapture
+      - name: Sign MSI
+        if: env.WINDOWS_CERT_PFX_BASE64 != ''
+        shell: pwsh
+        run: |
+          [IO.File]::WriteAllBytes("$PWD\certificate.pfx", [Convert]::FromBase64String($env.WINDOWS_CERT_PFX_BASE64))
+          $msi = (Get-ChildItem target\wix\*.msi | Select-Object -First 1).FullName
+          signtool sign /f certificate.pfx /p $env:WINDOWS_CERT_PASSWORD /tr http://timestamp.digicert.com /td sha256 $msi
+      - name: Rename MSI
+        shell: pwsh
+        run: |
+          $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          $msi = (Get-ChildItem target\wix\*.msi | Select-Object -First 1).FullName
+          Move-Item $msi "werbot-tray_${version}_windows_x64.msi"
+      - name: Upload MSI
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$env:GITHUB_REF_NAME" "werbot-tray_$($env:GITHUB_REF_NAME.TrimStart('v'))_windows_x64.msi" --clobber
+
+  linux:
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set package version
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          sed -i "s/^version = \".*\"/version = \"$version\"/" Cargo.toml
+          grep -Fq "version = \"$version\"" Cargo.toml
+      - name: Install Linux dependencies
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libjavascriptcoregtk-4.1-dev libsoup-3.0-dev libssl-dev pkg-config
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install packagers
+        run: |
+          cargo install cargo-deb --locked
+          curl -fsSL https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage -o /tmp/appimagetool
+          chmod +x /tmp/appimagetool
+      - name: Build packages
+        env:
+          APPIMAGETOOL: /tmp/appimagetool
+        run: |
+          cargo build --release
+          cargo deb
+          bash packaging/linux/appimage.sh "${GITHUB_REF_NAME#v}"
+      - name: Rename deb
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          (cd target/debian && mv ./*.deb "../../werbot-tray_${version}_linux_amd64.deb")
+      - name: Upload packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" "werbot-tray_${GITHUB_REF_NAME#v}_linux_amd64.deb" "werbot-tray_${GITHUB_REF_NAME#v}_linux_amd64.AppImage" --clobber
+
+  checksums:
+    needs: [macos, windows, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=${GITHUB_REF_NAME#v}
+          gh release download "$GITHUB_REF_NAME" --dir dist --pattern 'werbot-tray_*'
+          for name in \
+            "werbot-tray_${version}_macos_universal.zip" \
+            "werbot-tray_${version}_windows_x64.msi" \
+            "werbot-tray_${version}_linux_amd64.deb" \
+            "werbot-tray_${version}_linux_amd64.AppImage"; do
+            test -f "dist/$name"
+          done
+          (cd dist && sha256sum werbot-tray_* > checksums.txt)
+          gh release upload "$GITHUB_REF_NAME" dist/checksums.txt --clobber
+          gh release edit "$GITHUB_REF_NAME" --draft=false

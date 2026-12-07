@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en" data-theme="system">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>werbot</title>
+    <link rel="stylesheet" href="base.css" />
+    <link rel="stylesheet" href="panel.css" />
+  </head>
+  <body>
+    <div class="panel" id="panel">
+      <header class="panel-header">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true"
+            ><span data-icon="brand"></span
+          ></span>
+          <span class="brand-name">werbot</span>
+        </div>
+        <div class="header-actions">
+          <button
+            type="button"
+            class="icon-btn"
+            data-action="refresh"
+            aria-label="Refresh"
+            title="Refresh"
+          >
+            <span data-icon="refresh" aria-hidden="true"></span>
+          </button>
+          <button
+            type="button"
+            class="icon-btn"
+            data-action="open_main"
+            data-page="settings"
+            aria-label="Settings"
+            title="Settings"
+          >
+            <span data-icon="settings" aria-hidden="true"></span>
+          </button>
+        </div>
+      </header>
+
+      <div class="search-row" id="search-row">
+        <div class="search-wrap">
+          <span class="search-icon" data-icon="search" aria-hidden="true"></span>
+          <input
+            id="search"
+            class="search"
+            type="search"
+            placeholder="Search resources…"
+            aria-label="Search resources"
+            autocomplete="off"
+            spellcheck="false"
+          />
+        </div>
+      </div>
+
+      <div class="tabs" id="tabs" role="tablist" aria-label="Quick access">
+        <button
+          type="button"
+          class="tab"
+          id="tab-servers"
+          role="tab"
+          aria-selected="true"
+          aria-controls="servers-panel"
+          data-tab="servers"
+          data-key="tab|servers"
+          data-nav
+        >
+          Servers
+        </button>
+        <button
+          type="button"
+          class="tab"
+          id="tab-tunnels"
+          role="tab"
+          aria-selected="false"
+          aria-controls="tunnels-panel"
+          data-tab="tunnels"
+          data-key="tab|tunnels"
+          data-nav
+        >
+          Tunnels
+          <span class="tab-count" id="tunnel-count" hidden></span>
+        </button>
+      </div>
+
+      <div class="panel-body" id="panel-body">
+        <div
+          class="banner"
+          id="banner"
+          role="status"
+          aria-live="polite"
+          hidden
+        ></div>
+
+        <section
+          class="tab-panel"
+          id="servers-panel"
+          role="tabpanel"
+          aria-labelledby="tab-servers"
+        >
+          <ul class="server-list" id="server-list"></ul>
+          <p class="panel-hint" id="servers-hint">
+            Manage servers and accounts in the werbot window.
+          </p>
+          <div class="empty" id="empty" hidden>
+            <span class="empty-icon" aria-hidden="true">
+              <span data-icon="servers"></span>
+            </span>
+            <p class="empty-title" id="empty-title"></p>
+            <p class="muted" id="empty-text"></p>
+            <button
+              type="button"
+              class="btn btn-primary"
+              id="empty-action"
+              data-action="open_main"
+              data-page="servers"
+              data-nav
+              hidden
+            >
+              Open werbot
+            </button>
+          </div>
+        </section>
+
+        <section
+          class="tab-panel"
+          id="tunnels-panel"
+          role="tabpanel"
+          aria-labelledby="tab-tunnels"
+          hidden
+        >
+          <ul class="tunnel-list" id="tunnel-list"></ul>
+          <div class="empty" id="tunnels-empty" hidden>
+            <span class="empty-icon" aria-hidden="true">
+              <span data-icon="tunnels"></span>
+            </span>
+            <p class="empty-title" id="tunnels-empty-title"></p>
+            <p class="muted" id="tunnels-empty-text"></p>
+          </div>
+        </section>
+      </div>
+
+      <div class="panel-switch">
+        <span class="panel-switch-label">Lightweight mode</span>
+        <button
+          type="button"
+          class="switch"
+          id="lightweight-toggle"
+          role="switch"
+          aria-checked="false"
+          aria-label="Lightweight mode"
+          title="Close the main window and unload the tray panel; polling and tunnels continue"
+          data-action="set_lightweight"
+        >
+          <span class="switch-thumb"></span>
+        </button>
+      </div>
+
+      <footer class="panel-footer">
+        <span class="spacer"></span>
+        <button
+          type="button"
+          class="btn btn-ghost"
+          data-action="open_main"
+          data-page="servers"
+          data-nav
+        >
+          Open werbot
+        </button>
+        <button type="button" class="btn btn-ghost" data-action="quit" data-nav>
+          Quit
+        </button>
+      </footer>
+
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    </div>
+
+    <script type="module" src="panel.js"></script>
+  </body>
+</html>

@@ -1,0 +1,328 @@
+use serde_json::json;
+
+use super::*;
+use crate::action::{CopyPath, Page};
+use crate::cli::Resource;
+use crate::config::Theme;
+use crate::poll::ServerState;
+
+fn server(state: &str) -> ServerState {
+    ServerState {
+        login: "alice".into(),
+        organization: None,
+        token_expires: None,
+        certificate_expires: None,
+        expired: state == "expired",
+        error: (state == "error").then(|| "boom".into()),
+        resources: vec![
+            Resource {
+                name: "web".into(),
+                kinds: vec!["terminal".into(), "stream".into()],
+                access: "yes".into(),
+                requestable: false,
+                resource_type: None,
+                gateway: None,
+            },
+            Resource {
+                name: "db".into(),
+                kinds: vec!["terminal".into()],
+                access: "yes".into(),
+                requestable: false,
+                resource_type: None,
+                gateway: None,
+            },
+            Resource {
+                name: "api".into(),
+                kinds: vec![],
+                access: "request".into(),
+                requestable: true,
+                resource_type: None,
+                gateway: None,
+            },
+        ],
+        to_approve: vec![],
+    }
+}
+
+fn snapshot(state: &str) -> Snapshot {
+    Snapshot::from([("https://w.example.com".into(), server(state))])
+}
+
+fn tunnel(id: u64, addr: Option<&str>) -> Tunnel {
+    Tunnel {
+        id,
+        server: "https://w.example.com".into(),
+        resource: "web".into(),
+        addr: addr.map(str::to_string),
+    }
+}
+
+#[test]
+fn decodes_every_action() {
+    let cases = [
+        (
+            json!({"type":"open_terminal","server":"https://w.example.com","resource":"web"}),
+            Action::OpenTerminal {
+                server: "https://w.example.com".into(),
+                resource: "web".into(),
+            },
+        ),
+        (
+            json!({"type":"connect","server":"https://w.example.com","resource":"web"}),
+            Action::Connect {
+                server: "https://w.example.com".into(),
+                resource: "web".into(),
+            },
+        ),
+        (
+            json!({"type":"request_access","server":"https://w.example.com","resource":"api"}),
+            Action::RequestAccess {
+                server: "https://w.example.com".into(),
+                resource: "api".into(),
+            },
+        ),
+        (
+            json!({"type":"copy_address","id":1}),
+            Action::CopyAddress { id: 1 },
+        ),
+        (
+            json!({"type":"stop_tunnel","id":1}),
+            Action::StopTunnel { id: 1 },
+        ),
+        (
+            json!({"type":"copy_server_url","server":"https://w.example.com"}),
+            Action::CopyServerUrl {
+                server: "https://w.example.com".into(),
+            },
+        ),
+        (
+            json!({"type":"open_requests","server":"https://w.example.com"}),
+            Action::OpenRequests {
+                server: "https://w.example.com".into(),
+            },
+        ),
+        (
+            json!({"type":"relogin","server":"https://w.example.com"}),
+            Action::Relogin {
+                server: "https://w.example.com".into(),
+            },
+        ),
+        (
+            json!({"type":"logout","server":"https://w.example.com"}),
+            Action::Logout {
+                server: "https://w.example.com".into(),
+            },
+        ),
+        (
+            json!({"type":"copy_path","which":"werbot"}),
+            Action::CopyPath {
+                which: CopyPath::Werbot,
+            },
+        ),
+        (
+            json!({"type":"copy_path","which":"logs"}),
+            Action::CopyPath {
+                which: CopyPath::Logs,
+            },
+        ),
+        (json!({"type":"copy_logs"}), Action::CopyLogs),
+        (json!({"type":"clear_logs"}), Action::ClearLogs),
+        (json!({"type":"add_server"}), Action::AddServer),
+        (
+            json!({"type":"login","server":"https://self.example.com"}),
+            Action::Login {
+                server: "https://self.example.com".into(),
+            },
+        ),
+        (json!({"type":"cancel_login"}), Action::CancelLogin),
+        (json!({"type":"open_login_url"}), Action::OpenLoginUrl),
+        (
+            json!({"type":"reset_default_server"}),
+            Action::ResetDefaultServer,
+        ),
+        (json!({"type":"refresh"}), Action::Refresh),
+        (json!({"type":"hide_panel"}), Action::HidePanel),
+        (json!({"type":"quit"}), Action::Quit),
+        (
+            json!({"type":"set_autostart","enabled":true}),
+            Action::SetAutostart { enabled: true },
+        ),
+        (
+            json!({"type":"set_lightweight","enabled":true}),
+            Action::SetLightweight { enabled: true },
+        ),
+        (
+            json!({"type":"set_logging","enabled":false}),
+            Action::SetLogging { enabled: false },
+        ),
+        (
+            json!({"type":"set_poll_seconds","value":120}),
+            Action::SetPollSeconds { value: 120 },
+        ),
+        (
+            json!({"type":"set_theme","value":"dark"}),
+            Action::SetTheme { value: Theme::Dark },
+        ),
+        (
+            json!({"type":"open_main","page":"settings"}),
+            Action::OpenMain {
+                page: Page::Settings,
+            },
+        ),
+    ];
+    for (body, expected) in cases {
+        assert_eq!(
+            decode(&body.to_string()).unwrap(),
+            Message::Action(expected),
+            "{body}"
+        );
+    }
+}
+
+#[test]
+fn decodes_control_messages() {
+    assert_eq!(decode(r#"{"type":"ready"}"#).unwrap(), Message::Ready);
+    assert_eq!(
+        decode(r#"{"type":"resize","height":320}"#).unwrap(),
+        Message::Resize { height: 320 }
+    );
+}
+
+#[test]
+fn rejects_unknown_type() {
+    assert!(decode(r#"{"type":"nope"}"#).is_err());
+}
+
+#[test]
+fn rejects_unknown_or_missing_fields() {
+    assert!(decode(r#"{"type":"quit","extra":1}"#).is_err());
+    assert!(decode(r#"{"type":"ready","extra":1}"#).is_err());
+    assert!(decode(r#"{"type":"resize","height":300,"extra":1}"#).is_err());
+    assert!(decode(r#"{"type":"open_main","page":"nope"}"#).is_err());
+    assert!(decode(r#"{"type":"set_theme","value":"sepia"}"#).is_err());
+    assert!(decode(r#"{"type":"quit"#).is_err());
+    assert!(decode(r#"[]"#).is_err());
+}
+
+#[test]
+fn enforces_resize_bounds() {
+    assert!(decode(r#"{"type":"resize","height":180}"#).is_ok());
+    assert!(decode(r#"{"type":"resize","height":620}"#).is_ok());
+    assert!(decode(r#"{"type":"resize","height":179}"#).is_err());
+    assert!(decode(r#"{"type":"resize","height":621}"#).is_err());
+}
+
+#[test]
+fn enforces_poll_bounds() {
+    let snap = snapshot("ok");
+    for value in [10, 3600] {
+        assert!(authorize(Action::SetPollSeconds { value }, &snap, &[]).is_ok());
+    }
+    for value in [9, 3601] {
+        assert!(authorize(Action::SetPollSeconds { value }, &snap, &[]).is_err());
+    }
+}
+
+#[test]
+fn accepts_tunnels_and_resources_that_exist() {
+    let snap = snapshot("ok");
+    let tunnels = [tunnel(1, Some("127.0.0.1:3999")), tunnel(2, None)];
+
+    for action in [
+        Action::OpenTerminal {
+            server: "https://w.example.com".into(),
+            resource: "web".into(),
+        },
+        Action::Connect {
+            server: "https://w.example.com".into(),
+            resource: "web".into(),
+        },
+        Action::RequestAccess {
+            server: "https://w.example.com".into(),
+            resource: "api".into(),
+        },
+        Action::CopyServerUrl {
+            server: "https://w.example.com".into(),
+        },
+        Action::Relogin {
+            server: "https://w.example.com".into(),
+        },
+        Action::Logout {
+            server: "https://w.example.com".into(),
+        },
+        Action::CancelLogin,
+        Action::OpenLoginUrl,
+        Action::ResetDefaultServer,
+        Action::Login {
+            server: "https://self.example.com".into(),
+        },
+        Action::OpenRequests {
+            server: "https://w.example.com".into(),
+        },
+        Action::CopyAddress { id: 1 },
+        Action::StopTunnel { id: 2 },
+    ] {
+        assert_eq!(authorize(action.clone(), &snap, &tunnels).unwrap(), action);
+    }
+}
+
+#[test]
+fn rejects_connect_on_terminal_only_resource() {
+    let snap = snapshot("ok");
+    assert!(
+        authorize(
+            Action::Connect {
+                server: "https://w.example.com".into(),
+                resource: "db".into(),
+            },
+            &snap,
+            &[]
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn rejects_unavailable_server_states() {
+    for state in ["expired", "error"] {
+        let snap = snapshot(state);
+        assert!(
+            authorize(
+                Action::OpenTerminal {
+                    server: "https://w.example.com".into(),
+                    resource: "web".into(),
+                },
+                &snap,
+                &[]
+            )
+            .is_err()
+        );
+    }
+}
+
+#[test]
+fn rejects_unknown_targets() {
+    let snap = snapshot("ok");
+    let tunnels = [tunnel(1, Some("127.0.0.1:3999")), tunnel(2, None)];
+    for action in [
+        Action::OpenTerminal {
+            server: "https://other.example.com".into(),
+            resource: "web".into(),
+        },
+        Action::OpenTerminal {
+            server: "https://w.example.com".into(),
+            resource: "missing".into(),
+        },
+        Action::CopyServerUrl {
+            server: "https://other.example.com".into(),
+        },
+        Action::StopTunnel { id: 9 },
+        Action::CopyAddress { id: 9 },
+        Action::CopyAddress { id: 2 },
+    ] {
+        assert!(
+            authorize(action.clone(), &snap, &tunnels).is_err(),
+            "{action:?}"
+        );
+    }
+}

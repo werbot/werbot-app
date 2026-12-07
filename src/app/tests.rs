@@ -1,0 +1,878 @@
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, channel};
+use std::time::Duration;
+
+use super::*;
+use crate::action::{Action, Page};
+use crate::config::{self, Theme};
+use crate::detect::DetectPlan;
+use crate::poll::{PollCommand, PollUpdate, ServerState, Snapshot};
+use crate::setup::{DetectError, Detected, Phase, Setup, SetupEvent};
+
+fn temp(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("werbot-tray-app-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn app(name: &str) -> (App, Receiver<PollCommand>, PathBuf) {
+    let dir = temp(name);
+    let setup = Setup::found(Detected {
+        path: dir.join("werbot"),
+        version: "werbot 1.1.1 (commit x)".into(),
+    });
+    build(dir, setup)
+}
+
+fn detecting(name: &str) -> (App, Receiver<PollCommand>, PathBuf) {
+    build(temp(name), Setup::detecting())
+}
+
+fn build(dir: PathBuf, setup: Setup) -> (App, Receiver<PollCommand>, PathBuf) {
+    let cfg = Config {
+        werbot_path: Some(dir.join("werbot")),
+        terminal: None,
+        poll_seconds: 60,
+        theme: Theme::System,
+        lightweight: false,
+        logging: true,
+        default_server: crate::login::CLOUD.into(),
+    };
+    let plan = DetectPlan {
+        explicit: Some(dir.join("werbot")),
+        sidecar: dir.join("werbot"),
+        install_dir: dir.join("bin"),
+        path_var: None,
+        platform_dirs: Vec::new(),
+    };
+    let (commands, rx) = channel();
+    let send: Arc<dyn Fn(UserEvent) + Send + Sync> = Arc::new(|_| {});
+    let app = App::new(
+        dir.clone(),
+        cfg,
+        setup,
+        plan,
+        Tunnels::new(|_| {}),
+        commands,
+        send,
+        None,
+    );
+    (app, rx, dir)
+}
+
+fn snapshot() -> Snapshot {
+    Snapshot::from([("https://w.example.com".into(), ServerState::default())])
+}
+
+fn ok_update() -> PollUpdate {
+    Ok((snapshot(), Vec::new()))
+}
+
+#[test]
+fn poll_error_clears_loading_and_refreshing() {
+    let (mut app, _, _) = app("poll-error");
+    assert!(app.state().loading);
+
+    app.dispatch(Action::Refresh).unwrap();
+    assert!(app.state().refreshing);
+
+    app.poll(Err("boom".into()));
+    let state = app.state();
+    assert!(!state.loading);
+    assert!(!state.refreshing);
+    assert_eq!(state.poll_error.as_deref(), Some("boom"));
+    assert!(state.servers.is_empty());
+}
+
+#[test]
+fn success_clears_poll_error() {
+    let (mut app, _, _) = app("poll-success");
+    app.poll(Err("boom".into()));
+    app.poll(ok_update());
+
+    let state = app.state();
+    assert!(!state.loading);
+    assert_eq!(state.poll_error, None);
+    assert_eq!(state.servers.len(), 1);
+}
+
+#[test]
+fn refresh_requests_wake() {
+    let (mut app, rx, _) = app("refresh");
+    assert_eq!(app.dispatch(Action::Refresh).unwrap(), Outcome::State);
+    assert_eq!(
+        rx.recv_timeout(Duration::from_secs(1)).unwrap(),
+        PollCommand::Wake
+    );
+    assert!(app.state().refreshing);
+}
+
+#[test]
+fn set_poll_seconds_saves_and_reschedules() {
+    let (mut app, rx, dir) = app("poll-save");
+    assert_eq!(
+        app.dispatch(Action::SetPollSeconds { value: 120 }).unwrap(),
+        Outcome::State
+    );
+    assert_eq!(
+        rx.recv_timeout(Duration::from_secs(1)).unwrap(),
+        PollCommand::SetInterval(Duration::from_secs(120))
+    );
+    assert_eq!(app.state().poll_seconds, 120);
+    assert_eq!(config::load(&dir).unwrap().poll_seconds, 120);
+}
+
+#[test]
+fn invalid_poll_seconds_is_rejected() {
+    let (mut app, _, _) = app("poll-invalid");
+    assert!(app.dispatch(Action::SetPollSeconds { value: 9 }).is_err());
+    assert_eq!(app.state().poll_seconds, 60);
+}
+
+#[test]
+fn theme_saves() {
+    let (mut app, _, dir) = app("theme-save");
+    assert_eq!(
+        app.dispatch(Action::SetTheme { value: Theme::Dark })
+            .unwrap(),
+        Outcome::State
+    );
+    assert_eq!(app.state().theme, Theme::Dark);
+    assert_eq!(config::load(&dir).unwrap().theme, Theme::Dark);
+}
+
+#[test]
+fn save_failure_keeps_old_poll() {
+    let (mut app, rx, dir) = app("poll-save-failure");
+    std::fs::create_dir_all(dir.join("config.json.tmp")).unwrap();
+
+    assert_eq!(
+        app.dispatch(Action::SetPollSeconds { value: 120 }).unwrap(),
+        Outcome::State
+    );
+    assert_eq!(app.state().poll_seconds, 60);
+    assert!(rx.try_recv().is_err());
+}
+
+#[test]
+fn theme_save_failure_keeps_old_theme() {
+    let (mut app, _, dir) = app("theme-save-failure");
+    std::fs::create_dir_all(dir.join("config.json.tmp")).unwrap();
+
+    assert_eq!(
+        app.dispatch(Action::SetTheme { value: Theme::Dark })
+            .unwrap(),
+        Outcome::State
+    );
+    assert_eq!(app.state().theme, Theme::System);
+}
+
+#[test]
+fn quit_returns_quit() {
+    let (mut app, _, _) = app("quit");
+    assert_eq!(app.dispatch(Action::Quit).unwrap(), Outcome::Quit);
+}
+
+#[test]
+fn clear_logs_returns_state() {
+    let (mut app, _, _) = app("clear-logs");
+    assert_eq!(app.dispatch(Action::ClearLogs).unwrap(), Outcome::State);
+}
+
+#[test]
+fn lightweight_setting_saves() {
+    let (mut app, _, dir) = app("lightweight");
+    assert!(!app.lightweight());
+
+    assert!(app.set_lightweight(true));
+    assert!(app.lightweight());
+    assert!(config::load(&dir).unwrap().lightweight);
+
+    assert!(!app.set_lightweight(false));
+    assert!(!app.lightweight());
+    assert!(!config::load(&dir).unwrap().lightweight);
+}
+
+#[test]
+fn set_lightweight_returns_outcome() {
+    let (mut app, _, _) = app("set-lightweight");
+    assert_eq!(
+        app.dispatch(Action::SetLightweight { enabled: true })
+            .unwrap(),
+        Outcome::Lightweight(true)
+    );
+    assert!(app.lightweight());
+    assert_eq!(
+        app.dispatch(Action::SetLightweight { enabled: false })
+            .unwrap(),
+        Outcome::Lightweight(false)
+    );
+    assert!(!app.lightweight());
+}
+
+#[test]
+fn opening_main_leaves_lightweight() {
+    let (mut app, _, dir) = app("open-main-lightweight");
+    assert!(app.set_lightweight(true));
+
+    assert_eq!(
+        app.dispatch(Action::OpenMain {
+            page: Page::Settings
+        })
+        .unwrap(),
+        Outcome::OpenMain(Page::Settings)
+    );
+    assert!(!app.lightweight());
+    assert!(!config::load(&dir).unwrap().lightweight);
+}
+
+#[test]
+fn opening_main_leaves_lightweight_when_save_fails() {
+    let (mut app, _, dir) = app("open-main-lightweight-failure");
+    assert!(app.set_lightweight(true));
+    std::fs::create_dir_all(dir.join("config.json.tmp")).unwrap();
+
+    assert_eq!(
+        app.dispatch(Action::OpenMain {
+            page: Page::Settings
+        })
+        .unwrap(),
+        Outcome::OpenMain(Page::Settings)
+    );
+    assert!(!app.lightweight());
+}
+
+#[test]
+fn logging_setting_saves() {
+    let (mut app, _, dir) = app("logging");
+    assert_eq!(
+        app.dispatch(Action::SetLogging { enabled: false }).unwrap(),
+        Outcome::State
+    );
+    assert!(!app.state().logging);
+    assert!(!config::load(&dir).unwrap().logging);
+
+    assert_eq!(
+        app.dispatch(Action::SetLogging { enabled: true }).unwrap(),
+        Outcome::State
+    );
+    assert!(app.state().logging);
+    assert!(config::load(&dir).unwrap().logging);
+}
+
+#[test]
+fn logging_save_failure_keeps_state() {
+    let (mut app, _, dir) = app("logging-failure");
+    std::fs::create_dir_all(dir.join("config.json.tmp")).unwrap();
+
+    assert_eq!(
+        app.dispatch(Action::SetLogging { enabled: false }).unwrap(),
+        Outcome::State
+    );
+    assert!(app.state().logging);
+}
+
+#[test]
+fn lightweight_save_failure_keeps_state() {
+    let (mut app, _, dir) = app("lightweight-failure");
+    std::fs::create_dir_all(dir.join("config.json.tmp")).unwrap();
+
+    assert!(!app.set_lightweight(true));
+    assert!(!app.lightweight());
+    assert!(!dir.join("config.json.tmp").is_file());
+}
+
+#[test]
+fn add_server_opens_the_cloud_form() {
+    let (mut app, _, _) = app("add-server");
+    assert_eq!(
+        app.dispatch(Action::AddServer).unwrap(),
+        Outcome::OpenMain(Page::Servers)
+    );
+    let state = app.state();
+    assert_eq!(state.default_server, crate::login::CLOUD);
+    let auth = state.auth.unwrap();
+    assert_eq!(auth.server, crate::login::CLOUD);
+    assert_eq!(auth.phase, crate::login::Phase::Form);
+}
+
+#[test]
+fn add_server_prefills_the_saved_server() {
+    let (mut app, _, _) = app("add-server-saved");
+    app.config_mut().default_server = "https://self.example.com".into();
+
+    app.dispatch(Action::AddServer).unwrap();
+    let auth = app.state().auth.unwrap();
+    assert_eq!(auth.server, "https://self.example.com");
+}
+
+#[test]
+fn invalid_login_shows_an_error_in_the_dialog() {
+    let (mut app, _, _) = app("login-invalid");
+    assert_eq!(
+        app.dispatch(Action::Login {
+            server: "ftp://x".into()
+        })
+        .unwrap(),
+        Outcome::State
+    );
+    let auth = app.state().auth.unwrap();
+    assert_eq!(auth.phase, crate::login::Phase::Error);
+    assert!(auth.error.is_some());
+}
+
+#[test]
+fn cancel_login_clears_the_dialog() {
+    let (mut app, _, _) = app("cancel-login");
+    app.dispatch(Action::AddServer).unwrap();
+    assert_eq!(app.dispatch(Action::CancelLogin).unwrap(), Outcome::State);
+    assert!(app.state().auth.is_none());
+}
+
+#[test]
+fn login_events_update_the_dialog() {
+    let (mut app, _, _) = app("login-url");
+    app.auth = Some(crate::login::Auth::waiting(
+        "https://self.example.com".into(),
+    ));
+    app.auth_seq = 4;
+
+    assert_eq!(
+        app.login_event(4, crate::login::Event::Url("https://id.example.com".into())),
+        Some(Outcome::State)
+    );
+    assert_eq!(
+        app.state().auth.unwrap().url.as_deref(),
+        Some("https://id.example.com")
+    );
+}
+
+#[test]
+fn stale_login_events_are_ignored() {
+    let (mut app, _, _) = app("login-stale");
+    app.auth = Some(crate::login::Auth::waiting(
+        "https://self.example.com".into(),
+    ));
+    app.auth_seq = 5;
+
+    assert_eq!(app.login_event(4, crate::login::Event::Done(Ok(()))), None);
+    assert!(app.state().auth.is_some());
+    assert_eq!(app.state().default_server, crate::login::CLOUD);
+}
+
+#[test]
+fn successful_login_saves_and_refreshes() {
+    let (mut app, rx, dir) = app("login-success");
+    app.auth = Some(crate::login::Auth::waiting(
+        "https://self.example.com".into(),
+    ));
+    app.auth_seq = 7;
+
+    assert_eq!(
+        app.login_event(7, crate::login::Event::Done(Ok(()))),
+        Some(Outcome::Toast(
+            "Signed in to https://self.example.com".into()
+        ))
+    );
+    assert!(app.state().auth.is_none());
+    assert_eq!(
+        rx.recv_timeout(Duration::from_secs(1)).unwrap(),
+        PollCommand::Wake
+    );
+    assert_eq!(
+        config::load(&dir).unwrap().default_server,
+        "https://self.example.com"
+    );
+}
+
+#[test]
+fn failed_login_keeps_the_dialog() {
+    let (mut app, _, _) = app("login-failed");
+    app.auth = Some(crate::login::Auth::waiting(
+        "https://self.example.com".into(),
+    ));
+    app.auth_seq = 3;
+
+    assert_eq!(
+        app.login_event(3, crate::login::Event::Done(Err("denied".into()))),
+        Some(Outcome::State)
+    );
+    let auth = app.state().auth.unwrap();
+    assert_eq!(auth.phase, crate::login::Phase::Error);
+    assert_eq!(auth.error.as_deref(), Some("denied"));
+}
+
+#[test]
+fn reset_default_server_saves_cloud() {
+    let (mut app, _, dir) = app("reset-default");
+    app.config_mut().default_server = "https://self.example.com".into();
+
+    assert_eq!(
+        app.dispatch(Action::ResetDefaultServer).unwrap(),
+        Outcome::State
+    );
+    assert_eq!(app.state().default_server, crate::login::CLOUD);
+    assert_eq!(
+        config::load(&dir).unwrap().default_server,
+        crate::login::CLOUD
+    );
+}
+
+#[test]
+fn reset_default_server_save_failure_keeps_state() {
+    let (mut app, _, dir) = app("reset-default-failure");
+    app.config_mut().default_server = "https://self.example.com".into();
+    std::fs::create_dir_all(dir.join("config.json.tmp")).unwrap();
+
+    assert_eq!(
+        app.dispatch(Action::ResetDefaultServer).unwrap(),
+        Outcome::State
+    );
+    assert_eq!(app.state().default_server, "https://self.example.com");
+}
+
+#[test]
+fn refresh_while_detecting_does_not_start_detection_again() {
+    let (mut app, rx, _) = detecting("refresh-detecting");
+
+    assert_eq!(app.dispatch(Action::Refresh).unwrap(), Outcome::State);
+    assert_eq!(app.state().werbot.state, Phase::Detecting);
+    assert!(!app.state().refreshing);
+    assert!(rx.try_recv().is_err());
+}
+
+#[test]
+fn refresh_after_a_failure_retries_detection() {
+    let (mut app, _, dir) = detecting("refresh-retry");
+    app.setup_event(SetupEvent::Detected(Err(DetectError::NotFound)));
+
+    match app.dispatch(Action::Refresh).unwrap() {
+        Outcome::Detect(plan) => assert_eq!(plan.explicit, Some(dir.join("werbot"))),
+        other => panic!("unexpected outcome: {other:?}"),
+    }
+    assert_eq!(app.state().werbot.state, Phase::Detecting);
+    assert_eq!(app.dispatch(Action::Refresh).unwrap(), Outcome::State);
+}
+
+#[test]
+fn not_found_enters_missing_without_a_poll() {
+    let (mut app, rx, _) = detecting("missing");
+
+    assert!(!app.setup_event(SetupEvent::Detected(Err(DetectError::NotFound))));
+
+    assert!(!app.ready());
+    assert_eq!(app.state().werbot.state, Phase::Missing);
+    assert!(app.cli().is_none());
+    assert!(rx.try_recv().is_err());
+}
+
+#[test]
+fn detected_cli_makes_the_app_ready() {
+    let (mut app, _, dir) = detecting("found");
+    let found = Detected {
+        path: dir.join("werbot"),
+        version: "werbot 1.1.1 (commit x)".into(),
+    };
+
+    assert!(app.setup_event(SetupEvent::Detected(Ok(found.clone()))));
+
+    assert!(app.ready());
+    let view = app.state().werbot;
+    assert_eq!(view.state, Phase::Ready);
+    assert_eq!(view.path, Some(found.path.display().to_string()));
+    assert_eq!(view.version, Some(found.version));
+    assert_eq!(app.cli().unwrap().path(), dir.join("werbot"));
+}
+
+#[test]
+fn wake_poll_waits_until_ready() {
+    let (mut app, rx, dir) = detecting("wake");
+
+    app.wake_poll();
+    assert!(rx.try_recv().is_err());
+
+    app.setup_event(SetupEvent::Detected(Ok(Detected {
+        path: dir.join("werbot"),
+        version: "werbot 1.1.1 (commit x)".into(),
+    })));
+    app.wake_poll();
+    assert_eq!(
+        rx.recv_timeout(Duration::from_secs(1)).unwrap(),
+        PollCommand::Wake
+    );
+}
+
+#[test]
+fn cli_actions_are_blocked_until_ready() {
+    let (mut app, _, _) = detecting("cli-actions");
+    let actions = [
+        Action::OpenTerminal {
+            server: "https://w.example.com".into(),
+            resource: "db".into(),
+        },
+        Action::RequestAccess {
+            server: "https://w.example.com".into(),
+            resource: "db".into(),
+        },
+        Action::Connect {
+            server: "https://w.example.com".into(),
+            resource: "db".into(),
+        },
+        Action::Relogin {
+            server: "https://w.example.com".into(),
+        },
+        Action::Logout {
+            server: "https://w.example.com".into(),
+        },
+        Action::Login {
+            server: "https://w.example.com".into(),
+        },
+    ];
+
+    for action in actions {
+        assert_eq!(app.exec(action), Outcome::State);
+    }
+    assert!(app.state().tunnels.is_empty());
+    assert!(app.state().auth.is_none());
+}
+
+#[test]
+fn poll_is_ignored_until_ready() {
+    let (mut app, _, _) = detecting("poll-ignored");
+
+    app.poll(ok_update());
+
+    let state = app.state();
+    assert!(state.servers.is_empty());
+    assert!(state.loading);
+}
+
+fn missing(name: &str) -> (App, Receiver<PollCommand>, PathBuf) {
+    let (mut app, rx, dir) = detecting(name);
+    assert!(!app.setup_event(SetupEvent::Detected(Err(DetectError::NotFound))));
+    (app, rx, dir)
+}
+
+fn downloaded(dir: &Path) -> Detected {
+    Detected {
+        path: dir.join("bin").join(if cfg!(windows) {
+            "werbot.exe"
+        } else {
+            "werbot"
+        }),
+        version: "werbot 1.1.1 (commit x)".into(),
+    }
+}
+
+#[test]
+fn downloading_from_missing_returns_a_plan_and_enters_downloading() {
+    let (mut app, _, dir) = missing("download-plan");
+
+    match app.dispatch(Action::DownloadWerbot).unwrap() {
+        Outcome::Download(plan) => {
+            assert_eq!(plan.install_dir, dir.join("bin"));
+            assert_eq!(plan.temp_dir, dir.join("tmp"));
+            assert_eq!(plan.target, crate::release::host_target().unwrap());
+        }
+        other => panic!("unexpected outcome: {other:?}"),
+    }
+    assert_eq!(app.state().werbot.state, Phase::Downloading);
+    assert!(!app.ready());
+    assert!(app.cli().is_none());
+}
+
+#[test]
+fn a_second_download_is_ignored() {
+    let (mut app, _, _) = missing("download-second");
+    assert!(matches!(
+        app.dispatch(Action::DownloadWerbot).unwrap(),
+        Outcome::Download(_)
+    ));
+
+    assert_eq!(
+        app.dispatch(Action::DownloadWerbot).unwrap(),
+        Outcome::State
+    );
+    assert_eq!(app.state().werbot.state, Phase::Downloading);
+}
+
+#[test]
+fn download_while_detecting_is_ignored() {
+    let (mut app, _, _) = detecting("download-detecting");
+
+    assert_eq!(
+        app.dispatch(Action::DownloadWerbot).unwrap(),
+        Outcome::State
+    );
+    assert_eq!(app.state().werbot.state, Phase::Detecting);
+}
+
+#[test]
+fn download_while_ready_is_ignored() {
+    let (mut app, _, _) = app("download-ready");
+
+    assert_eq!(
+        app.dispatch(Action::DownloadWerbot).unwrap(),
+        Outcome::State
+    );
+    assert!(app.ready());
+}
+
+#[test]
+fn a_download_plan_failure_restores_the_previous_phase() {
+    let (mut app, _, _) = missing("download-plan-failure");
+    app.download = Err("unsupported architecture".into());
+
+    assert_eq!(
+        app.dispatch(Action::DownloadWerbot).unwrap(),
+        Outcome::State
+    );
+
+    let view = app.state().werbot;
+    assert_eq!(view.state, Phase::Missing);
+    assert_eq!(view.message.as_deref(), Some("unsupported architecture"));
+}
+
+#[test]
+fn refresh_during_a_download_is_ignored() {
+    let (mut app, rx, _) = missing("download-refresh");
+    assert!(matches!(
+        app.dispatch(Action::DownloadWerbot).unwrap(),
+        Outcome::Download(_)
+    ));
+
+    assert_eq!(app.dispatch(Action::Refresh).unwrap(), Outcome::State);
+    assert_eq!(app.state().werbot.state, Phase::Downloading);
+    assert!(rx.try_recv().is_err());
+}
+
+#[test]
+fn a_downloaded_binary_becomes_ready_and_saves_the_path() {
+    let (mut app, _, dir) = missing("downloaded-ok");
+    assert!(matches!(
+        app.dispatch(Action::DownloadWerbot).unwrap(),
+        Outcome::Download(_)
+    ));
+    let found = downloaded(&dir);
+
+    assert!(app.setup_event(SetupEvent::Downloaded(Ok(found.clone()))));
+
+    assert!(app.ready());
+    let view = app.state().werbot;
+    assert_eq!(view.state, Phase::Ready);
+    assert_eq!(view.path, Some(found.path.display().to_string()));
+    assert_eq!(view.version, Some(found.version.clone()));
+    assert_eq!(app.cli().unwrap().path(), found.path);
+    assert_eq!(
+        config::load(&dir).unwrap().werbot_path,
+        Some(found.path.clone())
+    );
+}
+
+#[test]
+fn a_failed_config_save_keeps_the_downloaded_state_ready() {
+    let (mut app, _, dir) = missing("downloaded-save-failure");
+    assert!(matches!(
+        app.dispatch(Action::DownloadWerbot).unwrap(),
+        Outcome::Download(_)
+    ));
+    std::fs::create_dir_all(dir.join("config.json.tmp")).unwrap();
+    let found = downloaded(&dir);
+
+    assert!(app.setup_event(SetupEvent::Downloaded(Ok(found))));
+
+    assert!(app.ready());
+    assert_eq!(app.state().werbot.state, Phase::Ready);
+}
+
+#[test]
+fn a_download_error_restores_every_previous_phase() {
+    let cases = [
+        (DetectError::NotFound, Phase::Missing),
+        (
+            DetectError::Old {
+                path: PathBuf::from("/x/werbot"),
+                version: "werbot 1.1.0 (commit x)".into(),
+            },
+            Phase::Old,
+        ),
+        (
+            DetectError::Failed {
+                path: PathBuf::from("/x/werbot"),
+                message: "boom".into(),
+            },
+            Phase::Error,
+        ),
+    ];
+    for (index, (error, phase)) in cases.into_iter().enumerate() {
+        let name = format!("downloaded-error-{index}");
+        let (mut app, _, _) = detecting(&name);
+        app.setup_event(SetupEvent::Detected(Err(error)));
+        assert!(matches!(
+            app.dispatch(Action::DownloadWerbot).unwrap(),
+            Outcome::Download(_)
+        ));
+
+        assert!(!app.setup_event(SetupEvent::Downloaded(Err("network down".into()))));
+
+        let view = app.state().werbot;
+        assert_eq!(view.state, phase);
+        assert_eq!(view.message.as_deref(), Some("network down"));
+        assert!(!app.ready());
+    }
+}
+
+#[test]
+fn a_detection_during_a_download_is_ignored() {
+    let (mut app, _, dir) = missing("download-late-detection");
+    assert!(matches!(
+        app.dispatch(Action::DownloadWerbot).unwrap(),
+        Outcome::Download(_)
+    ));
+
+    assert!(!app.setup_event(SetupEvent::Detected(Ok(downloaded(&dir)))));
+    assert_eq!(app.state().werbot.state, Phase::Downloading);
+
+    assert!(app.setup_event(SetupEvent::Downloaded(Ok(downloaded(&dir)))));
+    assert!(app.ready());
+}
+
+#[test]
+fn update_check_starts_once() {
+    let (mut app, _, _) = app("update-start");
+    assert!(app.start_update_check(true));
+    assert_eq!(
+        app.state().app_update.state,
+        crate::update::UpdatePhase::Checking
+    );
+    assert!(!app.start_update_check(true));
+}
+
+#[test]
+fn update_action_returns_check_outcome_once() {
+    let (mut app, _, _) = app("update-action");
+    assert_eq!(
+        app.dispatch(Action::CheckAppUpdate).unwrap(),
+        Outcome::CheckUpdate
+    );
+    assert_eq!(
+        app.dispatch(Action::CheckAppUpdate).unwrap(),
+        Outcome::State
+    );
+}
+
+fn update_release() -> (crate::release::Release, crate::release::Asset) {
+    let asset = crate::release::Asset {
+        name: "werbot-tray_0.2.0_macos_universal.zip".into(),
+        url: "https://example.invalid/werbot-tray_0.2.0_macos_universal.zip".into(),
+    };
+    (
+        crate::release::Release {
+            tag: "v0.2.0".into(),
+            assets: vec![asset.clone()],
+        },
+        asset,
+    )
+}
+
+fn make_available(app: &mut App) {
+    assert!(app.start_update_check(false));
+    let (release, asset) = update_release();
+    app.update_event(crate::update::UpdateEvent::Checked(Ok(
+        crate::update::CheckOutcome::Newer { release, asset },
+    )));
+}
+
+#[test]
+fn update_newer_event_becomes_available() {
+    let (mut app, _, _) = app("update-newer");
+    make_available(&mut app);
+    let view = app.state().app_update;
+    assert_eq!(view.state, crate::update::UpdatePhase::Available);
+    assert_eq!(view.version.as_deref(), Some("0.2.0"));
+}
+
+#[test]
+fn update_automatic_failure_stays_idle() {
+    let (mut app, _, _) = app("update-silent");
+    assert!(app.start_update_check(false));
+    app.update_event(crate::update::UpdateEvent::Checked(Err("offline".into())));
+    let view = app.state().app_update;
+    assert_eq!(view.state, crate::update::UpdatePhase::Idle);
+    assert_eq!(view.message, None);
+}
+
+#[test]
+fn update_download_starts_only_with_a_pinned_pair() {
+    let (mut app, _, _) = app("update-download-start");
+    assert_eq!(app.start_update_download(), None);
+    make_available(&mut app);
+    let (release, asset) = update_release();
+
+    assert_eq!(app.start_update_download(), Some((release, asset)));
+    assert_eq!(
+        app.state().app_update.state,
+        crate::update::UpdatePhase::Downloading
+    );
+    assert_eq!(app.start_update_download(), None);
+}
+
+#[test]
+fn update_download_action_returns_the_pinned_pair() {
+    let (mut app, _, _) = app("update-download-action");
+    assert_eq!(
+        app.dispatch(Action::DownloadAppUpdate).unwrap(),
+        Outcome::State
+    );
+    make_available(&mut app);
+    let (release, asset) = update_release();
+    assert_eq!(
+        app.dispatch(Action::DownloadAppUpdate).unwrap(),
+        Outcome::DownloadUpdate { release, asset }
+    );
+    assert_eq!(
+        app.dispatch(Action::DownloadAppUpdate).unwrap(),
+        Outcome::State
+    );
+}
+
+#[test]
+fn update_downloaded_event_becomes_ready() {
+    let (mut app, _, _) = app("update-ready");
+    make_available(&mut app);
+    assert!(app.start_update_download().is_some());
+    let saved = crate::update::Saved {
+        version: "0.2.0".into(),
+        path: PathBuf::from("downloads").join("werbot-tray_0.2.0_macos_universal.zip"),
+        handoff: crate::update::Handoff::Reveal,
+    };
+    let message = crate::update::ready_message(&saved);
+    app.update_event(crate::update::UpdateEvent::Downloaded(Ok(
+        crate::update::DownloadOutcome {
+            saved,
+            launch_error: None,
+        },
+    )));
+
+    let view = app.state().app_update;
+    assert_eq!(view.state, crate::update::UpdatePhase::Ready);
+    assert_eq!(view.version.as_deref(), Some("0.2.0"));
+    assert_eq!(view.message.as_deref(), Some(message.as_str()));
+}
+
+#[test]
+fn update_download_failure_moves_to_error_with_the_version() {
+    let (mut app, _, _) = app("update-download-error");
+    make_available(&mut app);
+    assert!(app.start_update_download().is_some());
+    app.update_event(crate::update::UpdateEvent::Downloaded(Err(
+        "checksum mismatch".into(),
+    )));
+
+    let view = app.state().app_update;
+    assert_eq!(view.state, crate::update::UpdatePhase::Error);
+    assert_eq!(view.version.as_deref(), Some("0.2.0"));
+    assert_eq!(view.message.as_deref(), Some("checksum mismatch"));
+}
