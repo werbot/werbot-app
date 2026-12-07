@@ -37,6 +37,9 @@ pub enum UserEvent {
     Quit,
 }
 
+/// Delivers a `UserEvent` to the event loop from any thread.
+pub type EventSink = Arc<dyn Fn(UserEvent) + Send + Sync>;
+
 #[derive(Debug, PartialEq)]
 pub enum Outcome {
     None,
@@ -65,7 +68,7 @@ pub struct App {
     snap: Snapshot,
     tunnels: Tunnels,
     commands: Sender<PollCommand>,
-    send: Arc<dyn Fn(UserEvent) + Send + Sync>,
+    send: EventSink,
     autostart: Option<AutoLaunch>,
     loading: bool,
     refreshing: bool,
@@ -84,7 +87,7 @@ impl App {
         plan: DetectPlan,
         tunnels: Tunnels,
         commands: Sender<PollCommand>,
-        send: Arc<dyn Fn(UserEvent) + Send + Sync>,
+        send: EventSink,
         autostart: Option<AutoLaunch>,
     ) -> Self {
         let download = DownloadPlan::host(&dir);
@@ -109,9 +112,9 @@ impl App {
         }
     }
 
-    pub fn start_detection(&mut self) -> Option<DetectPlan> {
+    pub fn start_detection(&mut self) -> DetectPlan {
         self.setup = Setup::detecting();
-        Some(self.plan.clone())
+        self.plan.clone()
     }
 
     pub fn retry_detection(&mut self) -> Option<DetectPlan> {
@@ -158,10 +161,7 @@ impl App {
                     return self.ready();
                 }
                 self.cfg.werbot_path = Some(found.path.clone());
-                if let Err(err) = config::save(self.dir(), &self.cfg) {
-                    crate::log::error(&err);
-                    crate::notify::show(&err);
-                }
+                self.persist_config();
                 crate::log::info(format!(
                     "installed werbot {} at {}",
                     found.version.trim(),
@@ -275,106 +275,18 @@ impl App {
         Outcome::Quit
     }
 
-    pub fn lightweight(&self) -> bool {
-        self.cfg.lightweight
-    }
-
-    pub fn set_lightweight(&mut self, enabled: bool) -> bool {
-        let previous = self.cfg.lightweight;
-        self.cfg.lightweight = enabled;
-        if let Err(err) = config::save(self.dir(), &self.cfg) {
-            self.cfg.lightweight = previous;
-            crate::log::error(&err);
-            crate::notify::show(&err);
-        } else if enabled != previous {
-            crate::log::info(if enabled {
-                "lightweight mode on"
-            } else {
-                "lightweight mode off"
-            });
-        }
-        self.cfg.lightweight
-    }
-
-    pub fn leave_lightweight(&mut self) -> bool {
-        if !self.cfg.lightweight {
-            return false;
-        }
-        self.cfg.lightweight = false;
-        crate::log::info("lightweight mode off");
-        if let Err(err) = config::save(self.dir(), &self.cfg) {
-            crate::log::error(&err);
-            crate::notify::show(&err);
-        }
-        true
-    }
-
-    pub fn set_logging(&mut self, enabled: bool) -> bool {
-        let previous = self.cfg.logging;
-        self.cfg.logging = enabled;
-        if let Err(err) = config::save(self.dir(), &self.cfg) {
-            self.cfg.logging = previous;
-            crate::log::error(&err);
-            crate::notify::show(&err);
-        } else if enabled != previous {
-            if enabled {
-                crate::log::set_enabled(true);
-                crate::log::info("logging on");
-            } else {
-                crate::log::info("logging off");
-                crate::log::set_enabled(false);
-            }
-        }
-        self.cfg.logging
-    }
-
-    pub(super) fn autostart_enabled(&self) -> bool {
-        self.autostart
-            .as_ref()
-            .and_then(|launcher| launcher.is_enabled().ok())
-            .unwrap_or(false)
-    }
-
     pub(super) fn config(&self) -> &Config {
         &self.cfg
-    }
-
-    pub(super) fn config_mut(&mut self) -> &mut Config {
-        &mut self.cfg
-    }
-
-    pub(super) fn dir(&self) -> &PathBuf {
-        &self.dir
     }
 
     pub(super) fn cli(&self) -> Option<Cli> {
         self.setup.cli()
     }
 
-    pub(super) fn tunnels_mut(&mut self) -> &mut Tunnels {
-        &mut self.tunnels
-    }
-
-    pub(super) fn commands(&self) -> &Sender<PollCommand> {
-        &self.commands
-    }
-
-    pub(super) fn wake_poll(&self) {
+    fn wake_poll(&self) {
         if self.ready() {
             let _ = self.commands.send(PollCommand::Wake);
         }
-    }
-
-    pub(super) fn send(&self) -> Arc<dyn Fn(UserEvent) + Send + Sync> {
-        Arc::clone(&self.send)
-    }
-
-    pub(super) fn autostart(&self) -> Option<&AutoLaunch> {
-        self.autostart.as_ref()
-    }
-
-    pub(super) fn set_refreshing(&mut self) {
-        self.refreshing = true;
     }
 }
 
@@ -387,3 +299,5 @@ fn requests_url(server: &str) -> String {
 mod tests;
 
 mod exec;
+mod settings;
+mod signin;

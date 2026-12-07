@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use sha2::{Digest, Sha256};
 
+use super::install::*;
 use super::*;
 use crate::release::{Asset, Release, Target, test_agent};
 use crate::test_http::{self, Server};
