@@ -141,4 +141,4 @@ Each package ships only the tray binary; `werbot` is detected or downloaded by t
 - Windows: copy `packaging/windows/main.wxs` and `packaging/windows/werbot-tray.ico` to `wix/`, then run `cargo wix`. The MSVC build links `WebView2LoaderStatic` and does not ship `WebView2Loader.dll`.
 - Linux: run `cargo build --release`, then `cargo deb` and `bash packaging/linux/appimage.sh <version>`. Both need the OpenSSL development files.
 
-The release workflow sets the `Cargo.toml` version from the tag on every platform, builds the `.app` zip, `.msi`, `.deb` and `.AppImage`, renames them to the asset names above, and uploads them plus `checksums.txt` to the GitHub release.
+The release workflow sets the `Cargo.toml` version from the tag on every platform, builds the `.app` zip, `.msi`, `.deb` and `.AppImage`, renames them to the asset names above, and uploads them plus `checksums.txt` to the GitHub release. `packaging/release-notes.sh <tag>` writes the release description: install and checksum instructions, and the commits since the previous tag.
