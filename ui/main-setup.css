@@ -1,0 +1,66 @@
+.setup-page {
+  max-width: 640px;
+}
+
+.setup-card {
+  padding: 22px;
+}
+
+.setup-status {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.setup-spinner {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.setup-spinner .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.setup-status-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.setup-status-title {
+  margin: 0;
+  font-weight: 600;
+}
+
+.setup-status-text .muted {
+  margin: 2px 0 0;
+  font-size: 12px;
+}
+
+.setup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.setup-note {
+  margin: 14px 2px 0;
+  font-size: 12px;
+}
+
+.callout {
+  margin: 14px 0 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--error-soft);
+  color: var(--error-text);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}

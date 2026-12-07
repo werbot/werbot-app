@@ -1,11 +1,16 @@
+import { hydrateIcons } from "./icons.js";
 import {
+  activeKey,
   applyTheme,
-  bannerNodes,
-  hydrateIcons,
+  focusNextNav,
+  handleQuitShortcut,
   post,
+  postSharedAction,
+  restoreFocus,
   showToast,
 } from "./lib.js";
 import { filterTunnels, serverList, tunnelList } from "./panel-view.js";
+import { renderBanner, renderRefresh } from "./view.js";
 
 const root = document.documentElement;
 const panel = document.getElementById("panel");
@@ -48,19 +53,6 @@ let query = "";
 let lastHeight = 0;
 let resizeFrame = 0;
 
-function activeKey() {
-  const active = document.activeElement;
-  return active && active.dataset ? active.dataset.key || null : null;
-}
-
-function restoreFocus(key) {
-  if (!key) return;
-  const target = Array.from(panel.querySelectorAll("[data-key]")).find(
-    (element) => element.dataset.key === key,
-  );
-  if (target) target.focus({ preventScroll: true });
-}
-
 function setTab(next) {
   if (next !== "servers" && next !== "tunnels") return;
   if (setupPhase() !== "ready") return;
@@ -82,12 +74,6 @@ function renderTabs() {
   const count = (state?.tunnels || []).length;
   tunnelCount.hidden = count === 0;
   tunnelCount.textContent = String(count);
-}
-
-function renderBanner() {
-  const nodes = bannerNodes(state.pollError);
-  banner.hidden = nodes.length === 0;
-  banner.replaceChildren(...nodes);
 }
 
 function setupPhase() {
@@ -113,12 +99,6 @@ function renderSetupHint() {
   emptyTitle.textContent = title;
   emptyText.textContent = text;
   return true;
-}
-
-function renderRefresh() {
-  refreshButton.disabled = Boolean(state.refreshing);
-  refreshButton.classList.toggle("spinning", Boolean(state.refreshing));
-  refreshButton.setAttribute("aria-busy", state.refreshing ? "true" : "false");
 }
 
 function renderServers() {
@@ -173,14 +153,14 @@ function render() {
     "aria-checked",
     state.lightweight ? "true" : "false",
   );
-  renderRefresh();
-  renderBanner();
+  renderRefresh(refreshButton, state.refreshing);
+  renderBanner(banner, state.pollError);
   if (!renderSetupHint()) {
     renderTabs();
     renderTunnels();
     renderServers();
   }
-  restoreFocus(key);
+  restoreFocus(key, panel);
   scheduleResize();
 }
 
@@ -189,14 +169,8 @@ function toggleServer(server) {
   const key = `s|${server}`;
   expandedServer = expandedServer === server ? null : server;
   renderServers();
-  restoreFocus(key);
+  restoreFocus(key, panel);
   scheduleResize();
-}
-
-function navItems() {
-  return Array.from(panel.querySelectorAll("[data-nav]")).filter(
-    (element) => !element.disabled && element.offsetParent !== null,
-  );
 }
 
 panel.addEventListener("click", (event) => {
@@ -209,6 +183,7 @@ panel.addEventListener("click", (event) => {
   const element = event.target.closest("[data-action]");
   if (!element || element.disabled) return;
   const action = element.dataset.action;
+  if (postSharedAction(action, element.dataset)) return;
   switch (action) {
     case "toggle_server":
       toggleServer(element.dataset.server);
@@ -225,22 +200,6 @@ panel.addEventListener("click", (event) => {
     case "set_lightweight":
       if (!state) return;
       post({ type: "set_lightweight", enabled: !state.lightweight });
-      return;
-    case "open_terminal":
-    case "connect":
-    case "request_access":
-      post({
-        type: action,
-        server: element.dataset.server,
-        resource: element.dataset.resource,
-      });
-      return;
-    case "copy_address":
-    case "stop_tunnel":
-      post({ type: action, id: Number(element.dataset.id) });
-      return;
-    case "open_requests":
-      post({ type: action, server: element.dataset.server });
       return;
     default:
       return;
@@ -262,11 +221,7 @@ document.addEventListener("keydown", (event) => {
       target.tagName === "TEXTAREA" ||
       target.tagName === "SELECT");
 
-  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "q") {
-    event.preventDefault();
-    post({ type: "quit" });
-    return;
-  }
+  if (handleQuitShortcut(event)) return;
 
   if (event.key === "/" && !typing) {
     event.preventDefault();
@@ -301,19 +256,7 @@ document.addEventListener("keydown", (event) => {
   }
 
   if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-    const items = navItems();
-    if (!items.length) return;
-    const index = items.indexOf(document.activeElement);
-    let next;
-    if (index < 0) {
-      next = event.key === "ArrowDown" ? 0 : items.length - 1;
-    } else if (event.key === "ArrowDown") {
-      next = (index + 1) % items.length;
-    } else {
-      next = (index - 1 + items.length) % items.length;
-    }
-    items[next].focus();
-    event.preventDefault();
+    if (focusNextNav(panel, event.key === "ArrowDown")) event.preventDefault();
     return;
   }
 
@@ -330,7 +273,7 @@ document.addEventListener("keydown", (event) => {
     const key = `s|${expandedServer}`;
     expandedServer = null;
     renderServers();
-    restoreFocus(key);
+    restoreFocus(key, panel);
     scheduleResize();
     event.preventDefault();
   }
@@ -346,7 +289,7 @@ window.werbot = {
     render();
   },
   toast(message) {
-    showToast(toast, String(message ?? ""));
+    showToast(toast, message);
   },
 };
 

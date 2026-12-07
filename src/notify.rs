@@ -56,6 +56,12 @@ pub fn show(body: &str) {
     }
 }
 
+/// Logs `message` as an error and shows it as a notification.
+pub fn error(message: &str) {
+    crate::log::error(message);
+    show(message);
+}
+
 pub fn show_with_link(body: &str, url: String) {
     init();
     let body = body.to_string();

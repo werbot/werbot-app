@@ -301,7 +301,7 @@ fn add_server_opens_the_cloud_form() {
 #[test]
 fn add_server_prefills_the_saved_server() {
     let (mut app, _, _) = app("add-server-saved");
-    app.config_mut().default_server = "https://self.example.com".into();
+    app.cfg.default_server = "https://self.example.com".into();
 
     app.dispatch(Action::AddServer).unwrap();
     let auth = app.state().auth.unwrap();
@@ -407,7 +407,7 @@ fn failed_login_keeps_the_dialog() {
 #[test]
 fn reset_default_server_saves_cloud() {
     let (mut app, _, dir) = app("reset-default");
-    app.config_mut().default_server = "https://self.example.com".into();
+    app.cfg.default_server = "https://self.example.com".into();
 
     assert_eq!(
         app.dispatch(Action::ResetDefaultServer).unwrap(),
@@ -423,7 +423,7 @@ fn reset_default_server_saves_cloud() {
 #[test]
 fn reset_default_server_save_failure_keeps_state() {
     let (mut app, _, dir) = app("reset-default-failure");
-    app.config_mut().default_server = "https://self.example.com".into();
+    app.cfg.default_server = "https://self.example.com".into();
     std::fs::create_dir_all(dir.join("config.json.tmp")).unwrap();
 
     assert_eq!(
@@ -843,14 +843,14 @@ fn update_downloaded_event_becomes_ready() {
     let (mut app, _, _) = app("update-ready");
     make_available(&mut app);
     assert!(app.start_update_download().is_some());
-    let saved = crate::update::Saved {
+    let saved = crate::update::install::Saved {
         version: "0.2.0".into(),
         path: PathBuf::from("downloads").join("werbot-tray_0.2.0_macos_universal.zip"),
-        handoff: crate::update::Handoff::Reveal,
+        handoff: crate::update::install::Handoff::Reveal,
     };
-    let message = crate::update::ready_message(&saved);
+    let message = crate::update::install::ready_message(&saved);
     app.update_event(crate::update::UpdateEvent::Downloaded(Ok(
-        crate::update::DownloadOutcome {
+        crate::update::install::DownloadOutcome {
             saved,
             launch_error: None,
         },
