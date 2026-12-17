@@ -21,7 +21,7 @@ fn app(name: &str) -> (App, Receiver<PollCommand>, PathBuf) {
     let dir = temp(name);
     let setup = Setup::found(Detected {
         path: dir.join("werbot"),
-        version: "werbot 1.1.1 (commit x)".into(),
+        version: "werbot 1.2.0 (commit x)".into(),
     });
     build(dir, setup)
 }
@@ -473,7 +473,7 @@ fn detected_cli_makes_the_app_ready() {
     let (mut app, _, dir) = detecting("found");
     let found = Detected {
         path: dir.join("werbot"),
-        version: "werbot 1.1.1 (commit x)".into(),
+        version: "werbot 1.2.0 (commit x)".into(),
     };
 
     assert!(app.setup_event(SetupEvent::Detected(Ok(found.clone()))));
@@ -495,7 +495,7 @@ fn wake_poll_waits_until_ready() {
 
     app.setup_event(SetupEvent::Detected(Ok(Detected {
         path: dir.join("werbot"),
-        version: "werbot 1.1.1 (commit x)".into(),
+        version: "werbot 1.2.0 (commit x)".into(),
     })));
     app.wake_poll();
     assert_eq!(
@@ -562,7 +562,7 @@ fn downloaded(dir: &Path) -> Detected {
         } else {
             "werbot"
         }),
-        version: "werbot 1.1.1 (commit x)".into(),
+        version: "werbot 1.2.0 (commit x)".into(),
     }
 }
 

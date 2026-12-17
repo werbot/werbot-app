@@ -21,26 +21,34 @@ const ACTION_TYPES = {
   request: "request_access",
 };
 
-export function actionButtons(resource, server, disabled) {
+export function actionButtons(resource, server, disabled, tunnels) {
   return (resource.actions || [])
     .filter((action) => ACTION_LABELS[action] !== undefined)
     .map((action) => {
       const connected = action === "connect" && resource.connected;
+      const tunnel = connected
+        ? (tunnels || []).find(
+            (entry) =>
+              entry.server === server && entry.resource === resource.name,
+          )
+        : null;
+      const stop = connected && Boolean(tunnel);
       return h(
         "button",
         {
           type: "button",
-          class: "btn",
-          disabled: disabled || connected || undefined,
+          class: stop ? "btn btn-disconnect" : "btn",
+          disabled: stop ? undefined : disabled || connected || undefined,
           dataset: {
-            action: ACTION_TYPES[action],
+            action: stop ? "stop_tunnel" : ACTION_TYPES[action],
+            id: stop ? tunnel.id : undefined,
             server,
             resource: resource.name,
             key: `r|${server}|${resource.name}|${ACTION_TYPES[action]}`,
             nav: "",
           },
         },
-        ACTION_LABELS[action],
+        stop ? "Disconnect" : ACTION_LABELS[action],
       );
     });
 }

@@ -113,6 +113,16 @@ button:disabled {
   color: var(--text);
 }
 
+.btn-disconnect {
+  border-color: var(--error-soft);
+  background: var(--error-soft);
+  color: var(--error-text);
+}
+
+.btn-disconnect:hover:not(:disabled) {
+  border-color: var(--error);
+}
+
 .icon-btn {
   display: inline-flex;
   align-items: center;
@@ -228,6 +238,17 @@ button:disabled {
 @keyframes spin {
   to {
     transform: rotate(360deg);
+  }
+}
+
+@keyframes view-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 

@@ -789,3 +789,63 @@ fn panel_exposes_servers_and_tunnels_tabs() {
         assert!(html.contains(needle), "panel.html is missing {needle}");
     }
 }
+
+#[test]
+fn connected_resources_disconnect_inline() {
+    let view = std::str::from_utf8(VIEW_JS).unwrap();
+    for needle in [
+        "Disconnect",
+        "btn-disconnect",
+        "stop_tunnel",
+        "resource.connected",
+    ] {
+        assert!(view.contains(needle), "view.js is missing {needle}");
+    }
+    for (name, source) in [
+        ("panel-view.js", PANEL_VIEW_JS),
+        ("main-view.js", MAIN_VIEW_JS),
+    ] {
+        let source = std::str::from_utf8(source).unwrap();
+        assert!(
+            source.contains("actionButtons(resource, server.server, disabled, tunnels)"),
+            "{name} must pass tunnels to actionButtons"
+        );
+    }
+    let main = std::str::from_utf8(MAIN_JS).unwrap();
+    assert!(
+        main.contains("state.tunnels"),
+        "main.js must pass tunnels to serverCards"
+    );
+    let base = std::str::from_utf8(BASE_CSS).unwrap();
+    for needle in [".btn-disconnect", "var(--error-soft)", "var(--error-text)"] {
+        assert!(base.contains(needle), "base.css is missing {needle}");
+    }
+    let lib = std::str::from_utf8(LIB_JS).unwrap();
+    assert!(
+        lib.contains("case \"stop_tunnel\":"),
+        "lib.js must send stop_tunnel actions"
+    );
+}
+
+#[test]
+fn switching_tabs_and_pages_animates() {
+    let base = std::str::from_utf8(BASE_CSS).unwrap();
+    assert!(
+        base.contains("@keyframes view-enter"),
+        "base.css is missing the view-enter animation"
+    );
+    let panel = std::str::from_utf8(PANEL_CSS).unwrap();
+    assert!(
+        panel.contains(".tab-panel") && panel.contains("animation: view-enter"),
+        "panel.css must animate tab panels"
+    );
+    let main = std::str::from_utf8(MAIN_CSS).unwrap();
+    assert!(
+        main.contains(".page:not([hidden])") && main.contains("animation: view-enter"),
+        "main.css must animate pages"
+    );
+    assert!(
+        base.contains("prefers-reduced-motion"),
+        "base.css must respect reduced motion"
+    );
+}

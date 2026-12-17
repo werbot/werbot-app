@@ -14,7 +14,7 @@ fn meta() -> Meta {
         werbot: WerbotView {
             state: Phase::Ready,
             path: Some("/opt/werbot".into()),
-            version: Some("werbot 1.1.1 (commit x)".into()),
+            version: Some("werbot 1.2.0 (commit x)".into()),
             message: None,
         },
         config_path: "/home/me/config.json".into(),
@@ -84,7 +84,7 @@ fn serializes_camel_case_keys() {
     assert_eq!(state["auth"], Value::Null);
     assert_eq!(state["werbot"]["state"], json!("ready"));
     assert_eq!(state["werbot"]["path"], json!("/opt/werbot"));
-    assert_eq!(state["werbot"]["version"], json!("werbot 1.1.1 (commit x)"));
+    assert_eq!(state["werbot"]["version"], json!("werbot 1.2.0 (commit x)"));
     assert_eq!(state["werbot"]["message"], Value::Null);
     let server = &state["servers"][0];
     assert_eq!(server["tokenExpires"], json!("2026-12-04T12:00:00Z"));

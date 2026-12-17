@@ -34,7 +34,7 @@ function resourceRow(server, resource, disabled, tunnels) {
     h(
       "span",
       { class: "resource-actions" },
-      ...actionButtons(resource, server.server, disabled),
+      ...actionButtons(resource, server.server, disabled, tunnels),
     ),
     resource.connected
       ? h(

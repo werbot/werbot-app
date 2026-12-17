@@ -131,6 +131,7 @@ body {
   font-weight: 500;
   transition:
     background-color 0.12s ease,
+    box-shadow 0.12s ease,
     color 0.12s ease;
 }
 
@@ -153,6 +154,10 @@ body {
   padding: 6px 10px 8px;
   overflow-x: hidden;
   overflow-y: auto;
+}
+
+.tab-panel {
+  animation: view-enter 0.18s ease-out;
 }
 
 .banner {

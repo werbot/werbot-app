@@ -74,7 +74,9 @@ function renderNav() {
 
 function renderServers() {
   const servers = state.servers || [];
-  const nodes = state.loading ? skeletonCards() : serverCards(servers, openMenu);
+  const nodes = state.loading
+    ? skeletonCards()
+    : serverCards(servers, openMenu, state.tunnels || []);
   serverListElement.replaceChildren(...nodes);
   serversEmpty.hidden = state.loading || servers.length > 0;
 

@@ -20,7 +20,7 @@ fn body_server(body: String) -> Server {
 
 fn json_server(draft: bool, prerelease: bool) -> Server {
     body_server(format!(
-        r#"{{"tag_name":"v1.1.1","draft":{draft},"prerelease":{prerelease},"assets":[{{"name":"werbot_1.1.1_darwin_arm64.tar.gz","browser_download_url":"https://example.invalid/werbot_1.1.1_darwin_arm64.tar.gz"}}]}}"#
+        r#"{{"tag_name":"v1.2.0","draft":{draft},"prerelease":{prerelease},"assets":[{{"name":"werbot_1.2.0_darwin_arm64.tar.gz","browser_download_url":"https://example.invalid/werbot_1.2.0_darwin_arm64.tar.gz"}}]}}"#
     ))
 }
 
@@ -50,46 +50,46 @@ fn asset_name_covers_every_target() {
                 os: "darwin",
                 arch: "arm64",
             },
-            "werbot_1.1.1_darwin_arm64.tar.gz",
+            "werbot_1.2.0_darwin_arm64.tar.gz",
         ),
         (
             Target {
                 os: "darwin",
                 arch: "amd64",
             },
-            "werbot_1.1.1_darwin_amd64.tar.gz",
+            "werbot_1.2.0_darwin_amd64.tar.gz",
         ),
         (
             Target {
                 os: "linux",
                 arch: "arm64",
             },
-            "werbot_1.1.1_linux_arm64.tar.gz",
+            "werbot_1.2.0_linux_arm64.tar.gz",
         ),
         (
             Target {
                 os: "linux",
                 arch: "amd64",
             },
-            "werbot_1.1.1_linux_amd64.tar.gz",
+            "werbot_1.2.0_linux_amd64.tar.gz",
         ),
         (
             Target {
                 os: "windows",
                 arch: "arm64",
             },
-            "werbot_1.1.1_windows_arm64.zip",
+            "werbot_1.2.0_windows_arm64.zip",
         ),
         (
             Target {
                 os: "windows",
                 arch: "amd64",
             },
-            "werbot_1.1.1_windows_amd64.zip",
+            "werbot_1.2.0_windows_amd64.zip",
         ),
     ];
     for (target, expected) in cases {
-        assert_eq!(asset_name("v1.1.1", target).unwrap(), expected);
+        assert_eq!(asset_name("v1.2.0", target).unwrap(), expected);
     }
 }
 
@@ -99,7 +99,7 @@ fn asset_name_rejects_wrong_tags() {
         os: "linux",
         arch: "amd64",
     };
-    for tag in ["", "v", "1.1.1", "v1.1.1/evil", "v1.1.1 ", "v1 1.1"] {
+    for tag in ["", "v", "1.2.0", "v1.2.0/evil", "v1.2.0 ", "v1 1.1"] {
         assert!(
             asset_name(tag, target).is_err(),
             "tag {tag:?} must be rejected"
@@ -117,8 +117,8 @@ fn asset_name_rejects_unsupported_targets() {
         os: "freebsd",
         arch: "amd64",
     };
-    assert!(asset_name("v1.1.1", unsupported_arch).is_err());
-    assert!(asset_name("v1.1.1", unsupported_os).is_err());
+    assert!(asset_name("v1.2.0", unsupported_arch).is_err());
+    assert!(asset_name("v1.2.0", unsupported_os).is_err());
 }
 
 #[test]
@@ -148,12 +148,12 @@ fn fetch_latest_parses_the_release() {
     let server = json_server(false, false);
     let api = format!("{}/releases/latest", server.base);
     let release = fetch_latest(&test_agent(), &api).unwrap();
-    assert_eq!(release.tag, "v1.1.1");
+    assert_eq!(release.tag, "v1.2.0");
     assert_eq!(
         release.assets,
         vec![Asset {
-            name: "werbot_1.1.1_darwin_arm64.tar.gz".to_string(),
-            url: "https://example.invalid/werbot_1.1.1_darwin_arm64.tar.gz".to_string(),
+            name: "werbot_1.2.0_darwin_arm64.tar.gz".to_string(),
+            url: "https://example.invalid/werbot_1.2.0_darwin_arm64.tar.gz".to_string(),
         }]
     );
 }
@@ -172,7 +172,7 @@ fn fetch_latest_rejects_drafts_and_prereleases() {
 
 #[test]
 fn fetch_latest_rejects_an_empty_tag() {
-    let server = body_server(r#"{"tag_name":"","draft":false,"prerelease":false,"assets":[{"name":"werbot_1.1.1_darwin_arm64.tar.gz","browser_download_url":"https://example.invalid/werbot_1.1.1_darwin_arm64.tar.gz"}]}"#.to_string());
+    let server = body_server(r#"{"tag_name":"","draft":false,"prerelease":false,"assets":[{"name":"werbot_1.2.0_darwin_arm64.tar.gz","browser_download_url":"https://example.invalid/werbot_1.2.0_darwin_arm64.tar.gz"}]}"#.to_string());
     let api = format!("{}/releases/latest", server.base);
     assert!(fetch_latest(&test_agent(), &api).is_err());
 }
@@ -180,7 +180,7 @@ fn fetch_latest_rejects_an_empty_tag() {
 #[test]
 fn fetch_latest_rejects_empty_assets() {
     let server = body_server(
-        r#"{"tag_name":"v1.1.1","draft":false,"prerelease":false,"assets":[]}"#.to_string(),
+        r#"{"tag_name":"v1.2.0","draft":false,"prerelease":false,"assets":[]}"#.to_string(),
     );
     let api = format!("{}/releases/latest", server.base);
     assert!(fetch_latest(&test_agent(), &api).is_err());

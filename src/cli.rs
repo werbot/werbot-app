@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
-pub const MIN_WERBOT: (u32, u32, u32) = (1, 1, 1);
+pub const MIN_WERBOT: (u32, u32, u32) = (1, 2, 0);
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(60);
 // `status --all` bounds each server to 15 s, so the total grows with the

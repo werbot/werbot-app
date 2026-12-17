@@ -59,7 +59,7 @@ function menuButton(server, open) {
   );
 }
 
-function resourceRow(server, resource, disabled) {
+function resourceRow(server, resource, disabled, tunnels) {
   return h(
     "div",
     { class: "resource-row" },
@@ -73,7 +73,7 @@ function resourceRow(server, resource, disabled) {
     h(
       "span",
       { class: "resource-actions" },
-      ...actionButtons(resource, server.server, disabled),
+      ...actionButtons(resource, server.server, disabled, tunnels),
     ),
   );
 }
@@ -113,7 +113,7 @@ function serverIdentity(server) {
   );
 }
 
-function serverCard(server, menuOpen) {
+function serverCard(server, menuOpen, tunnels) {
   const card = h("article", { class: "card server-card" });
   card.append(
     h(
@@ -131,7 +131,7 @@ function serverCard(server, menuOpen) {
   const table = h("div", { class: "resource-table" });
   if (resources.length) {
     for (const resource of resources) {
-      table.append(resourceRow(server, resource, disabled));
+      table.append(resourceRow(server, resource, disabled, tunnels));
     }
   } else {
     table.append(h("p", { class: "muted", text: "No resources" }));
@@ -143,9 +143,9 @@ function serverCard(server, menuOpen) {
   return card;
 }
 
-export function serverCards(servers, openMenu) {
+export function serverCards(servers, openMenu, tunnels) {
   return (servers || []).map((server) =>
-    serverCard(server, server.server === openMenu),
+    serverCard(server, server.server === openMenu, tunnels),
   );
 }
 

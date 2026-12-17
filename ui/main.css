@@ -97,6 +97,10 @@ body {
   max-width: 940px;
 }
 
+.page:not([hidden]) {
+  animation: view-enter 0.18s ease-out;
+}
+
 .page-header {
   display: flex;
   align-items: center;

@@ -7,7 +7,7 @@ A tray app for macOS, Windows and Linux that wraps the `werbot` CLI, so you can 
 ## Features
 
 - **All servers in one list:** resources of every logged-in server, with token and certificate expiry for each.
-- **Quick actions:** `Open` runs `werbot ssh` in a terminal, `Connect` starts a local `connect` tunnel, `Request` asks for access in a terminal. The buttons shown depend on the resource.
+- **Quick actions:** `Open` runs `werbot ssh` in a terminal, `Connect` starts a local `connect` tunnel and turns into `Disconnect` while it runs, `Request` asks for access in a terminal. The buttons shown depend on the resource.
 - **Tunnels:** see the local address of every tunnel, copy it or stop the tunnel.
 - **Notifications:** access granted or ended, a new request to approve, an expired session, and a tunnel that closed on its own.
 - **Approvals:** open a server's pending requests in the browser.
@@ -46,7 +46,7 @@ A tray app for macOS, Windows and Linux that wraps the `werbot` CLI, so you can 
 
 ## Status
 
-Early development. Build from source; the app requires `werbot` 1.1.1 or newer. It detects an existing CLI at startup and offers to download the latest release when none is found.
+Early development. Build from source; the app requires `werbot` 1.2.0 or newer. It detects an existing CLI at startup and offers to download the latest release when none is found.
 
 ## Requirements
 
@@ -131,7 +131,7 @@ cargo build --release
 cargo test
 ```
 
-The binary is `target/release/werbot-tray`. Debug builds accept `werbot dev`; release builds require a numbered version of 1.1.1 or newer.
+The binary is `target/release/werbot-tray`. Debug builds accept `werbot dev`; release builds require a numbered version of 1.2.0 or newer.
 
 ## Packaging
 
