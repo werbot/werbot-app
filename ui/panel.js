@@ -63,6 +63,7 @@ function setTab(next) {
 }
 
 function renderTabs() {
+  tabsElement.dataset.active = tab;
   for (const button of tabs) {
     button.setAttribute(
       "aria-selected",

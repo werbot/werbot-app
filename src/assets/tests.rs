@@ -791,6 +791,23 @@ fn panel_exposes_servers_and_tunnels_tabs() {
 }
 
 #[test]
+fn panel_tab_indicator_slides() {
+    let html = std::str::from_utf8(PANEL_HTML).unwrap();
+    for needle in ["class=\"tab-thumb\"", "data-active=\"servers\""] {
+        assert!(html.contains(needle), "panel.html is missing {needle}");
+    }
+    let js = std::str::from_utf8(PANEL_JS).unwrap();
+    assert!(
+        js.contains("tabsElement.dataset.active = tab"),
+        "panel.js must update the active tab for the indicator"
+    );
+    let css = std::str::from_utf8(PANEL_CSS).unwrap();
+    for needle in [".tab-thumb", ".tabs[data-active=\"tunnels\"]", "translateX"] {
+        assert!(css.contains(needle), "panel.css is missing {needle}");
+    }
+}
+
+#[test]
 fn connected_resources_disconnect_inline() {
     let view = std::str::from_utf8(VIEW_JS).unwrap();
     for needle in [
