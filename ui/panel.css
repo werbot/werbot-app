@@ -218,7 +218,7 @@ body {
 }
 
 .panel-row:hover:not(:disabled) {
-  background: var(--bg-subtle);
+  background: var(--bg-selected);
 }
 
 .panel-row:disabled {

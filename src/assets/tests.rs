@@ -394,6 +394,35 @@ fn styles_use_cc_switch_v7_tokens() {
 }
 
 #[test]
+fn menu_items_darken_on_hover() {
+    let main = std::str::from_utf8(MAIN_CSS).unwrap();
+    let servers = std::str::from_utf8(MAIN_SERVERS_CSS).unwrap();
+    let panel = std::str::from_utf8(PANEL_CSS).unwrap();
+    for (name, css, block) in [
+        (
+            "main.css",
+            main,
+            ".nav-item:hover {\n  background: var(--bg-selected);",
+        ),
+        (
+            "main-servers.css",
+            servers,
+            ".menu-item:hover {\n  background: var(--bg-selected);",
+        ),
+        (
+            "panel.css",
+            panel,
+            ".panel-row:hover:not(:disabled) {\n  background: var(--bg-selected);",
+        ),
+    ] {
+        assert!(
+            css.contains(block),
+            "{name} hover must use the darker background"
+        );
+    }
+}
+
+#[test]
 fn main_setup_styles_use_existing_tokens() {
     let css = std::str::from_utf8(MAIN_SETUP_CSS).unwrap();
     for needle in [

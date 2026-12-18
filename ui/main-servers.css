@@ -111,7 +111,7 @@
 }
 
 .menu-item:hover {
-  background: var(--bg-subtle);
+  background: var(--bg-selected);
 }
 
 .add-menu .menu {
