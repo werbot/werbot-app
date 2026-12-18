@@ -46,6 +46,8 @@ fn build_with_terminal(
         theme: Theme::System,
         lightweight: false,
         logging: true,
+        mcp_enabled: false,
+        mcp_port: config::DEFAULT_MCP_PORT,
     };
     let plan = DetectPlan {
         explicit: Some(dir.join("werbot")),

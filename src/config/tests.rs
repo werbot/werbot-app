@@ -19,6 +19,8 @@ fn base(dir: &Path) -> Config {
         theme: Theme::System,
         lightweight: false,
         logging: true,
+        mcp_enabled: false,
+        mcp_port: DEFAULT_MCP_PORT,
     }
 }
 
@@ -32,6 +34,8 @@ fn load_defaults_when_missing() {
     assert_eq!(cfg.theme, Theme::System);
     assert!(!cfg.lightweight);
     assert!(cfg.logging);
+    assert!(!cfg.mcp_enabled);
+    assert_eq!(cfg.mcp_port, 43188);
 }
 
 #[test]
@@ -45,6 +49,8 @@ fn load_full_file() {
         "theme": "dark",
         "lightweight": true,
         "logging": false,
+        "mcp_enabled": true,
+        "mcp_port": 44000,
         "default_server": "https://self.example.com",
     });
     fs::write(dir.join("config.json"), file.to_string()).unwrap();
@@ -58,6 +64,8 @@ fn load_full_file() {
     assert_eq!(cfg.theme, Theme::Dark);
     assert!(cfg.lightweight);
     assert!(!cfg.logging);
+    assert!(cfg.mcp_enabled);
+    assert_eq!(cfg.mcp_port, 44000);
 }
 
 #[test]
@@ -137,6 +145,26 @@ fn rejects_long_poll() {
 }
 
 #[test]
+fn rejects_short_mcp_port() {
+    let dir = temp("short-mcp-port");
+    fs::write(dir.join("config.json"), r#"{"mcp_port":1023}"#).unwrap();
+    assert_eq!(
+        load(&dir),
+        Err("mcp_port must be at least 1024".to_string())
+    );
+}
+
+#[test]
+fn rejects_long_mcp_port() {
+    let dir = temp("long-mcp-port");
+    fs::write(dir.join("config.json"), r#"{"mcp_port":65536}"#).unwrap();
+    assert_eq!(
+        load(&dir),
+        Err("mcp_port must be at most 65535".to_string())
+    );
+}
+
+#[test]
 fn rejects_unknown_theme() {
     let dir = temp("unknown-theme");
     fs::write(dir.join("config.json"), r#"{"theme":"sepia"}"#).unwrap();
@@ -171,7 +199,12 @@ fn saves_full_file() {
     cfg.poll_seconds = 120;
     cfg.lightweight = true;
     cfg.logging = false;
+    cfg.mcp_enabled = true;
+    cfg.mcp_port = 45000;
     save(&dir, &cfg).unwrap();
+    let text = fs::read_to_string(dir.join("config.json")).unwrap();
+    assert!(text.contains("\"mcp_enabled\": true"), "{text}");
+    assert!(text.contains("\"mcp_port\": 45000"), "{text}");
     let loaded = load(&dir).unwrap();
     assert_eq!(loaded, cfg);
     assert_eq!(path(&dir), dir.join("config.json"));

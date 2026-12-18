@@ -3,6 +3,10 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+pub const DEFAULT_MCP_PORT: u16 = 43188;
+pub const MIN_MCP_PORT: u16 = 1024;
+pub const MAX_MCP_PORT: u16 = 65535;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Theme {
@@ -20,6 +24,8 @@ pub struct Config {
     pub theme: Theme,
     pub lightweight: bool,
     pub logging: bool,
+    pub mcp_enabled: bool,
+    pub mcp_port: u16,
 }
 
 #[derive(Deserialize)]
@@ -31,6 +37,8 @@ struct FileConfig {
     theme: Option<Theme>,
     lightweight: Option<bool>,
     logging: Option<bool>,
+    mcp_enabled: Option<bool>,
+    mcp_port: Option<u32>,
     // Older releases stored the default server here. Keep accepting the field
     // so existing config files still load, but do not use or save it anymore.
     #[serde(rename = "default_server")]
@@ -47,6 +55,8 @@ struct SavedConfig<'a> {
     theme: Theme,
     lightweight: bool,
     logging: bool,
+    mcp_enabled: bool,
+    mcp_port: u16,
 }
 
 pub fn dir() -> Option<PathBuf> {
@@ -68,6 +78,8 @@ pub fn load(dir: &Path) -> Result<Config, String> {
             theme: None,
             lightweight: None,
             logging: None,
+            mcp_enabled: None,
+            mcp_port: None,
             _default_server: None,
         },
         Err(err) => return Err(format!("config.json: {err}")),
@@ -90,6 +102,13 @@ pub fn load(dir: &Path) -> Result<Config, String> {
     if poll_seconds > 3600 {
         return Err("poll_seconds must be at most 3600".to_string());
     }
+    let mcp_port = file.mcp_port.unwrap_or(u32::from(DEFAULT_MCP_PORT));
+    if mcp_port < u32::from(MIN_MCP_PORT) {
+        return Err(format!("mcp_port must be at least {MIN_MCP_PORT}"));
+    }
+    if mcp_port > u32::from(MAX_MCP_PORT) {
+        return Err(format!("mcp_port must be at most {MAX_MCP_PORT}"));
+    }
     Ok(Config {
         werbot_path: file.werbot_path,
         terminal: file.terminal,
@@ -97,6 +116,8 @@ pub fn load(dir: &Path) -> Result<Config, String> {
         theme: file.theme.unwrap_or_default(),
         lightweight: file.lightweight.unwrap_or(false),
         logging: file.logging.unwrap_or(true),
+        mcp_enabled: file.mcp_enabled.unwrap_or(false),
+        mcp_port: mcp_port as u16,
     })
 }
 
@@ -111,6 +132,8 @@ pub fn save(dir: &Path, cfg: &Config) -> Result<(), String> {
         theme: cfg.theme,
         lightweight: cfg.lightweight,
         logging: cfg.logging,
+        mcp_enabled: cfg.mcp_enabled,
+        mcp_port: cfg.mcp_port,
     };
     let text = serde_json::to_vec_pretty(&body).map_err(|err| format!("config.json: {err}"))?;
 
