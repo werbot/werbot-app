@@ -3,10 +3,14 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use sha2::{Digest, Sha256};
+
 use crate::cli::Cli;
 use crate::term;
 
 const WATCH_INTERVAL: Duration = Duration::from_millis(300);
+const TOKEN_BYTES: usize = 16;
+const TOKEN_ATTEMPTS: usize = 16;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SessionAction {
@@ -93,22 +97,23 @@ impl Sessions {
         std::fs::create_dir_all(&self.root).map_err(|err| err.to_string())?;
 
         let id = self.next_id;
-        let marker = self.root.join(format!("{id}.marker"));
-        let pid = self.root.join(format!("{id}.pid"));
+        let token = session_token(&self.root)?;
+        let marker = self.root.join(format!("{token}.marker"));
+        let pid = self.root.join(format!("{token}.pid"));
         let args = match action {
             SessionAction::Open => ["ssh", resource],
             SessionAction::Request => ["request", resource],
         };
 
         let (script, extra, written) = if cfg!(windows) {
-            let script = self.root.join(format!("{id}.cmd"));
-            let ps1 = self.root.join(format!("{id}.ps1"));
+            let script = self.root.join(format!("{token}.cmd"));
+            let ps1 = self.root.join(format!("{token}.ps1"));
             let (cmd, powershell) = windows_scripts(&marker, &pid, &ps1, cli.path(), server, &args);
             let written =
                 std::fs::write(&script, cmd).and_then(|_| std::fs::write(&ps1, powershell));
             (script, Some(ps1), written)
         } else {
-            let script = self.root.join(format!("{id}.sh"));
+            let script = self.root.join(format!("{token}.sh"));
             let content = unix_script(&marker, &pid, cli.path(), server, &args);
             let written = std::fs::write(&script, content).and_then(|_| set_exec(&script));
             (script, None, written)
@@ -201,6 +206,31 @@ fn remove_files(entry: &Entry) {
     for path in &entry.files {
         let _ = std::fs::remove_file(path);
     }
+}
+
+fn session_token(root: &Path) -> Result<String, String> {
+    for _ in 0..TOKEN_ATTEMPTS {
+        let mut seed = [0_u8; TOKEN_BYTES];
+        getrandom::fill(&mut seed).map_err(|err| format!("session token: {err}"))?;
+        let mut hasher = Sha256::new();
+        hasher.update(seed);
+        let digest = hasher.finalize();
+        let token = hex(&digest[..TOKEN_BYTES]);
+        if !root.join(format!("{token}.marker")).exists() {
+            return Ok(token);
+        }
+    }
+    Err("could not allocate a unique session file name".to_string())
+}
+
+fn hex(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+
+    let mut text = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        let _ = write!(text, "{byte:02x}");
+    }
+    text
 }
 
 fn now_secs() -> u64 {

@@ -40,6 +40,29 @@ fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
     }
 }
 
+fn session_stem(root: &Path) -> String {
+    let mut markers = std::fs::read_dir(root)
+        .unwrap()
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.ends_with(".marker"))
+        });
+    let marker = markers.next().expect("missing .marker file");
+    assert!(
+        markers.next().is_none(),
+        "expected one .marker file in {}",
+        root.display()
+    );
+    marker
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .expect("marker stem")
+        .to_string()
+}
+
 #[test]
 fn unix_script_quotes_and_traps() {
     let script = unix_script(
@@ -119,6 +142,60 @@ fn new_clears_stale_files() {
 
     assert!(sessions.list().is_empty());
     assert!(!root.join("1.marker").exists());
+}
+
+#[test]
+fn start_uses_unique_hash_file_names() {
+    let dir = temp("hash-names");
+    let root = dir.join("sessions");
+    let mut sessions = Sessions::new(root.clone(), |_| {});
+    let cli = Cli::new(dir.join("werbot"));
+
+    for resource in ["pg", "db"] {
+        sessions
+            .start_with(
+                &cli,
+                "https://w.example.com",
+                resource,
+                SessionAction::Open,
+                |script| {
+                    assert!(script.exists(), "script was not written");
+                    Ok(())
+                },
+            )
+            .unwrap();
+    }
+
+    let entries: Vec<_> = sessions.entries.values().collect();
+    assert_eq!(entries.len(), 2);
+    let mut stems = Vec::new();
+    for entry in entries {
+        let stem = entry
+            .marker
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .expect("marker stem");
+        assert_eq!(stem.len(), 32, "session file stem must be a hash: {stem}");
+        assert!(
+            stem.bytes()
+                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')),
+            "session file stem must be lowercase hex: {stem}"
+        );
+        assert!(entry.marker.exists());
+        for path in &entry.files {
+            assert_eq!(
+                path.file_stem().and_then(|name| name.to_str()),
+                Some(stem),
+                "session files must share the hash stem"
+            );
+        }
+        stems.push(stem.to_string());
+    }
+    assert_ne!(stems[0], stems[1]);
+
+    for session in sessions.list() {
+        sessions.stop(session.id);
+    }
 }
 
 #[test]
@@ -288,8 +365,9 @@ fn start_then_stop_kills_wrapper_and_cleans_marker() {
             },
         )
         .unwrap();
-    let marker = root.join(format!("{id}.marker"));
-    let pidfile = root.join(format!("{id}.pid"));
+    let stem = session_stem(&root);
+    let marker = root.join(format!("{stem}.marker"));
+    let pidfile = root.join(format!("{stem}.pid"));
     wait_until("wrapper start", || marker.exists() && pidfile.exists());
     wait_until("cli start", || {
         std::fs::read_to_string(&log).is_ok_and(|text| !text.trim().is_empty())
@@ -338,7 +416,8 @@ fn closed_terminal_emits_ended() {
             },
         )
         .unwrap();
-    let pidfile = root.join(format!("{id}.pid"));
+    let stem = session_stem(&root);
+    let pidfile = root.join(format!("{stem}.pid"));
     wait_until("wrapper start", || pidfile.exists());
     let pid: i32 = std::fs::read_to_string(&pidfile)
         .unwrap()
