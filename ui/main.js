@@ -44,6 +44,8 @@ const historyEmpty = document.getElementById("history-empty");
 const historyEmptyTitle = document.getElementById("history-empty-title");
 const historyEmptyText = document.getElementById("history-empty-text");
 const historySubtitle = document.getElementById("history-subtitle");
+const historyToolbar = document.getElementById("history-toolbar");
+const historySearchToggle = document.getElementById("history-search-toggle");
 const historySearch = document.getElementById("history-search");
 const historyAction = document.getElementById("history-action");
 const historyStatus = document.getElementById("history-status");
@@ -64,6 +66,7 @@ let state = null;
 let page = "servers";
 let openMenu = null;
 let addMenu = null;
+let historySearchOpen = false;
 
 function setupActive() {
   return setupPhase(state) !== "ready";
@@ -174,8 +177,33 @@ function historyMatches(entry, query, action, status) {
   return text.includes(query);
 }
 
+function renderHistoryToolbar() {
+  historyToolbar.hidden = !historySearchOpen;
+  historySearchToggle.setAttribute(
+    "aria-expanded",
+    historySearchOpen ? "true" : "false",
+  );
+  historySearchToggle.setAttribute(
+    "aria-label",
+    historySearchOpen ? "Hide history search and filters" : "Search history",
+  );
+  historySearchToggle.title = historySearchOpen ? "Hide search" : "Search";
+}
+
+function setHistorySearch(open) {
+  historySearchOpen = open;
+  if (!open) {
+    historySearch.value = "";
+    historyAction.value = "";
+    historyStatus.value = "";
+  }
+  renderHistory();
+  if (open) historySearch.focus();
+}
+
 function renderHistory() {
   if (!state) return;
+  renderHistoryToolbar();
   const entries = state.history || [];
   const query = historySearch.value.trim().toLowerCase();
   const visible = entries.filter((entry) =>
@@ -301,6 +329,9 @@ document.addEventListener("click", (event) => {
     }
     case "save_poll":
       savePoll();
+      return;
+    case "toggle_history_search":
+      setHistorySearch(!historySearchOpen);
       return;
     case "copy_path":
       post({ type: "copy_path", which: element.dataset.which });

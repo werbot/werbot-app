@@ -54,16 +54,6 @@ body {
   line-height: 20px;
 }
 
-.is-mac .sidebar-brand .brand-mark {
-  width: 20px;
-  height: 20px;
-}
-
-.is-mac .sidebar-brand .brand-mark .icon {
-  width: 16px;
-  height: 16px;
-}
-
 .is-mac [data-drag-region] {
   -webkit-app-region: drag;
 }
@@ -153,10 +143,6 @@ body {
   padding: 0 24px 48px;
 }
 
-.page:not([hidden]) {
-  animation: view-enter 0.18s ease-out;
-}
-
 .page-header {
   position: sticky;
   top: 0;
@@ -227,7 +213,13 @@ body {
 .page-actions {
   display: flex;
   flex: none;
+  align-items: center;
   gap: 8px;
+}
+
+.page-actions .icon-btn {
+  width: var(--h-control);
+  height: var(--h-control);
 }
 
 .card {

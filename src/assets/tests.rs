@@ -262,6 +262,36 @@ fn brand_is_lowercase_and_the_version_lives_in_settings() {
 }
 
 #[test]
+fn brand_mark_keeps_its_gold_icon_and_size() {
+    let base = normalize_newlines(std::str::from_utf8(BASE_CSS).unwrap());
+    let tile = base
+        .split(".brand-mark {")
+        .nth(1)
+        .and_then(|rest| rest.split('}').next())
+        .expect("base.css has no .brand-mark rule");
+    for needle in [
+        "width: 26px;",
+        "height: 26px;",
+        "border-radius: 8px;",
+        "background: #f7c618;",
+        "color: #1d1d1f;",
+    ] {
+        assert!(tile.contains(needle), "brand-mark tile is missing {needle}");
+    }
+    let icon = base
+        .split(".brand-mark .icon {")
+        .nth(1)
+        .and_then(|rest| rest.split('}').next())
+        .expect("base.css has no .brand-mark icon rule");
+    assert!(icon.contains("width: 22px;") && icon.contains("height: 22px;"));
+    let main = normalize_newlines(std::str::from_utf8(MAIN_CSS).unwrap());
+    assert!(
+        !main.contains(".is-mac .sidebar-brand .brand-mark"),
+        "macOS sidebar must keep the shared brand mark size"
+    );
+}
+
+#[test]
 fn main_setup_screen_covers_every_phase() {
     let html = std::str::from_utf8(MAIN_HTML).unwrap();
     let js = [MAIN_JS, MAIN_SETUP_JS]
@@ -1379,7 +1409,7 @@ fn main_window_uses_mac_titlebar_overlay_and_drag_regions() {
 }
 
 #[test]
-fn switching_tabs_and_pages_animates() {
+fn switching_pages_does_not_animate() {
     let base = std::str::from_utf8(BASE_CSS).unwrap();
     assert!(
         base.contains("@keyframes view-enter"),
@@ -1392,11 +1422,128 @@ fn switching_tabs_and_pages_animates() {
     );
     let main = std::str::from_utf8(MAIN_CSS).unwrap();
     assert!(
-        main.contains(".page:not([hidden])") && main.contains("animation: view-enter"),
-        "main.css must animate pages"
+        !main.contains(".page:not([hidden])") || !main.contains("animation: view-enter"),
+        "main.css must not animate page switches"
     );
     assert!(
         base.contains("prefers-reduced-motion"),
         "base.css must respect reduced motion"
+    );
+}
+
+#[test]
+fn panel_search_toggles_from_header() {
+    let html = std::str::from_utf8(PANEL_HTML).unwrap();
+    let js = std::str::from_utf8(PANEL_JS).unwrap();
+    let components = std::str::from_utf8(COMPONENTS_CSS).unwrap();
+
+    for needle in [
+        r#"id="search-row""#,
+        r#"<div class="search-row" id="search-row" hidden>"#,
+        r#"id="search-toggle""#,
+        r#"class="icon-btn search-toggle""#,
+        r#"data-action="toggle_search""#,
+        r#"aria-controls="search-row""#,
+        r#"aria-expanded="false""#,
+        r#"data-icon="search""#,
+    ] {
+        assert!(html.contains(needle), "panel.html is missing {needle}");
+    }
+    let header_actions = html
+        .split_once(r#"<div class="header-actions">"#)
+        .and_then(|(_, rest)| rest.split_once("</div>"))
+        .map(|(actions, _)| actions)
+        .expect("panel.html has no header actions");
+    let search = header_actions
+        .find(r#"data-action="toggle_search""#)
+        .expect("header actions have no search toggle");
+    let refresh = header_actions
+        .find(r#"data-action="refresh""#)
+        .expect("header actions have no refresh button");
+    let settings = header_actions
+        .find(r#"data-action="open_main""#)
+        .expect("header actions have no settings button");
+    assert!(
+        search < refresh && refresh < settings,
+        "search must sit next to Refresh and Settings"
+    );
+
+    for needle in [
+        r#"getElementById("search-toggle")"#,
+        "let searchOpen = false;",
+        r#"case "toggle_search":"#,
+        "function setSearch(open)",
+        "function resetSearch()",
+        "renderSearchToggle",
+        "searchToggle.setAttribute",
+        "searchRow.hidden = !open",
+        "searchInput.focus()",
+        "searchInput.value = \"\"",
+        "resetSearch,",
+        "post({ type: \"hide_panel\" })",
+    ] {
+        assert!(js.contains(needle), "panel.js is missing {needle}");
+    }
+    assert!(
+        include_str!("../ui/mod.rs").contains("window.werbot.resetSearch()"),
+        "ui/mod.rs must reset the panel search when the panel opens"
+    );
+    assert!(
+        components.contains(".icon-btn.search-toggle[aria-expanded=\"true\"]")
+            && components.contains("var(--bg-selected)"),
+        "components.css must darken the active search toggle"
+    );
+}
+
+#[test]
+fn history_search_toggles_from_page_actions() {
+    let html = std::str::from_utf8(MAIN_HTML).unwrap();
+    let js = std::str::from_utf8(MAIN_JS).unwrap();
+    let css = std::str::from_utf8(MAIN_CSS).unwrap();
+
+    let history = html
+        .split_once(r#"<section class="page" data-page="history""#)
+        .and_then(|(_, rest)| rest.split_once("</section>"))
+        .map(|(section, _)| section)
+        .expect("main.html has no History page");
+    for needle in [
+        r#"<div class="history-toolbar" id="history-toolbar" data-no-drag hidden>"#,
+        r#"id="history-search-toggle""#,
+        r#"class="icon-btn search-toggle""#,
+        r#"data-action="toggle_history_search""#,
+        r#"aria-controls="history-toolbar""#,
+        r#"aria-expanded="false""#,
+    ] {
+        assert!(history.contains(needle), "History page is missing {needle}");
+    }
+    let toggle = history
+        .find(r#"id="history-search-toggle""#)
+        .expect("History page has no search toggle");
+    let clear = history
+        .find(r#"id="history-clear""#)
+        .expect("History page has no Clear button");
+    assert!(
+        toggle < clear,
+        "History search toggle must appear before Clear"
+    );
+
+    for needle in [
+        r#"getElementById("history-toolbar")"#,
+        r#"getElementById("history-search-toggle")"#,
+        "let historySearchOpen = false;",
+        r#"case "toggle_history_search":"#,
+        "function setHistorySearch(open)",
+        "historyToolbar.hidden = !historySearchOpen",
+        "historySearchToggle.setAttribute",
+        "historySearch.value = \"\"",
+        "historyAction.value = \"\"",
+        "historyStatus.value = \"\"",
+        "historySearch.focus()",
+    ] {
+        assert!(js.contains(needle), "main.js is missing {needle}");
+    }
+    assert!(
+        css.contains(".page-actions .icon-btn"),
+        "main.css must size the History search toggle in the page actions"
     );
 }

@@ -297,18 +297,18 @@ body {
   }
 
   .brand {
-    gap: 6px;
+    gap: 7px;
   }
 
   .brand-mark {
-    width: 20px;
-    height: 20px;
-    border-radius: 5px;
+    width: 22px;
+    height: 22px;
+    border-radius: 7px;
   }
 
   .brand-mark .icon {
-    width: 16px;
-    height: 16px;
+    width: 18px;
+    height: 18px;
   }
 
   .brand-name {

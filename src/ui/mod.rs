@@ -154,10 +154,8 @@ impl Ui {
         };
         panel.show(anchor, monitor, scale);
         if self.panel_ready {
-            eval(
-                self.panel.as_ref().map(panel::Panel::webview),
-                &state_script(state),
-            );
+            let script = format!("window.werbot.resetSearch();{}", state_script(state));
+            eval(self.panel.as_ref().map(panel::Panel::webview), &script);
         }
         Ok(())
     }
