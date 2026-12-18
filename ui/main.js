@@ -7,12 +7,14 @@ import {
   post,
   postSharedAction,
   restoreFocus,
+  serverLabel,
   showToast,
 } from "./lib.js";
 import { authIsOpen, renderAuth, submitLogin } from "./main-auth.js";
 import { renderSettings, savePoll, syncSettings } from "./main-settings.js";
 import { renderSetup, setupPhase } from "./main-setup.js";
 import {
+  historyRows,
   logRows,
   serverCards,
   sessionRows,
@@ -37,6 +39,15 @@ const tunnelsSubtitle = document.getElementById("tunnels-subtitle");
 const sessionListElement = document.getElementById("session-list");
 const sessionsEmpty = document.getElementById("sessions-empty");
 const sessionsSubtitle = document.getElementById("sessions-subtitle");
+const historyListElement = document.getElementById("history-list");
+const historyEmpty = document.getElementById("history-empty");
+const historyEmptyTitle = document.getElementById("history-empty-title");
+const historyEmptyText = document.getElementById("history-empty-text");
+const historySubtitle = document.getElementById("history-subtitle");
+const historySearch = document.getElementById("history-search");
+const historyAction = document.getElementById("history-action");
+const historyStatus = document.getElementById("history-status");
+const historyClear = document.getElementById("history-clear");
 const logListElement = document.getElementById("log-list");
 const logsEmpty = document.getElementById("logs-empty");
 const tunnelCount = document.getElementById("tunnel-count");
@@ -47,7 +58,7 @@ const navButtons = Array.from(document.querySelectorAll(".nav-item"));
 const pages = Array.from(document.querySelectorAll("section[data-page]"));
 const addMenuWraps = Array.from(document.querySelectorAll(".add-menu"));
 
-const PAGES = ["servers", "sessions", "tunnels", "logs", "settings"];
+const PAGES = ["servers", "sessions", "tunnels", "history", "logs", "settings"];
 
 let state = null;
 let page = "servers";
@@ -132,6 +143,60 @@ function renderTunnels() {
       : countLabel(tunnels.length, "active tunnel", "active tunnels");
 }
 
+const HISTORY_ACTION_LABELS = {
+  open: "Open",
+  request: "Request",
+  tunnel: "Tunnel",
+};
+
+const HISTORY_STATUS_LABELS = {
+  completed: "Completed",
+  stopped: "Stopped",
+  error: "Error",
+};
+
+function historyMatches(entry, query, action, status) {
+  if (action && entry.action !== action) return false;
+  if (status && entry.status !== status) return false;
+  if (!query) return true;
+  const server = entry.server || "";
+  const text = [
+    server,
+    serverLabel(server),
+    entry.resource || "",
+    entry.action || "",
+    HISTORY_ACTION_LABELS[entry.action] || "",
+    entry.status || "",
+    HISTORY_STATUS_LABELS[entry.status] || "",
+  ]
+    .join(" ")
+    .toLowerCase();
+  return text.includes(query);
+}
+
+function renderHistory() {
+  if (!state) return;
+  const entries = state.history || [];
+  const query = historySearch.value.trim().toLowerCase();
+  const visible = entries.filter((entry) =>
+    historyMatches(entry, query, historyAction.value, historyStatus.value),
+  );
+  historyListElement.replaceChildren(...historyRows(visible));
+  const empty = visible.length === 0;
+  historyEmpty.hidden = !empty;
+  historyEmptyTitle.textContent =
+    entries.length === 0 ? "No history yet" : "No matches";
+  historyEmptyText.textContent =
+    entries.length === 0
+      ? "Tunnel, Open and Request actions will appear here."
+      : "Try a different search or filter.";
+  historyClear.disabled = entries.length === 0;
+  historySubtitle.textContent =
+    entries.length === 0
+      ? "No history yet"
+      : `${countLabel(entries.length, "entry", "entries")} · latest 500 kept`;
+}
+
 function renderLogs() {
   const logs = state.logs || [];
   logListElement.replaceChildren(...logRows(logs));
@@ -149,6 +214,7 @@ function render() {
   renderServers();
   renderSessions();
   renderTunnels();
+  renderHistory();
   renderLogs();
   renderSettings();
   renderAuth(state.auth);
@@ -250,6 +316,7 @@ document.addEventListener("click", (event) => {
       return;
     case "copy_logs":
     case "clear_logs":
+    case "clear_history":
     case "cancel_login":
     case "open_login_url":
     case "refresh":
@@ -304,6 +371,10 @@ if (isMac) {
     post({ type: "drag_window" });
   });
 }
+
+historySearch.addEventListener("input", renderHistory);
+historyAction.addEventListener("change", renderHistory);
+historyStatus.addEventListener("change", renderHistory);
 
 window.werbot = {
   setState(next) {

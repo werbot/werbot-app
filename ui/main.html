@@ -52,6 +52,10 @@
             Tunnels
             <span class="nav-count" id="tunnel-count" hidden></span>
           </button>
+          <button type="button" class="nav-item" data-page="history">
+            <span class="nav-icon" data-icon="history"></span>
+            History
+          </button>
         </nav>
         <div class="sidebar-footer">
           <button type="button" class="nav-item" id="logs-nav" data-page="logs">
@@ -200,6 +204,77 @@
             </span>
             <p class="empty-title">No active tunnels</p>
             <p class="muted">Start a tunnel from a server resource.</p>
+          </div>
+        </section>
+
+        <section class="page" data-page="history" hidden>
+          <header class="page-header" data-drag-region>
+            <div class="page-heading" data-drag-region>
+              <span class="page-icon" aria-hidden="true">
+                <span data-icon="history"></span>
+              </span>
+              <h1 data-drag-region>History</h1>
+              <p class="page-subtitle" id="history-subtitle" data-no-drag>
+                No history yet
+              </p>
+            </div>
+            <div class="page-actions" data-no-drag>
+              <button
+                type="button"
+                class="btn"
+                id="history-clear"
+                data-action="clear_history"
+              >
+                <span data-icon="clear"></span>
+                Clear
+              </button>
+            </div>
+          </header>
+          <div class="history-toolbar" data-no-drag>
+            <div class="history-search-wrap">
+              <span class="history-search-icon" aria-hidden="true">
+                <span data-icon="search"></span>
+              </span>
+              <input
+                class="input history-search"
+                id="history-search"
+                type="search"
+                placeholder="Search history"
+                aria-label="Search history"
+                autocomplete="off"
+                spellcheck="false"
+              />
+            </div>
+            <select
+              class="history-filter"
+              id="history-action"
+              aria-label="Filter by action"
+            >
+              <option value="">All actions</option>
+              <option value="open">Open</option>
+              <option value="request">Request</option>
+              <option value="tunnel">Tunnel</option>
+            </select>
+            <select
+              class="history-filter"
+              id="history-status"
+              aria-label="Filter by status"
+            >
+              <option value="">All statuses</option>
+              <option value="completed">Completed</option>
+              <option value="stopped">Stopped</option>
+              <option value="error">Error</option>
+            </select>
+          </div>
+          <div class="history-list" id="history-list"></div>
+          <div class="empty" id="history-empty" hidden>
+            <span class="empty-icon" aria-hidden="true">
+              <span data-icon="history"></span>
+            </span>
+            <p class="empty-title" id="history-empty-title">No history yet</p>
+            <p class="muted" id="history-empty-text">
+              Tunnel, Open and Request actions will appear here.
+            </p>
           </div>
         </section>
 

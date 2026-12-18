@@ -284,3 +284,92 @@ function logRow(entry) {
 export function logRows(entries) {
   return (entries || []).map(logRow);
 }
+
+const HISTORY_ACTIONS = {
+  open: { label: "Open", icon: "terminal" },
+  request: { label: "Request", icon: "terminal" },
+  tunnel: { label: "Tunnel", icon: "tunnels" },
+};
+
+const HISTORY_STATUSES = {
+  completed: "Completed",
+  stopped: "Stopped",
+  error: "Error",
+};
+
+function historyTime(ts) {
+  const date = new Date(ts * 1000);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+}
+
+function historyDate(ts) {
+  const date = new Date(ts * 1000);
+  return Number.isNaN(date.getTime()) ? "" : date.toISOString();
+}
+
+function historyTimeBlock(label, ts) {
+  return h(
+    "span",
+    { class: "history-time" },
+    h("span", { class: "history-time-label", text: label }),
+    h("time", {
+      datetime: historyDate(ts),
+      title: historyDate(ts),
+      text: historyTime(ts),
+    }),
+  );
+}
+
+function historyRow(entry) {
+  const action = HISTORY_ACTIONS[entry.action] ? entry.action : "open";
+  const status = HISTORY_STATUSES[entry.status] ? entry.status : "completed";
+  const server = serverLabel(entry.server || "");
+  return h(
+    "div",
+    { class: `history-row ${status}` },
+    h(
+      "span",
+      { class: "row-icon", "aria-hidden": "true" },
+      icon(HISTORY_ACTIONS[action].icon),
+    ),
+    h(
+      "div",
+      { class: "history-main" },
+      h("span", {
+        class: "history-resource",
+        title: entry.resource || "",
+        text: entry.resource || "",
+      }),
+      h("span", {
+        class: "history-server",
+        title: server,
+        text: server,
+      }),
+    ),
+    h("span", {
+      class: `badge history-action ${action}`,
+      text: HISTORY_ACTIONS[action].label,
+    }),
+    h(
+      "div",
+      { class: "history-times" },
+      historyTimeBlock("Start", entry.startedAt),
+      historyTimeBlock("End", entry.endedAt),
+    ),
+    h("span", {
+      class: `badge history-status ${status}`,
+      text: HISTORY_STATUSES[status],
+    }),
+  );
+}
+
+export function historyRows(entries) {
+  return (entries || []).map(historyRow);
+}

@@ -1014,7 +1014,7 @@ fn sessions_page_lists_local_sessions_with_a_close_button() {
         assert!(html.contains(needle), "main.html is missing {needle}");
     }
     for needle in [
-        r#"const PAGES = ["servers", "sessions", "tunnels", "logs", "settings"];"#,
+        r#"const PAGES = ["servers", "sessions", "tunnels", "history", "logs", "settings"];"#,
         "sessionRows",
         "state.sessions",
         "renderSessions",
@@ -1044,6 +1044,85 @@ fn sessions_page_lists_local_sessions_with_a_close_button() {
     assert!(
         readme.contains("**Sessions:**") && readme.contains("close button"),
         "README.md must describe the Sessions page and close button"
+    );
+}
+
+#[test]
+fn history_page_lists_local_actions_with_search_filters_and_clear() {
+    let html = std::str::from_utf8(MAIN_HTML).unwrap();
+    let js = std::str::from_utf8(MAIN_JS).unwrap();
+    let view = std::str::from_utf8(MAIN_VIEW_JS).unwrap();
+    let css = std::str::from_utf8(MAIN_LISTS_CSS).unwrap();
+    let icons = std::str::from_utf8(ICONS_JS).unwrap();
+    let readme = include_str!("../../README.md");
+
+    let nav = html
+        .split_once(r#"<nav class="nav""#)
+        .and_then(|(_, rest)| rest.split_once("</nav>"))
+        .map(|(nav, _)| nav)
+        .expect("main.html has no nav");
+    let tunnels = nav.find(r#"data-page="tunnels""#).expect("tunnels nav");
+    let history = nav.find(r#"data-page="history""#).expect("history nav");
+    assert!(
+        tunnels < history,
+        "History must follow Tunnels in the sidebar"
+    );
+
+    for needle in [
+        r#"data-page="history""#,
+        r#"id="history-list""#,
+        r#"id="history-empty""#,
+        r#"id="history-empty-title""#,
+        r#"id="history-empty-text""#,
+        r#"id="history-subtitle""#,
+        r#"id="history-search""#,
+        r#"id="history-action""#,
+        r#"id="history-status""#,
+        r#"id="history-clear""#,
+        r#"data-action="clear_history""#,
+        r#"data-icon="history""#,
+        "Clear",
+        "No history yet",
+    ] {
+        assert!(html.contains(needle), "main.html is missing {needle}");
+    }
+    for needle in [
+        "historyRows",
+        "renderHistory",
+        "state.history",
+        "clear_history",
+        "history-search",
+        "history-action",
+        "history-status",
+    ] {
+        assert!(js.contains(needle), "main.js is missing {needle}");
+    }
+    for needle in [
+        "historyRows",
+        "historyRow",
+        "history-status",
+        "Start",
+        "End",
+    ] {
+        assert!(view.contains(needle), "main-view.js is missing {needle}");
+    }
+    for needle in [
+        ".history-list",
+        ".history-row",
+        ".history-toolbar",
+        ".history-filter",
+        ".history-status.completed",
+        ".history-action.tunnel",
+    ] {
+        assert!(css.contains(needle), "main-lists.css is missing {needle}");
+    }
+    assert!(
+        icons.contains("history:"),
+        "icons.js is missing the history icon"
+    );
+    assert!(
+        readme.contains("**History:**") && readme.contains("history.json"),
+        "README.md must describe the History page and history.json"
     );
 }
 
@@ -1270,7 +1349,7 @@ fn main_window_uses_mac_titlebar_overlay_and_drag_regions() {
     assert_eq!(
         html.matches(r#"class="page-header" data-drag-region"#)
             .count(),
-        6,
+        7,
         "every page header must be a drag region"
     );
     assert!(html.contains("data-no-drag"));
