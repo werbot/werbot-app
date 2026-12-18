@@ -74,7 +74,7 @@ export function savePoll() {
 }
 
 function mcpPort() {
-  const value = Number.parseInt(mcpPortInput.value, 10);
+  const value = Number(mcpPortInput.value);
   return Number.isInteger(value) && value >= 1024 && value <= 65535
     ? value
     : null;

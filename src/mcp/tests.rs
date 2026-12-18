@@ -74,10 +74,8 @@ fn paused_initialize_cli(dir: &Path) -> Cli {
     use std::os::unix::fs::PermissionsExt;
 
     let log = dir.join("events.log");
-    let release = dir.join("release");
     let template = r#"#!/bin/sh
 LOG=__LOG__
-RELEASE=__RELEASE__
 printf 'start %s %s\n' "$$" "$*" >> "$LOG"
 while IFS= read -r line; do
   method=$(printf '%s' "$line" | sed -n 's/.*"method":"\([^"]*\)".*/\1/p')
@@ -85,8 +83,7 @@ while IFS= read -r line; do
   case "$method" in
     initialize)
       printf 'init-paused\n' >> "$LOG"
-      while [ ! -f "$RELEASE" ]; do sleep 0.01; done
-      printf '{"jsonrpc":"2.0","id":%s,"result":{"protocolVersion":"2025-06-18","capabilities":{},"serverInfo":{"name":"fake","version":"1"}}}\n' "$id"
+      while :; do sleep 0.01; done
       ;;
     tools/list)
       printf '{"jsonrpc":"2.0","id":%s,"result":{"tools":[]}}\n' "$id"
@@ -95,12 +92,7 @@ while IFS= read -r line; do
 done
 printf 'end %s\n' "$$" >> "$LOG"
 "#;
-    let script = template
-        .replace("__LOG__", &crate::term::sh_quote(&log.to_string_lossy()))
-        .replace(
-            "__RELEASE__",
-            &crate::term::sh_quote(&release.to_string_lossy()),
-        );
+    let script = template.replace("__LOG__", &crate::term::sh_quote(&log.to_string_lossy()));
     let path = dir.join("werbot");
     std::fs::write(&path, script).unwrap();
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -133,6 +125,25 @@ fn wait_for_log(dir: &Path, needle: &str) {
         std::thread::sleep(Duration::from_millis(10));
     }
     panic!("timed out waiting for {needle:?} in log");
+}
+
+#[cfg(unix)]
+fn wait_for_pid_exit(pid: u32) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < deadline {
+        let alive = std::process::Command::new("kill")
+            .arg("-0")
+            .arg(pid.to_string())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success());
+        if !alive {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    panic!("child {pid} still running");
 }
 
 struct SharedGuard(Arc<Shared>);
@@ -559,7 +570,7 @@ fn stop_sessions_ends_initialized_children() {
 
 #[cfg(unix)]
 #[test]
-fn stop_during_initialize_refuses_session_insert_and_ends_child() {
+fn stop_during_initialize_ends_child_without_release() {
     let dir = temp_dir("stop-during-init");
     let cli = paused_initialize_cli(&dir);
     let (shared, _guard) = test_shared(cli, 43188);
@@ -567,16 +578,16 @@ fn stop_during_initialize_refuses_session_insert_and_ends_child() {
     let request = json_post(&initialize_body(), None);
     let worker = std::thread::spawn(move || handler::handle_request(&request, &worker_shared));
     wait_for_log(&dir, "init-paused");
+    let pid = starts(&log_text(&dir))[0].0;
+    assert_eq!(shared.sessions.lock().unwrap().len(), 1);
 
     shared.stop.store(true, Ordering::SeqCst);
     handler::stop_sessions(&shared);
-    std::fs::write(dir.join("release"), b"go").unwrap();
+    wait_for_pid_exit(pid);
     let response = worker.join().unwrap();
     assert_eq!(response.status, 500);
     assert!(response_header(&response, "Mcp-Session-Id").is_none());
     assert!(shared.sessions.lock().unwrap().is_empty());
-    let pid = starts(&log_text(&dir))[0].0;
-    wait_for_log(&dir, &format!("end {pid}"));
 }
 
 #[cfg(unix)]
@@ -643,7 +654,6 @@ fn protocol_version_header_validation() {
     assert_eq!(handler::handle_request(&request, &shared).status, 400);
 }
 
-#[cfg(unix)]
 fn raw_exchange(port: u16, bytes: &[u8]) -> String {
     let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
     stream
@@ -656,7 +666,6 @@ fn raw_exchange(port: u16, bytes: &[u8]) -> String {
     String::from_utf8_lossy(&output).into_owned()
 }
 
-#[cfg(unix)]
 fn raw_status(raw: &str) -> u16 {
     raw.lines()
         .next()
@@ -668,7 +677,6 @@ fn raw_status(raw: &str) -> u16 {
         .unwrap()
 }
 
-#[cfg(unix)]
 fn raw_header<'a>(raw: &'a str, name: &str) -> Option<&'a str> {
     let head = raw.split("\r\n\r\n").next()?;
     head.lines().skip(1).find_map(|line| {
@@ -717,6 +725,55 @@ fn oversized_body_returns_413_and_chunked_body_is_accepted() {
     );
     let raw = raw_exchange(port, chunked.as_bytes());
     assert_eq!(raw_status(&raw), 202);
+}
+
+#[test]
+fn oversized_body_with_full_payload_returns_complete_413() {
+    let dir = temp_dir("oversized-full-payload");
+    let cli = Cli::new(dir.join("werbot"));
+    let mut server = McpServer::new();
+    let port = server.start(&cli, 0).unwrap();
+
+    let body_len = MAX_BODY_BYTES + 1;
+    let mut request = format!(
+        "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: {body_len}\r\n\r\n"
+    )
+    .into_bytes();
+    request.resize(request.len() + body_len, b'a');
+    let raw = raw_exchange(port, &request);
+    assert_eq!(raw_status(&raw), 413);
+    assert_eq!(raw_header(&raw, "Content-Length"), Some("22"));
+    let (head, body) = raw.split_once("\r\n\r\n").unwrap();
+    assert!(head.starts_with("HTTP/1.1 413 Payload Too Large\r\n"));
+    assert_eq!(body, "request body too large");
+}
+
+#[cfg(unix)]
+#[test]
+fn delete_response_omits_content_length() {
+    let dir = temp_dir("no-content-length");
+    let cli = fake_cli(&dir);
+    let mut server = McpServer::new();
+    let port = server.start(&cli, 0).unwrap();
+
+    let body = initialize_body().to_string();
+    let raw = raw_exchange(
+        port,
+        format!(
+            "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
+            body.len(),
+            body
+        )
+        .as_bytes(),
+    );
+    let session = raw_header(&raw, "Mcp-Session-Id").unwrap().to_string();
+    let raw = raw_exchange(
+        port,
+        format!("DELETE /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nMcp-Session-Id: {session}\r\n\r\n")
+            .as_bytes(),
+    );
+    assert_eq!(raw_status(&raw), 204);
+    assert!(raw_header(&raw, "Content-Length").is_none());
 }
 
 #[cfg(unix)]

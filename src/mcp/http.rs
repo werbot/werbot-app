@@ -1,11 +1,15 @@
 use std::io::{Read, Write};
 use std::net::TcpStream;
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
 pub(super) const MAX_HEADER_BYTES: usize = 64 * 1024;
 pub(super) const MAX_BODY_BYTES: usize = 2 * 1024 * 1024;
 const MAX_LINE_BYTES: usize = 8 * 1024;
+const DRAIN_TIMEOUT: Duration = Duration::from_millis(200);
+const READ_STEP: Duration = Duration::from_millis(50);
+const MAX_DRAIN_BYTES: usize = 4 * 1024 * 1024;
 
 #[derive(Debug)]
 pub(super) struct Request {
@@ -257,13 +261,26 @@ pub(super) fn write_response(stream: &mut TcpStream, response: &Response) -> std
     for (name, value) in &response.headers {
         head.push_str(&format!("{name}: {value}\r\n"));
     }
-    head.push_str(&format!(
-        "Content-Length: {}\r\nConnection: close\r\n\r\n",
-        response.body.len()
-    ));
+    if response.status != 204 {
+        head.push_str(&format!("Content-Length: {}\r\n", response.body.len()));
+    }
+    head.push_str("Connection: close\r\n\r\n");
     stream.write_all(head.as_bytes())?;
     stream.write_all(&response.body)?;
     stream.flush()
+}
+
+pub(super) fn drain_remaining(stream: &mut TcpStream) {
+    let _ = stream.set_read_timeout(Some(READ_STEP));
+    let deadline = Instant::now() + DRAIN_TIMEOUT;
+    let mut buffer = [0_u8; 8 * 1024];
+    let mut drained = 0_usize;
+    while drained < MAX_DRAIN_BYTES && Instant::now() < deadline {
+        match stream.read(&mut buffer) {
+            Ok(0) | Err(_) => break,
+            Ok(count) => drained += count,
+        }
+    }
 }
 
 fn reason(status: u16) -> &'static str {

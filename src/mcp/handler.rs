@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::io::ErrorKind;
-use std::net::{TcpListener, TcpStream};
+use std::net::{Shutdown, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
@@ -87,6 +87,8 @@ fn handle_connection(mut stream: TcpStream, shared: Arc<Shared>) {
         Err(ReadError::PayloadTooLarge(message)) => Response::text(413, message),
     };
     let _ = http::write_response(&mut stream, &response);
+    let _ = stream.shutdown(Shutdown::Write);
+    http::drain_remaining(&mut stream);
 }
 
 pub(super) fn stop_sessions(shared: &Shared) {
@@ -231,20 +233,30 @@ fn handle_initialize(
             );
         }
     };
+    {
+        let mut sessions = lock(&shared.sessions);
+        if shared.stop.load(Ordering::SeqCst) || session.is_closed() {
+            drop(sessions);
+            session.shutdown();
+            return Response::json(
+                500,
+                &rpc_error(id.clone(), -32603, "MCP server is stopping"),
+            );
+        }
+        sessions.insert(session_id.clone(), Arc::clone(&session));
+    }
     crate::log::info("mcp session started");
     match session.request(id, message) {
         Ok(response) if response.get("result").is_some() => {
-            let inserted = {
-                let mut sessions = lock(&shared.sessions);
-                if session.is_closed() || shared.stop.load(Ordering::SeqCst) {
-                    false
-                } else {
-                    sessions.insert(session_id.clone(), Arc::clone(&session));
-                    true
-                }
+            let active = {
+                let sessions = lock(&shared.sessions);
+                sessions
+                    .get(&session_id)
+                    .is_some_and(|current| Arc::ptr_eq(current, &session))
+                    && !session.is_closed()
+                    && !shared.stop.load(Ordering::SeqCst)
             };
-            if !inserted {
-                session.shutdown();
+            if !active {
                 return Response::json(
                     500,
                     &rpc_error(id.clone(), -32603, "MCP session closed during initialize"),
@@ -253,14 +265,24 @@ fn handle_initialize(
             Response::json(200, &response).header("Mcp-Session-Id", &session_id)
         }
         Ok(response) => {
-            session.shutdown();
+            discard_failed_session(shared, &session_id, &session);
             Response::json(500, &response)
         }
         Err(err) => {
-            session.shutdown();
+            discard_failed_session(shared, &session_id, &session);
             let (code, message) = request_error(&err);
             Response::json(500, &rpc_error(id.clone(), code, message))
         }
+    }
+}
+
+fn discard_failed_session(shared: &Shared, session_id: &str, session: &Arc<Session>) {
+    // During stop, stop_sessions owns shutdown for every registered session.
+    if shared.stop.load(Ordering::SeqCst) {
+        return;
+    }
+    if lock(&shared.sessions).remove(session_id).is_some() {
+        session.shutdown();
     }
 }
 
