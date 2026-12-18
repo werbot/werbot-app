@@ -548,6 +548,24 @@ fn installers_no_longer_bundle_the_cli() {
     );
 }
 
+#[test]
+fn macos_bundle_strips_before_signing() {
+    let bundle_sh = include_str!("../../packaging/macos/bundle.sh");
+    let lipo = bundle_sh
+        .find("lipo -create")
+        .expect("bundle.sh must build the universal binary with lipo");
+    let strip = bundle_sh
+        .find(r#"strip "$app/Contents/MacOS/werbot-tray""#)
+        .expect("bundle.sh must strip debug symbols from the universal binary");
+    let sign = bundle_sh
+        .find(r#"codesign --force --sign - "$app""#)
+        .expect("bundle.sh must ad-hoc sign the app without a signing identity");
+    assert!(
+        lipo < strip && strip < sign,
+        "bundle.sh must strip the universal binary before signing"
+    );
+}
+
 // light.exe resolves relative paths against the repository root, not against wix/.
 #[test]
 fn msi_icon_path_matches_the_copied_icon() {

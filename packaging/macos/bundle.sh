@@ -20,12 +20,15 @@ lipo -create \
     target/x86_64-apple-darwin/release/werbot-tray \
     -output "$app/Contents/MacOS/werbot-tray"
 
+strip "$app/Contents/MacOS/werbot-tray"
 chmod +x "$app/Contents/MacOS/werbot-tray"
 
 if [[ -n ${APPLE_SIGNING_IDENTITY:-} ]]; then
     entitlements="$root/packaging/macos/werbot-tray.entitlements"
     codesign --force --options runtime --timestamp --entitlements "$entitlements" --sign "$APPLE_SIGNING_IDENTITY" "$app/Contents/MacOS/werbot-tray"
     codesign --force --options runtime --timestamp --entitlements "$entitlements" --sign "$APPLE_SIGNING_IDENTITY" "$app"
+else
+    codesign --force --sign - "$app"
 fi
 
 rm -f "$zip"
