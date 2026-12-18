@@ -97,6 +97,163 @@ pub fn detect(os: Os, env_terminal: Option<&str>, exists: impl Fn(&str) -> bool)
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TerminalLaunch {
+    Default,
+    Prefix(Vec<String>),
+    Iterm2,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TerminalChoice {
+    pub id: String,
+    pub label: String,
+    pub launch: TerminalLaunch,
+}
+
+impl TerminalChoice {
+    pub fn config_value(&self) -> Option<Vec<String>> {
+        match &self.launch {
+            TerminalLaunch::Default => None,
+            TerminalLaunch::Prefix(prefix) => Some(prefix.clone()),
+            TerminalLaunch::Iterm2 => Some(vec!["iterm2".to_string()]),
+        }
+    }
+}
+
+fn prefixed(id: &str, label: &str, prefix: &[&str]) -> TerminalChoice {
+    TerminalChoice {
+        id: id.to_string(),
+        label: label.to_string(),
+        launch: TerminalLaunch::Prefix(prefix.iter().map(|arg| arg.to_string()).collect()),
+    }
+}
+
+pub fn choices(
+    os: Os,
+    env_terminal: Option<&str>,
+    command_exists: impl Fn(&str) -> bool,
+    app_exists: impl Fn(&str) -> bool,
+) -> Vec<TerminalChoice> {
+    match os {
+        Os::Mac => {
+            let mut list = vec![TerminalChoice {
+                id: "default".to_string(),
+                label: "Terminal".to_string(),
+                launch: TerminalLaunch::Default,
+            }];
+            if app_exists("iTerm") {
+                list.push(TerminalChoice {
+                    id: "iterm2".to_string(),
+                    label: "iTerm2".to_string(),
+                    launch: TerminalLaunch::Iterm2,
+                });
+            }
+            for (id, label, command, prefix) in [
+                ("kitty", "kitty", "kitty", &["kitty"][..]),
+                (
+                    "alacritty",
+                    "Alacritty",
+                    "alacritty",
+                    &["alacritty", "-e"][..],
+                ),
+                (
+                    "wezterm",
+                    "WezTerm",
+                    "wezterm",
+                    &["wezterm", "start", "--"][..],
+                ),
+            ] {
+                if command_exists(command) {
+                    list.push(prefixed(id, label, prefix));
+                }
+            }
+            list
+        }
+        Os::Windows => {
+            let mut list = vec![TerminalChoice {
+                id: "default".to_string(),
+                label: "System default".to_string(),
+                launch: TerminalLaunch::Default,
+            }];
+            if command_exists("wt.exe") {
+                list.push(prefixed(
+                    "windows-terminal",
+                    "Windows Terminal",
+                    &["wt.exe"],
+                ));
+            }
+            list
+        }
+        Os::Linux => {
+            let mut list = vec![TerminalChoice {
+                id: "default".to_string(),
+                label: "System default".to_string(),
+                launch: TerminalLaunch::Default,
+            }];
+            let mut seen = std::collections::HashSet::new();
+            let mut add = |command: &str, flag: &str| {
+                if seen.insert(command.to_string()) {
+                    list.push(prefixed(command, command, &[command, flag]));
+                }
+            };
+            if let Some(terminal) = env_terminal.filter(|terminal| !terminal.is_empty()) {
+                add(terminal, "-e");
+            }
+            for (command, flag) in [
+                ("x-terminal-emulator", "-e"),
+                ("gnome-terminal", "--"),
+                ("konsole", "-e"),
+                ("xterm", "-e"),
+            ] {
+                if command_exists(command) {
+                    add(command, flag);
+                }
+            }
+            list
+        }
+    }
+}
+
+pub fn available_terminals() -> Vec<TerminalChoice> {
+    choices(
+        OS,
+        std::env::var("TERMINAL").ok().as_deref(),
+        command_exists,
+        mac_app_exists,
+    )
+}
+
+fn mac_app_exists(app: &str) -> bool {
+    let bundle = format!("{app}.app");
+    Path::new("/Applications").join(&bundle).exists()
+        || dirs::home_dir().is_some_and(|home| home.join("Applications").join(&bundle).exists())
+}
+
+pub fn selected_id(choices: &[TerminalChoice], configured: Option<&[String]>) -> String {
+    let Some(configured) = configured else {
+        return "default".to_string();
+    };
+    choices
+        .iter()
+        .find(|choice| choice.config_value().as_deref() == Some(configured))
+        .map(|choice| choice.id.clone())
+        .unwrap_or_else(|| "custom".to_string())
+}
+
+fn mac_command(werbot: &Path, server: Option<&str>, args: &[&str]) -> String {
+    let mut line = String::new();
+    if let Some(server) = server {
+        line.push_str(&format!("env WERBOT_SERVER={} ", sh_quote(server)));
+    }
+    line.push_str(&sh_quote(&werbot.to_string_lossy()));
+    for arg in args {
+        line.push(' ');
+        line.push_str(arg);
+    }
+    line
+}
+
 pub fn argv(
     os: Os,
     prefix: &[String],
@@ -110,16 +267,15 @@ pub fn argv(
     }
     let werbot = werbot.to_string_lossy();
     match os {
+        Os::Mac if prefix.len() == 1 && prefix[0] == "iterm2" => {
+            let script = format!(
+                "tell application \"iTerm\"\n  activate\n  create window with default profile\n  tell current session of current window\n    write text {}\n  end tell\nend tell",
+                applescript_quote(&mac_command(Path::new(&*werbot), server, args))
+            );
+            Some(vec!["osascript".to_string(), "-e".to_string(), script])
+        }
         Os::Mac if prefix.is_empty() => {
-            let mut line = String::new();
-            if let Some(server) = server {
-                line.push_str(&format!("env WERBOT_SERVER={} ", sh_quote(server)));
-            }
-            line.push_str(&sh_quote(&werbot));
-            for arg in args {
-                line.push(' ');
-                line.push_str(arg);
-            }
+            let line = mac_command(Path::new(&*werbot), server, args);
             Some(vec![
                 "osascript".to_string(),
                 "-e".to_string(),

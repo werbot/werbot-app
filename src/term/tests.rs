@@ -169,3 +169,93 @@ fn detect_on_other_platforms() {
     assert_eq!(detect(Os::Windows, None, |cmd| cmd == "wt.exe"), ["wt.exe"]);
     assert_eq!(detect(Os::Windows, None, |_| false), Vec::<String>::new());
 }
+
+#[test]
+fn choices_on_mac_list_installed_terminals() {
+    let list = choices(
+        Os::Mac,
+        None,
+        |cmd| cmd == "kitty" || cmd == "wezterm",
+        |app| app == "iTerm",
+    );
+    let ids: Vec<&str> = list.iter().map(|choice| choice.id.as_str()).collect();
+    assert_eq!(ids, vec!["default", "iterm2", "kitty", "wezterm"]);
+    assert_eq!(list[0].label, "Terminal");
+    assert_eq!(list[1].launch, TerminalLaunch::Iterm2);
+    assert_eq!(list[2].launch, TerminalLaunch::Prefix(vec!["kitty".into()]));
+    assert_eq!(
+        list[3].launch,
+        TerminalLaunch::Prefix(vec!["wezterm".into(), "start".into(), "--".into()])
+    );
+    assert_eq!(list[1].config_value(), Some(vec!["iterm2".into()]));
+    assert_eq!(list[0].config_value(), None);
+    assert_eq!(
+        choices(Os::Mac, None, |_| false, |_| false)
+            .iter()
+            .map(|choice| choice.id.as_str())
+            .collect::<Vec<_>>(),
+        vec!["default"]
+    );
+}
+
+#[test]
+fn choices_on_linux_and_windows_use_detected_commands() {
+    let list = choices(
+        Os::Linux,
+        Some("alacritty"),
+        |cmd| cmd == "xterm",
+        |_| false,
+    );
+    let ids: Vec<&str> = list.iter().map(|choice| choice.id.as_str()).collect();
+    assert_eq!(ids, vec!["default", "alacritty", "xterm"]);
+    let list = choices(Os::Linux, Some(""), |_| false, |_| false);
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].id, "default");
+
+    let list = choices(Os::Windows, None, |cmd| cmd == "wt.exe", |_| false);
+    let ids: Vec<&str> = list.iter().map(|choice| choice.id.as_str()).collect();
+    assert_eq!(ids, vec!["default", "windows-terminal"]);
+}
+
+#[test]
+fn selected_id_matches_prefix_or_custom() {
+    let list = choices(
+        Os::Mac,
+        None,
+        |cmd| cmd == "alacritty" || cmd == "kitty",
+        |app| app == "iTerm",
+    );
+    assert_eq!(selected_id(&list, None), "default");
+    assert_eq!(selected_id(&list, Some(&["iterm2".into()])), "iterm2");
+    assert_eq!(
+        selected_id(&list, Some(&["alacritty".into(), "-e".into()])),
+        "alacritty"
+    );
+    assert_eq!(
+        selected_id(&list, Some(&["kitty".into(), "--single-instance".into()])),
+        "custom"
+    );
+}
+
+#[test]
+fn argv_mac_iterm_uses_applescript() {
+    let argv = argv(
+        Os::Mac,
+        &["iterm2".to_string()],
+        Path::new("/opt/w bin/werbot"),
+        None,
+        &[],
+    )
+    .unwrap();
+    assert_eq!(argv.len(), 3);
+    assert_eq!(argv[0], "osascript");
+    assert_eq!(argv[1], "-e");
+    for needle in [
+        "tell application \"iTerm\"",
+        "activate",
+        "create window with default profile",
+        "write text \"'/opt/w bin/werbot'\"",
+    ] {
+        assert!(argv[2].contains(needle), "missing {needle:?}: {}", argv[2]);
+    }
+}
