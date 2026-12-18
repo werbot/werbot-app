@@ -139,9 +139,7 @@
 
 .resource-row {
   display: grid;
-  grid-template-columns:
-    minmax(0, 90px) minmax(0, 1fr) minmax(0, 170px) auto
-    auto;
+  grid-template-columns: minmax(0, 90px) minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 12px;
   padding: 8px 0;
@@ -155,15 +153,6 @@
 .resource-name {
   font-size: 13px;
   line-height: 20px;
-}
-
-.resource-gateway {
-  overflow: hidden;
-  color: var(--text-2);
-  font-size: 12px;
-  line-height: 18px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .resource-actions {
@@ -251,10 +240,6 @@
   .server-head {
     grid-template-columns: 32px minmax(0, 1fr) minmax(0, 200px) 28px;
     gap: 10px;
-  }
-
-  .resource-gateway {
-    display: none;
   }
 
   .resource-row {

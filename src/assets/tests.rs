@@ -869,6 +869,49 @@ fn panel_exposes_servers_and_tunnels_tabs() {
 }
 
 #[test]
+fn sidebar_puts_logs_before_settings() {
+    let html = std::str::from_utf8(MAIN_HTML).unwrap();
+    let nav = html
+        .split_once(r#"<nav class="nav""#)
+        .and_then(|(_, rest)| rest.split_once("</nav>"))
+        .map(|(nav, _)| nav)
+        .expect("main.html has no nav");
+    assert!(nav.contains(r#"data-page="servers""#));
+    assert!(nav.contains(r#"data-page="tunnels""#));
+    assert!(!nav.contains(r#"data-page="logs""#));
+
+    let footer = html
+        .split_once(r#"<div class="sidebar-footer">"#)
+        .and_then(|(_, rest)| rest.split_once("</div>"))
+        .map(|(footer, _)| footer)
+        .expect("main.html has no sidebar footer");
+    let logs = footer
+        .find(r#"data-page="logs""#)
+        .expect("footer has no Logs");
+    let settings = footer
+        .find(r#"data-page="settings""#)
+        .expect("footer has no Settings");
+    assert!(logs < settings, "Logs must come before Settings");
+}
+
+#[test]
+fn resource_rows_hide_the_gateway() {
+    let view = std::str::from_utf8(MAIN_VIEW_JS).unwrap();
+    assert!(view.contains(r#"class: "resource-name""#));
+    for needle in ["resource-gateway", "resource.gateway"] {
+        assert!(
+            !view.contains(needle),
+            "main-view.js must not show {needle}"
+        );
+    }
+    let css = std::str::from_utf8(MAIN_SERVERS_CSS).unwrap();
+    assert!(
+        !css.contains("resource-gateway"),
+        "main-servers.css must not keep gateway styles"
+    );
+}
+
+#[test]
 fn panel_footer_rows_round_hover_and_match_cc_switch_toggle() {
     let html = std::str::from_utf8(PANEL_HTML).unwrap();
     for needle in [

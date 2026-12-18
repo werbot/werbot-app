@@ -65,10 +65,6 @@ function resourceRow(server, resource, disabled, tunnels) {
     { class: "resource-row" },
     h("span", { class: "resource-type", text: resource.type || "" }),
     h("span", { class: "resource-name", text: resource.name }),
-    h("span", {
-      class: "resource-gateway",
-      text: resource.gateway || "",
-    }),
     resource.access ? h("span", { class: "badge", text: resource.access }) : null,
     h(
       "span",
