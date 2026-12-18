@@ -41,6 +41,7 @@ const logListElement = document.getElementById("log-list");
 const logsEmpty = document.getElementById("logs-empty");
 const tunnelCount = document.getElementById("tunnel-count");
 const sessionCount = document.getElementById("session-count");
+const logsNav = document.getElementById("logs-nav");
 const toast = document.getElementById("toast");
 const navButtons = Array.from(document.querySelectorAll(".nav-item"));
 const pages = Array.from(document.querySelectorAll("section[data-page]"));
@@ -65,6 +66,7 @@ function openPage(next) {
 }
 
 function renderPage() {
+  if (!state.logging && page === "logs") page = "servers";
   const active = setupActive();
   for (const section of pages) {
     section.hidden = active || section.dataset.page !== page;
@@ -79,6 +81,7 @@ function renderPage() {
 }
 
 function renderNav() {
+  logsNav.hidden = !state.logging;
   const count = (state.tunnels || []).length;
   tunnelCount.hidden = count === 0;
   tunnelCount.textContent = String(count);

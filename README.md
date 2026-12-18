@@ -16,7 +16,7 @@ A tray app for macOS, Windows and Linux that wraps the `werbot` CLI, so you can 
 - **Server management:** sign in to werbot Cloud or a self-hosted server, re-login, log out and copy the server URL.
 - **CLI setup:** detects an installed `werbot`, or downloads the latest release and verifies its SHA-256.
 - **Settings:** system, light or dark theme, terminal for `Open` and `Request`, poll interval, start at login, logging, lightweight mode, and the local paths.
-- **Logs:** a recent activity journal that you can copy or clear.
+- **Logs:** a recent activity journal that you can copy or clear; the Logs item is hidden when logging is off in Settings.
 - **Updates:** checks for a newer app release and downloads a checksum-verified installer.
 
 ## Screenshots

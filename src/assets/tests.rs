@@ -935,6 +935,23 @@ fn sidebar_puts_logs_before_settings() {
 }
 
 #[test]
+fn logs_menu_item_hides_when_logging_is_off() {
+    let html = std::str::from_utf8(MAIN_HTML).unwrap();
+    let js = std::str::from_utf8(MAIN_JS).unwrap();
+    assert!(
+        html.contains(r#"id="logs-nav""#),
+        "main.html must identify the Logs menu item"
+    );
+    for needle in [
+        r#"document.getElementById("logs-nav")"#,
+        "logsNav.hidden = !state.logging",
+        r#"if (!state.logging && page === "logs") page = "servers";"#,
+    ] {
+        assert!(js.contains(needle), "main.js is missing {needle}");
+    }
+}
+
+#[test]
 fn sessions_page_lists_local_sessions_with_a_close_button() {
     let html = std::str::from_utf8(MAIN_HTML).unwrap();
     let js = std::str::from_utf8(MAIN_JS).unwrap();
