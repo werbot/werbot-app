@@ -869,6 +869,45 @@ fn panel_exposes_servers_and_tunnels_tabs() {
 }
 
 #[test]
+fn panel_footer_rows_round_hover_and_match_cc_switch_toggle() {
+    let html = std::str::from_utf8(PANEL_HTML).unwrap();
+    for needle in [
+        r#"class="panel-row panel-switch""#,
+        r#"id="lightweight-toggle""#,
+        r#"role="switch""#,
+        r#"class="panel-switch-track""#,
+        r#"class="panel-switch-thumb""#,
+        r#"data-icon="feather""#,
+        r#"data-icon="external-link""#,
+        r#"data-icon="power""#,
+    ] {
+        assert!(html.contains(needle), "panel.html is missing {needle}");
+    }
+    let css = std::str::from_utf8(PANEL_CSS).unwrap();
+    for needle in [
+        ".panel-row {",
+        "border-radius: 8px;",
+        "width: 32px;",
+        "height: 18px;",
+        "background: var(--switch-off);",
+        "left: 16px;",
+    ] {
+        assert!(css.contains(needle), "panel.css is missing {needle}");
+    }
+    let theme = std::str::from_utf8(THEME_CSS).unwrap();
+    for needle in [
+        "--switch-off: rgba(0, 0, 0, 0.15);",
+        "--switch-off: rgba(255, 255, 255, 0.2);",
+    ] {
+        assert!(theme.contains(needle), "theme.css is missing {needle}");
+    }
+    let icons = std::str::from_utf8(ICONS_JS).unwrap();
+    for needle in ["feather:", "\"external-link\":", "power:"] {
+        assert!(icons.contains(needle), "icons.js is missing {needle}");
+    }
+}
+
+#[test]
 fn panel_tab_indicator_slides() {
     let html = std::str::from_utf8(PANEL_HTML).unwrap();
     for needle in ["class=\"tab-thumb\"", "data-active=\"servers\""] {

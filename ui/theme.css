@@ -21,6 +21,7 @@
   --inverse-hover: #2e2e33;
   --overlay: rgba(9, 9, 11, 0.36);
   --control-off: #888890;
+  --switch-off: rgba(0, 0, 0, 0.15);
   --success: #16a34a;
   --success-text: #007634;
   --success-soft: #e8f7ee;
@@ -84,6 +85,7 @@
   --inverse-hover: #e4e4e7;
   --overlay: rgba(0, 0, 0, 0.55);
   --control-off: #6f6f77;
+  --switch-off: rgba(255, 255, 255, 0.2);
   --success: #4ade80;
   --success-text: #4ade80;
   --success-soft: #0f2b1a;

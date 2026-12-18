@@ -219,7 +219,7 @@
   height: 20px;
 }
 
-/* Switch geometry shared by the panel button and the settings checkbox. */
+/* Switch geometry used by the Settings checkbox. */
 .switch {
   position: relative;
   flex: none;
