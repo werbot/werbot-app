@@ -188,6 +188,69 @@ fn theme_save_failure_keeps_old_theme() {
 }
 
 #[test]
+fn set_terminal_persists_choice_and_default_clears_prefix() {
+    let (mut app, _, dir) = app_with_terminal(
+        "terminal-select",
+        vec!["custom-terminal".into(), "-e".into()],
+    );
+    let state = app.state();
+    assert_eq!(state.terminal, "custom");
+    let custom = state.terminal_options.last().unwrap();
+    assert_eq!(custom.id, "custom");
+    assert_eq!(custom.label, "Custom: custom-terminal -e");
+
+    assert_eq!(
+        app.dispatch(Action::SetTerminal {
+            value: "default".into()
+        })
+        .unwrap(),
+        Outcome::State
+    );
+    assert_eq!(app.state().terminal, "default");
+    assert_eq!(config::load(&dir).unwrap().terminal, None);
+    assert!(
+        !app.state()
+            .terminal_options
+            .iter()
+            .any(|option| option.id == "custom")
+    );
+}
+
+#[test]
+fn unknown_terminal_is_ignored() {
+    let (mut app, _, dir) = app_with_terminal(
+        "terminal-unknown",
+        vec!["custom-terminal".into(), "-e".into()],
+    );
+    assert_eq!(
+        app.dispatch(Action::SetTerminal {
+            value: "missing".into()
+        })
+        .unwrap(),
+        Outcome::State
+    );
+    assert_eq!(app.state().terminal, "custom");
+    assert!(!dir.join("config.json").exists());
+}
+
+#[test]
+fn terminal_save_failure_keeps_old_choice() {
+    let (mut app, _, dir) = app_with_terminal(
+        "terminal-save-failure",
+        vec!["custom-terminal".into(), "-e".into()],
+    );
+    std::fs::create_dir_all(dir.join("config.json.tmp")).unwrap();
+    assert_eq!(
+        app.dispatch(Action::SetTerminal {
+            value: "default".into()
+        })
+        .unwrap(),
+        Outcome::State
+    );
+    assert_eq!(app.state().terminal, "custom");
+}
+
+#[test]
 fn quit_returns_quit() {
     let (mut app, _, _) = app("quit");
     assert_eq!(app.dispatch(Action::Quit).unwrap(), Outcome::Quit);

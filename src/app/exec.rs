@@ -165,6 +165,7 @@ impl App {
             }
             Action::SetPollSeconds { value } => self.set_poll_seconds(value),
             Action::SetTheme { value } => self.set_theme(value),
+            Action::SetTerminal { value } => self.set_terminal(&value),
             Action::OpenMain { page } => {
                 self.leave_lightweight();
                 Outcome::OpenMain(page)

@@ -188,6 +188,7 @@ impl App {
     }
 
     pub fn state(&self) -> UiState {
+        let (terminal, terminal_options) = self.terminal_state();
         let mut ui = state::build(
             Meta {
                 app_version: env!("CARGO_PKG_VERSION").to_string(),
@@ -197,7 +198,8 @@ impl App {
                 logs: crate::log::entries(),
                 poll_seconds: self.cfg.poll_seconds,
                 theme: self.cfg.theme,
-                terminal: self.cfg.terminal.clone(),
+                terminal,
+                terminal_options,
                 autostart: self.autostart_enabled(),
                 autostart_available: self.autostart.is_some(),
                 lightweight: self.cfg.lightweight,

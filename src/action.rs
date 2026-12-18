@@ -109,6 +109,7 @@ pub enum Action {
     SetLogging { enabled: bool },
     SetPollSeconds { value: u64 },
     SetTheme { value: Theme },
+    SetTerminal { value: String },
     OpenMain { page: Page },
 }
 

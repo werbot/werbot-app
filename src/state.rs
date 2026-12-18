@@ -17,7 +17,8 @@ pub struct Meta {
     pub logs: Vec<crate::log::Entry>,
     pub poll_seconds: u64,
     pub theme: Theme,
-    pub terminal: Option<Vec<String>>,
+    pub terminal: String,
+    pub terminal_options: Vec<TerminalOptionView>,
     pub autostart: bool,
     pub autostart_available: bool,
     pub lightweight: bool,
@@ -39,7 +40,8 @@ pub struct UiState {
     pub refreshing: bool,
     pub poll_seconds: u64,
     pub theme: Theme,
-    pub terminal: Option<String>,
+    pub terminal: String,
+    pub terminal_options: Vec<TerminalOptionView>,
     pub autostart: bool,
     pub autostart_available: bool,
     pub lightweight: bool,
@@ -49,6 +51,13 @@ pub struct UiState {
     pub servers: Vec<ServerView>,
     pub tunnels: Vec<TunnelView>,
     pub sessions: Vec<SessionView>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TerminalOptionView {
+    pub id: String,
+    pub label: String,
 }
 
 #[derive(Serialize)]
@@ -119,7 +128,8 @@ pub fn build(meta: Meta, snap: &Snapshot, tunnels: &[Tunnel], sessions: &[Sessio
         refreshing: false,
         poll_seconds: meta.poll_seconds,
         theme: meta.theme,
-        terminal: meta.terminal.map(|prefix| prefix.join(" ")),
+        terminal: meta.terminal,
+        terminal_options: meta.terminal_options,
         autostart: meta.autostart,
         autostart_available: meta.autostart_available,
         lightweight: meta.lightweight,

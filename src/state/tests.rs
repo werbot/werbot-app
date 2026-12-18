@@ -23,7 +23,11 @@ fn meta() -> Meta {
         logs: Vec::new(),
         poll_seconds: 60,
         theme: Theme::System,
-        terminal: None,
+        terminal: "default".into(),
+        terminal_options: vec![TerminalOptionView {
+            id: "default".into(),
+            label: "Terminal".into(),
+        }],
         autostart: true,
         autostart_available: true,
         lightweight: false,
@@ -134,15 +138,27 @@ fn maps_server_states() {
 }
 
 #[test]
-fn terminal_is_a_display_prefix() {
+fn serializes_terminal_selection_and_options() {
     let mut base = meta();
-    base.terminal = Some(vec!["alacritty".into(), "-e".into()]);
+    base.terminal = "iterm2".into();
+    base.terminal_options = vec![
+        TerminalOptionView {
+            id: "default".into(),
+            label: "Terminal".into(),
+        },
+        TerminalOptionView {
+            id: "iterm2".into(),
+            label: "iTerm2".into(),
+        },
+    ];
     let state = state_json(base, Snapshot::new(), vec![]);
-    assert_eq!(state["terminal"], json!("alacritty -e"));
-
+    assert_eq!(state["terminal"], json!("iterm2"));
     assert_eq!(
-        state_json(meta(), Snapshot::new(), vec![])["terminal"],
-        Value::Null
+        state["terminalOptions"],
+        json!([
+            {"id": "default", "label": "Terminal"},
+            {"id": "iterm2", "label": "iTerm2"}
+        ])
     );
 }
 

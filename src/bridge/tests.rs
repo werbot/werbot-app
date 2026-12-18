@@ -176,6 +176,12 @@ fn decodes_every_action() {
             Action::SetTheme { value: Theme::Dark },
         ),
         (
+            json!({"type":"set_terminal","value":"iterm2"}),
+            Action::SetTerminal {
+                value: "iterm2".into(),
+            },
+        ),
+        (
             json!({"type":"open_main","page":"settings"}),
             Action::OpenMain {
                 page: Page::Settings,
