@@ -226,16 +226,16 @@ button:disabled {
   display: inline-grid;
   flex: none;
   place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: var(--radius-control);
-  background: var(--action-bg);
-  color: var(--action-fg);
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: #f7c618;
+  color: #1d1d1f;
 }
 
 .brand-mark .icon {
-  width: 18px;
-  height: 18px;
+  width: 22px;
+  height: 22px;
   fill: currentColor;
   stroke: none;
 }

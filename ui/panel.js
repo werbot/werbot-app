@@ -31,6 +31,7 @@ const emptyTitle = document.getElementById("empty-title");
 const emptyText = document.getElementById("empty-text");
 const emptyAction = document.getElementById("empty-action");
 const refreshButton = document.querySelector('[data-action="refresh"]');
+const searchToggle = document.getElementById("search-toggle");
 const searchRow = document.getElementById("search-row");
 const tabsElement = document.getElementById("tabs");
 const lightweightToggle = document.getElementById("lightweight-toggle");
@@ -50,6 +51,7 @@ let state = null;
 let tab = "servers";
 let expandedServer = null;
 let query = "";
+let searchOpen = false;
 let lastHeight = 0;
 let resizeFrame = 0;
 
@@ -81,10 +83,52 @@ function setupPhase() {
   return (state && state.werbot && state.werbot.state) || "ready";
 }
 
+function renderSearchToggle(active) {
+  const open = !active && searchOpen;
+  searchToggle.hidden = active;
+  searchToggle.setAttribute("aria-expanded", open ? "true" : "false");
+  searchToggle.setAttribute("aria-label", open ? "Hide search" : "Search");
+  searchToggle.title = open ? "Hide search" : "Search";
+  searchRow.hidden = !open;
+}
+
+function setSearch(open) {
+  if (!state || setupPhase() !== "ready") return;
+  if (!open) {
+    query = "";
+    searchInput.value = "";
+  }
+  searchOpen = open;
+  renderSearchToggle(false);
+  renderTunnels();
+  renderServers();
+  if (open) searchInput.focus();
+  scheduleResize();
+}
+
+function resetSearch() {
+  searchOpen = false;
+  query = "";
+  searchInput.value = "";
+  if (!state) return;
+  const active = setupPhase() !== "ready";
+  renderSearchToggle(active);
+  if (!active) {
+    renderTunnels();
+    renderServers();
+  }
+  scheduleResize();
+}
+
 function renderSetupHint() {
   const phase = setupPhase();
   const active = phase !== "ready";
-  searchRow.hidden = active;
+  if (active) {
+    searchOpen = false;
+    query = "";
+    searchInput.value = "";
+  }
+  renderSearchToggle(active);
   tabsElement.hidden = active;
   if (!active) return false;
 
@@ -186,6 +230,9 @@ panel.addEventListener("click", (event) => {
   const action = element.dataset.action;
   if (postSharedAction(action, element.dataset)) return;
   switch (action) {
+    case "toggle_search":
+      setSearch(!searchOpen);
+      return;
     case "toggle_server":
       toggleServer(element.dataset.server);
       return;
@@ -226,7 +273,7 @@ document.addEventListener("keydown", (event) => {
 
   if (event.key === "/" && !typing) {
     event.preventDefault();
-    searchInput.focus();
+    setSearch(true);
     return;
   }
 
@@ -289,6 +336,7 @@ window.werbot = {
     state = next;
     render();
   },
+  resetSearch,
   toast(message) {
     showToast(toast, message);
   },

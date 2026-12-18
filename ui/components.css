@@ -16,6 +16,11 @@
   color: var(--danger-text);
 }
 
+.icon-btn.search-toggle[aria-expanded="true"] {
+  background: var(--bg-selected);
+  color: var(--text-1);
+}
+
 .empty {
   display: flex;
   flex-direction: column;

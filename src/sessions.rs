@@ -332,11 +332,6 @@ pidfile={pid}\n\
 if [ ! -f \"$marker\" ]; then\n\
   exit 0\n\
 fi\n\
-echo $$ > \"$pidfile\"\n\
-if [ ! -f \"$marker\" ]; then\n\
-  rm -f \"$pidfile\"\n\
-  exit 0\n\
-fi\n\
 child=\n\
 cleanup() {{\n\
   if [ -n \"$child\" ]; then\n\
@@ -349,6 +344,11 @@ trap 'cleanup; exit 143' TERM\n\
 trap 'cleanup; exit 130' INT\n\
 trap 'cleanup; exit 129' HUP\n\
 trap cleanup EXIT\n\
+echo $$ > \"$pidfile\"\n\
+if [ ! -f \"$marker\" ]; then\n\
+  rm -f \"$pidfile\"\n\
+  exit 0\n\
+fi\n\
 exec 3<&0\n\
 env WERBOT_SERVER={server} {cli}{args} <&3 3<&- &\n\
 child=$!\n\

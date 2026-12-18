@@ -221,6 +221,18 @@
             <div class="page-actions" data-no-drag>
               <button
                 type="button"
+                class="icon-btn search-toggle"
+                id="history-search-toggle"
+                data-action="toggle_history_search"
+                aria-label="Search history"
+                aria-controls="history-toolbar"
+                aria-expanded="false"
+                title="Search"
+              >
+                <span data-icon="search"></span>
+              </button>
+              <button
+                type="button"
                 class="btn"
                 id="history-clear"
                 data-action="clear_history"
@@ -230,7 +242,7 @@
               </button>
             </div>
           </header>
-          <div class="history-toolbar" data-no-drag>
+          <div class="history-toolbar" id="history-toolbar" data-no-drag hidden>
             <div class="history-search-wrap">
               <span class="history-search-icon" aria-hidden="true">
                 <span data-icon="search"></span>

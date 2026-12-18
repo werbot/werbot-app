@@ -101,6 +101,12 @@ fn unix_script_quotes_and_traps() {
         2,
         "the wrapper must re-check the marker after writing its pid"
     );
+    let traps = script.find("trap cleanup EXIT").unwrap();
+    let pid = script.find("echo $$ > \"$pidfile\"").unwrap();
+    assert!(
+        traps < pid,
+        "the wrapper must install its traps before publishing its pid:\n{script}"
+    );
 }
 
 #[test]

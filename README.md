@@ -10,10 +10,10 @@ A tray app for macOS, Windows and Linux that wraps the `werbot` CLI, so you can 
 - **Quick actions:** `Tunnel` starts a local `connect` tunnel on a random port from 46100 to 46999 and turns into `Disconnect` while it runs, `Open` runs `werbot ssh` in a terminal, `Request` asks for access in a terminal. The buttons shown depend on the resource.
 - **Tunnels:** see the local address of every tunnel, copy it or stop the tunnel.
 - **Sessions:** terminal sessions opened from this tray run with their resource, server, action and start time; the close button stops the session.
-- **History:** a local log of `Tunnel`, `Open` and `Request` actions with search, action and status filters, and Clear; kept in `history.json` across restarts.
+- **History:** a local log of `Tunnel`, `Open` and `Request` actions with a search toggle for the query plus action and status filters, and Clear; kept in `history.json` across restarts.
 - **Notifications:** access granted or ended, a new request to approve, an expired session, and a tunnel that closed on its own.
 - **Approvals:** open a server's pending requests in the browser.
-- **Tray panel (macOS and Windows):** servers and tunnels one click away, with search.
+- **Tray panel (macOS and Windows):** servers and tunnels one click away, with a search field toggled from the header.
 - **Server management:** sign in to werbot Cloud or a self-hosted server, re-login, log out and copy the server URL.
 - **CLI setup:** detects an installed `werbot`, or downloads the latest release and verifies its SHA-256.
 - **Settings:** system, light or dark theme, terminal for `Open` and `Request`, poll interval, start at login, logging, lightweight mode, and the local paths.
@@ -30,19 +30,23 @@ A tray app for macOS, Windows and Linux that wraps the `werbot` CLI, so you can 
 
 *Tunnels: local addresses, copy and stop.*
 
+<p><img src="docs/screenshots/history.png" alt="History page listing past actions with resource, server, start and end times, statuses and a search toggle beside Clear" width="80%"></p>
+
+*History: local action log with search and filters behind the toggle.*
+
 <p><img src="docs/screenshots/logs.png" alt="Logs page with timestamped activity entries and Copy and Clear buttons" width="80%"></p>
 
 *Logs: recent application activity.*
 
-<p><img src="docs/screenshots/settings.png" alt="Settings page with theme, behavior and path options" width="80%"></p>
+<p><img src="docs/screenshots/settings.png" alt="Settings page with theme, lightweight mode, behavior, terminal selection and local paths" width="80%"></p>
 
-*Settings: appearance, behavior and local paths.*
+*Settings: appearance, behavior, terminal and local paths.*
 
 <p><img src="docs/screenshots/login.png" alt="Add server dialog with a server URL field" width="80%"></p>
 
 *Sign-in: add werbot Cloud or a self-hosted server.*
 
-<p><img src="docs/screenshots/panel.png" alt="Tray panel with Servers and Tunnels tabs, a search field and a resource list" width="360"></p>
+<p><img src="docs/screenshots/panel.png" alt="Tray panel with Servers and Tunnels tabs, a search toggle in the header, an expanded server resource list and Lightweight mode footer" width="360"></p>
 
 *Tray panel: quick access from the menu bar or notification area.*
 
@@ -60,7 +64,7 @@ Early development. Build from source; the app requires `werbot` 1.2.0 or newer. 
 
 On startup, the app looks for `werbot`: the path from `config.json` when set, next to the tray executable, every directory on `PATH`, the usual platform install locations, and finally the app's own config directory. When no usable CLI is found, the main window opens on the setup screen. It shows whether the CLI is missing, too old or could not be started, together with the path it tried. `Download werbot` fetches the latest official release from GitHub, verifies its SHA-256 checksum and installs it in the app's config directory (`bin/`; the path is shown on the screen); `Open GitHub releases` opens the release page for a manual install; `Retry` runs detection again. The tray panel shows the same setup state and opens the window instead of downloading.
 
-On macOS and Windows, click the tray icon to open the panel: it has `Servers` and `Tunnels` tabs and a search field (press `/` to focus it). Click outside the panel or press Esc to close it; Esc first clears an active search. The bottom of the panel holds the `Lightweight mode` switch, `Open werbot` and `Quit`. There is no separate tray menu; every tray action lives in this panel.
+On macOS and Windows, click the tray icon to open the panel: it has `Servers` and `Tunnels` tabs. The search field starts hidden; the search icon in the header shows or hides it and gets a selected background while open. Press `/` to show and focus the search field, and hiding the search field clears the query. Click outside the panel or press Esc to close it; Esc first clears an active query. The bottom of the panel holds the `Lightweight mode` switch, `Open werbot` and `Quit`. There is no separate tray menu; every tray action lives in this panel.
 
 In lightweight mode the main window closes, and the panel WebView is unloaded when the panel closes and created again on the next click; polling, tunnels and notifications keep running. Opening the main window turns lightweight mode off again. The `Lightweight mode` switch is also on the Settings page of the main window. The setting is stored in `config.json` and survives restarts.
 
@@ -70,9 +74,9 @@ On Linux, clicking the tray icon opens the main window directly; press Ctrl+Q to
 
 The `Sessions` page sits between `Servers` and `Tunnels` in the sidebar. It lists terminal sessions started from this tray run with `Open` or `Request`, showing the resource, server, action and start time; the close button stops the session. Terminals opened outside the tray are not tracked.
 
-The `History` page follows `Tunnels` in the sidebar. It lists every `Tunnel`, `Open` and `Request` action started from the tray with the resource, server, action, start and end time, and status. Search matches the server, resource, action or status, and the action and status filters can be combined. `Clear` removes every entry. Quitting the app stops active tunnels and records active tunnels and sessions as stopped; terminal sessions keep running.
+The `History` page follows `Tunnels` in the sidebar. It lists every `Tunnel`, `Open` and `Request` action started from the tray with the resource, server, action, start and end time, and status. The search box and the action and status filters start hidden; the search icon next to `Clear` shows or hides them, and closing them resets the query and filters. Search matches the server, resource, action or status, and the action and status filters can be combined. `Clear` removes every entry. Quitting the app stops active tunnels and records active tunnels and sessions as stopped; terminal sessions keep running.
 
-The terminal for new `Open` and `Request` sessions is chosen in Settings under `Terminal` from the installed terminals: macOS lists Terminal.app and `iTerm2` when installed plus `kitty`, `Alacritty` and `WezTerm` when in `PATH`; Linux and Windows list their detected terminals, and a manual prefix appears as `Custom`. Running sessions keep the terminal they started with.
+The terminal for new `Open` and `Request` sessions is chosen in Settings under `Terminal` from the installed terminals. On macOS the default is Terminal.app; `iTerm2` is listed when installed; `kitty`, `Alacritty` and `WezTerm` are detected in `PATH` or the usual app folders; `Ghostty` is listed when installed; and any other installed app that provides an AppleScript `do script` command (for example Otty) is detected automatically. On Windows the default uses the first detected of `wt.exe`, `alacritty.exe`, `wezterm.exe` and `mintty.exe`, falling back to `cmd.exe`; the same terminals are listed in the picker when found in `PATH` or common install folders. On Linux the default uses `$TERMINAL` when set and otherwise the first installed terminal; the list covers `x-terminal-emulator`, GNOME Terminal, Konsole, XTerm, `kitty`, `Alacritty`, `WezTerm`, `foot`, `Ghostty`, Xfce Terminal and Terminator. A manual prefix in `config.json` that matches no installed terminal appears as `Custom`. Running sessions keep the terminal they started with.
 
 Closing the main window hides it to the tray. Quit from the panel footer, with Cmd+Q on macOS, Ctrl+Q on Windows and Linux, or from the macOS app menu. Quitting stops every tunnel; terminal sessions stay open.
 
@@ -132,7 +136,7 @@ All fields are optional:
 ```
 
 - `werbot_path`: optional absolute path to the `werbot` binary. When set, it is tried first. When unset, the app detects the CLI in this order: next to the tray executable, every `PATH` directory, the usual platform install locations, and the app's config directory. Downloading the CLI records its path here.
-- `terminal`: terminal command prefix for `Open` and `Request` (or `["iterm2"]` on macOS); change it in Settings under `Terminal`. Defaults: Terminal.app on macOS; `cmd.exe`, inside `wt.exe` when installed, on Windows; `$TERMINAL` or the first installed of `x-terminal-emulator`, `gnome-terminal`, `konsole` and `xterm` on Linux. A manual prefix is kept as `Custom` in Settings.
+- `terminal`: terminal command prefix for `Open` and `Request`; change it in Settings under `Terminal`. Existing values stay compatible: `["iterm2"]`, `["mac:<bundle-id>"]` (for example `["mac:io.appmakes.otty"]`), and custom command prefixes. Defaults: Terminal.app on macOS; the first detected of `wt.exe`, `alacritty.exe`, `wezterm.exe` and `mintty.exe`, falling back to `cmd.exe`, on Windows; `$TERMINAL` when set and otherwise the first installed terminal on Linux (`x-terminal-emulator`, GNOME Terminal, Konsole, XTerm, kitty, Alacritty, WezTerm, foot, Ghostty, Xfce Terminal or Terminator). A manual prefix that matches no installed terminal is kept as `Custom` in Settings.
 - `poll_seconds`: polling interval in seconds, from 10 to 3600. Defaults to 60.
 - `theme`: `system`, `light` or `dark`. Defaults to `system`.
 - `lightweight`: closes the main window and drops the tray panel WebView when the panel closes; polling continues. Opening the main window disables it. Toggle it from the panel or Settings. Defaults to `false`.
