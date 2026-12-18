@@ -3,9 +3,9 @@
 use super::*;
 
 impl App {
-    pub(super) fn open_login(&mut self) -> Outcome {
+    pub(super) fn open_login(&mut self, server: &str) -> Outcome {
         self.cancel_login();
-        self.auth = Some(login::Auth::form(self.cfg.default_server.clone()));
+        self.auth = Some(login::Auth::form(server));
         Outcome::OpenMain(crate::action::Page::Servers)
     }
 
@@ -49,8 +49,6 @@ impl App {
             login::Event::Done(Ok(())) => {
                 let auth = self.auth.take()?;
                 self.auth_job = None;
-                self.cfg.default_server = auth.server.clone();
-                self.persist_config();
                 crate::log::info(format!("signed in to {}", auth.server));
                 self.wake_poll();
                 Some(Outcome::Toast(format!("Signed in to {}", auth.server)))

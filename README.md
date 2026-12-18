@@ -14,7 +14,7 @@ A tray app for macOS, Windows and Linux that wraps the `werbot` CLI, so you can 
 - **Tray panel (macOS and Windows):** servers and tunnels one click away, with search.
 - **Server management:** sign in to werbot Cloud or a self-hosted server, re-login, log out and copy the server URL.
 - **CLI setup:** detects an installed `werbot`, or downloads the latest release and verifies its SHA-256.
-- **Settings:** system, light or dark theme, poll interval, start at login, logging, lightweight mode, default server, and the local paths.
+- **Settings:** system, light or dark theme, poll interval, start at login, logging, lightweight mode, and the local paths.
 - **Logs:** a recent activity journal that you can copy or clear.
 - **Updates:** checks for a newer app release and downloads a checksum-verified installer.
 
@@ -64,7 +64,7 @@ In lightweight mode the main window closes, and the panel WebView is unloaded wh
 
 On Linux, clicking the tray icon opens the main window directly; press Ctrl+Q to quit.
 
-Adding a server opens a sign-in dialog instead of a terminal. The dialog offers werbot Cloud (`https://werbot.net`) on first use and pre-fills the last successful server afterwards; replace the URL with your own self-hosted server to use it instead. The app runs `werbot login` in the background using the detected CLI, opens the browser for authorization and waits in the dialog until the profile and SSH certificate are saved. Cancel stops the process; if the browser does not open, the dialog offers the sign-in link. Re-login uses the same dialog. The terminal is only used for `Open` and `Request`.
+`Add server` opens a menu with two choices: `SaaS werbot` signs in to werbot Cloud (`https://werbot.net`), and `Custom server` opens the sign-in dialog with an empty server URL field for a self-hosted server. The app runs `werbot login` in the background using the detected CLI, opens the browser for authorization and waits in the dialog until the profile and SSH certificate are saved. Cancel stops the process; if the browser does not open, the dialog offers the sign-in link. Re-login uses the same dialog. The terminal is only used for `Open` and `Request`.
 
 Closing the main window hides it to the tray. Quit from the panel footer, with Cmd+Q on macOS, Ctrl+Q on Windows and Linux, or from the macOS app menu. Quitting stops every tunnel.
 
@@ -109,8 +109,7 @@ All fields are optional:
   "poll_seconds": 60,
   "theme": "system",
   "lightweight": false,
-  "logging": true,
-  "default_server": "https://werbot.net"
+  "logging": true
 }
 ```
 
@@ -120,9 +119,10 @@ All fields are optional:
 - `theme`: `system`, `light` or `dark`. Defaults to `system`.
 - `lightweight`: closes the main window and drops the tray panel WebView when the panel closes; polling continues. Opening the main window disables it. Toggle it from the panel or Settings. Defaults to `false`.
 - `logging`: records new journal entries to the file and the Logs page. Defaults to `true`.
-- `default_server`: server URL pre-filled in the sign-in dialog. Defaults to `https://werbot.net`. The app updates it after every successful sign-in. It must be an `http(s)` URL without a path or query; invalid values are rejected at startup. Settings has `Use werbot Cloud` to reset it.
 
-Theme, poll interval, autostart, logging and lightweight mode can also be changed in the main window Settings page. Changes to theme, autostart, logging and lightweight mode apply immediately; the poll interval applies when saved. The default server is changed by signing in and reset from Settings.
+Older config files may still contain `default_server`; it is ignored and dropped on the next save.
+
+Theme, poll interval, autostart, logging and lightweight mode can also be changed in the main window Settings page. Changes to theme, autostart, logging and lightweight mode apply immediately; the poll interval applies when saved. The server is chosen in the Add server menu each time a server is added.
 
 ## Build
 

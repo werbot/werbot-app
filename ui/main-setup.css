@@ -1,4 +1,4 @@
-.setup-page {
+.setup-page > :not(.page-header) {
   max-width: 640px;
 }
 

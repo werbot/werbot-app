@@ -21,6 +21,11 @@ import {
 import { renderBanner } from "./view.js";
 
 const root = document.documentElement;
+const isMac =
+  /mac/i.test(navigator.userAgent || "") ||
+  (navigator.platform || "").toLowerCase().includes("mac");
+if (isMac) document.body.classList.add("is-mac");
+
 const banner = document.getElementById("banner");
 const serverListElement = document.getElementById("server-list");
 const serversEmpty = document.getElementById("servers-empty");
@@ -34,12 +39,14 @@ const tunnelCount = document.getElementById("tunnel-count");
 const toast = document.getElementById("toast");
 const navButtons = Array.from(document.querySelectorAll(".nav-item"));
 const pages = Array.from(document.querySelectorAll("section[data-page]"));
+const addMenuWraps = Array.from(document.querySelectorAll(".add-menu"));
 
 const PAGES = ["servers", "tunnels", "logs", "settings"];
 
 let state = null;
 let page = "servers";
 let openMenu = null;
+let addMenu = null;
 
 function setupActive() {
   return setupPhase(state) !== "ready";
@@ -132,13 +139,44 @@ function closeMenu(server) {
   restoreFocus(`m|${server}`);
 }
 
+function renderAddMenus() {
+  for (const wrap of addMenuWraps) {
+    const open = addMenu === wrap.dataset.menu;
+    const button = wrap.querySelector("[data-action='toggle_add_menu']");
+    const menu = wrap.querySelector(".menu");
+    if (button) button.setAttribute("aria-expanded", open ? "true" : "false");
+    if (menu) menu.hidden = !open;
+  }
+}
+
+function setAddMenu(next, focusKey = null) {
+  addMenu = next;
+  renderAddMenus();
+  if (focusKey) restoreFocus(focusKey);
+}
+
+function dragRegion(target) {
+  if (!(target instanceof Element)) return false;
+  if (
+    target.closest(
+      "button, a, input, select, textarea, label, summary, [role='menu'], [role='menuitem'], [data-no-drag]",
+    )
+  ) {
+    return false;
+  }
+  return Boolean(target.closest("[data-drag-region]"));
+}
+
 document.addEventListener("click", (event) => {
   const target = event.target instanceof Element ? event.target : null;
   if (!target) return;
 
-  if (openMenu && !target.closest(".menu-wrap")) {
+  if (openMenu && !target.closest(".menu-wrap:not(.add-menu)")) {
     openMenu = null;
     renderServers();
+  }
+  if (addMenu && !target.closest(".add-menu")) {
+    setAddMenu(null);
   }
 
   const nav = target.closest(".nav-item");
@@ -153,11 +191,25 @@ document.addEventListener("click", (event) => {
   if (postSharedAction(action, element.dataset)) return;
   switch (action) {
     case "toggle_menu":
+      if (addMenu) setAddMenu(null);
       openMenu =
         openMenu === element.dataset.server ? null : element.dataset.server;
       renderServers();
       restoreFocus(`m|${element.dataset.server}`);
       return;
+    case "toggle_add_menu": {
+      const name = element.closest(".add-menu")?.dataset.menu;
+      if (!name) return;
+      if (addMenu !== name && openMenu) {
+        openMenu = null;
+        renderServers();
+      }
+      setAddMenu(
+        addMenu === name ? null : name,
+        element.dataset.key || null,
+      );
+      return;
+    }
     case "save_poll":
       savePoll();
       return;
@@ -177,13 +229,16 @@ document.addEventListener("click", (event) => {
     case "clear_logs":
     case "cancel_login":
     case "open_login_url":
-    case "reset_default_server":
     case "refresh":
-    case "add_server":
     case "download_werbot":
     case "open_releases":
     case "check_app_update":
     case "download_app_update":
+      post({ type: action });
+      return;
+    case "add_server":
+    case "add_server_custom":
+      setAddMenu(null);
       post({ type: action });
       return;
     default:
@@ -207,7 +262,25 @@ document.addEventListener("keydown", (event) => {
     restoreFocus(key);
     event.preventDefault();
   }
+
+  if (event.key === "Escape" && addMenu) {
+    const key = `am|${addMenu}`;
+    setAddMenu(null, key);
+    event.preventDefault();
+  }
 });
+
+if (isMac) {
+  document.addEventListener("mousedown", (event) => {
+    if (event.button !== 0 || !dragRegion(event.target)) return;
+    event.preventDefault();
+    if (event.detail === 2) {
+      post({ type: "toggle_maximize" });
+      return;
+    }
+    post({ type: "drag_window" });
+  });
+}
 
 window.werbot = {
   setState(next) {

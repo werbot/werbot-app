@@ -216,6 +216,18 @@ impl Ui {
         }
     }
 
+    pub fn drag_main_window(&self) {
+        if let Some(main) = self.main.as_ref() {
+            main.drag();
+        }
+    }
+
+    pub fn toggle_maximize_main_window(&self) {
+        if let Some(main) = self.main.as_ref() {
+            main.toggle_maximize();
+        }
+    }
+
     pub fn window_event(&mut self, id: WindowId, event: &WindowEvent<'_>) {
         match event {
             WindowEvent::CloseRequested => {

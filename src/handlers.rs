@@ -89,6 +89,16 @@ pub fn handle_ipc(
                 ui.resize_panel(height);
             }
         }
+        Ok(Message::DragWindow) => {
+            if view == View::Main {
+                ui.drag_main_window();
+            }
+        }
+        Ok(Message::ToggleMaximize) => {
+            if view == View::Main {
+                ui.toggle_maximize_main_window();
+            }
+        }
         Ok(Message::Action(action)) => match app.dispatch(action) {
             Ok(outcome) => {
                 let state = app.state();

@@ -27,11 +27,13 @@ pub enum Message {
     Action(Action),
     Ready,
     Resize { height: u32 },
+    DragWindow,
+    ToggleMaximize,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Ready {}
+struct Empty {}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -48,11 +50,15 @@ pub fn decode(body: &str) -> Result<Message, BridgeError> {
         .ok_or_else(|| BridgeError::new("message type is missing"))?
         .to_string();
     match tag.as_str() {
-        "ready" => {
+        "ready" | "drag_window" | "toggle_maximize" => {
             value.as_object_mut().expect("object").remove("type");
-            serde_json::from_value::<Ready>(value)
+            serde_json::from_value::<Empty>(value)
                 .map_err(|err| BridgeError::new(err.to_string()))?;
-            Ok(Message::Ready)
+            Ok(match tag.as_str() {
+                "ready" => Message::Ready,
+                "drag_window" => Message::DragWindow,
+                _ => Message::ToggleMaximize,
+            })
         }
         "resize" => {
             value.as_object_mut().expect("object").remove("type");

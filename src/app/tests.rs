@@ -38,7 +38,6 @@ fn build(dir: PathBuf, setup: Setup) -> (App, Receiver<PollCommand>, PathBuf) {
         theme: Theme::System,
         lightweight: false,
         logging: true,
-        default_server: crate::login::CLOUD.into(),
     };
     let plan = DetectPlan {
         explicit: Some(dir.join("werbot")),
@@ -291,21 +290,21 @@ fn add_server_opens_the_cloud_form() {
         app.dispatch(Action::AddServer).unwrap(),
         Outcome::OpenMain(Page::Servers)
     );
-    let state = app.state();
-    assert_eq!(state.default_server, crate::login::CLOUD);
-    let auth = state.auth.unwrap();
+    let auth = app.state().auth.unwrap();
     assert_eq!(auth.server, crate::login::CLOUD);
     assert_eq!(auth.phase, crate::login::Phase::Form);
 }
 
 #[test]
-fn add_server_prefills_the_saved_server() {
-    let (mut app, _, _) = app("add-server-saved");
-    app.cfg.default_server = "https://self.example.com".into();
-
-    app.dispatch(Action::AddServer).unwrap();
+fn custom_server_opens_an_empty_form() {
+    let (mut app, _, _) = app("add-server-custom");
+    assert_eq!(
+        app.dispatch(Action::AddServerCustom).unwrap(),
+        Outcome::OpenMain(Page::Servers)
+    );
     let auth = app.state().auth.unwrap();
-    assert_eq!(auth.server, "https://self.example.com");
+    assert_eq!(auth.server, "");
+    assert_eq!(auth.phase, crate::login::Phase::Form);
 }
 
 #[test]
@@ -359,12 +358,11 @@ fn stale_login_events_are_ignored() {
 
     assert_eq!(app.login_event(4, crate::login::Event::Done(Ok(()))), None);
     assert!(app.state().auth.is_some());
-    assert_eq!(app.state().default_server, crate::login::CLOUD);
 }
 
 #[test]
-fn successful_login_saves_and_refreshes() {
-    let (mut app, rx, dir) = app("login-success");
+fn successful_login_refreshes() {
+    let (mut app, rx, _) = app("login-success");
     app.auth = Some(crate::login::Auth::waiting(
         "https://self.example.com".into(),
     ));
@@ -380,10 +378,6 @@ fn successful_login_saves_and_refreshes() {
     assert_eq!(
         rx.recv_timeout(Duration::from_secs(1)).unwrap(),
         PollCommand::Wake
-    );
-    assert_eq!(
-        config::load(&dir).unwrap().default_server,
-        "https://self.example.com"
     );
 }
 
@@ -402,35 +396,6 @@ fn failed_login_keeps_the_dialog() {
     let auth = app.state().auth.unwrap();
     assert_eq!(auth.phase, crate::login::Phase::Error);
     assert_eq!(auth.error.as_deref(), Some("denied"));
-}
-
-#[test]
-fn reset_default_server_saves_cloud() {
-    let (mut app, _, dir) = app("reset-default");
-    app.cfg.default_server = "https://self.example.com".into();
-
-    assert_eq!(
-        app.dispatch(Action::ResetDefaultServer).unwrap(),
-        Outcome::State
-    );
-    assert_eq!(app.state().default_server, crate::login::CLOUD);
-    assert_eq!(
-        config::load(&dir).unwrap().default_server,
-        crate::login::CLOUD
-    );
-}
-
-#[test]
-fn reset_default_server_save_failure_keeps_state() {
-    let (mut app, _, dir) = app("reset-default-failure");
-    app.cfg.default_server = "https://self.example.com".into();
-    std::fs::create_dir_all(dir.join("config.json.tmp")).unwrap();
-
-    assert_eq!(
-        app.dispatch(Action::ResetDefaultServer).unwrap(),
-        Outcome::State
-    );
-    assert_eq!(app.state().default_server, "https://self.example.com");
 }
 
 #[test]

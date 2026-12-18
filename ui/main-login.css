@@ -8,6 +8,12 @@
   background: var(--overlay);
 }
 
+.modal-drag-strip {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 52px;
+}
+
 .modal {
   width: min(420px, 100%);
   padding: 20px;

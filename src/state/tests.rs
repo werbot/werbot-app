@@ -27,7 +27,6 @@ fn meta() -> Meta {
         autostart_available: true,
         lightweight: false,
         logging: true,
-        default_server: crate::login::CLOUD.into(),
         auth: None,
         app_update: UpdateView {
             state: UpdatePhase::Idle,
@@ -80,7 +79,7 @@ fn serializes_camel_case_keys() {
     assert_eq!(state["autostartAvailable"], json!(true));
     assert_eq!(state["lightweight"], json!(false));
     assert_eq!(state["logging"], json!(true));
-    assert_eq!(state["defaultServer"], json!(crate::login::CLOUD));
+    assert!(state.get("defaultServer").is_none());
     assert_eq!(state["auth"], Value::Null);
     assert_eq!(state["werbot"]["state"], json!("ready"));
     assert_eq!(state["werbot"]["path"], json!("/opt/werbot"));

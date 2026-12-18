@@ -927,6 +927,115 @@ fn connected_resources_disconnect_inline() {
 }
 
 #[test]
+fn add_server_menu_offers_cloud_and_custom() {
+    let html = std::str::from_utf8(MAIN_HTML).unwrap();
+    let js = std::str::from_utf8(MAIN_JS).unwrap();
+    let settings_js = std::str::from_utf8(MAIN_SETTINGS_JS).unwrap();
+    let servers_css = std::str::from_utf8(MAIN_SERVERS_CSS).unwrap();
+
+    for needle in [
+        r#"data-menu="header""#,
+        r#"data-menu="empty""#,
+        r#"aria-controls="add-menu-header""#,
+        r#"aria-controls="add-menu-empty""#,
+        r#"aria-haspopup="menu""#,
+        "SaaS werbot",
+        "Custom server",
+    ] {
+        assert!(html.contains(needle), "main.html is missing {needle}");
+    }
+    for needle in [
+        r#"data-action="toggle_add_menu""#,
+        r#"data-action="add_server""#,
+        r#"data-action="add_server_custom""#,
+    ] {
+        assert_eq!(
+            html.matches(needle).count(),
+            2,
+            "main.html must contain {needle} once per Add server button"
+        );
+    }
+    assert!(html.contains(r#"<div class="menu" id="add-menu-header" role="menu" hidden>"#));
+    assert!(html.contains(r#"<div class="menu" id="add-menu-empty" role="menu" hidden>"#));
+
+    for needle in [
+        "setAddMenu",
+        r#"case "add_server":"#,
+        r#"case "add_server_custom":"#,
+    ] {
+        assert!(js.contains(needle), "main.js is missing {needle}");
+    }
+    assert!(servers_css.contains(".add-menu .menu"));
+
+    for (name, source) in [
+        ("main.html", html),
+        ("main.js", js),
+        ("main-settings.js", settings_js),
+    ] {
+        for needle in ["defaultServer", "default_server", "reset_default_server"] {
+            assert!(!source.contains(needle), "{name} still references {needle}");
+        }
+    }
+}
+
+#[test]
+fn main_window_uses_mac_titlebar_overlay_and_drag_regions() {
+    let window = include_str!("../ui/main_window.rs");
+    for needle in [
+        r#"#[cfg(target_os = "macos")]"#,
+        ".with_titlebar_transparent(true)",
+        ".with_title_hidden(true)",
+        ".with_fullsize_content_view(true)",
+        ".with_traffic_light_inset(LogicalPosition::new(14.0, 16.0))",
+    ] {
+        assert!(
+            window.contains(needle),
+            "main_window.rs is missing {needle}"
+        );
+    }
+    assert!(window.contains(".with_title(\"werbot\")"));
+
+    let html = std::str::from_utf8(MAIN_HTML).unwrap();
+    for needle in [
+        r#"class="sidebar-titlebar""#,
+        r#"class="page-header" data-drag-region"#,
+        r#"class="modal-drag-strip""#,
+    ] {
+        assert!(html.contains(needle), "main.html is missing {needle}");
+    }
+    assert_eq!(
+        html.matches(r#"class="page-header" data-drag-region"#)
+            .count(),
+        5,
+        "every page header must be a drag region"
+    );
+    assert!(html.contains("data-no-drag"));
+
+    let js = std::str::from_utf8(MAIN_JS).unwrap();
+    for needle in [
+        "is-mac",
+        "dragRegion",
+        r#"post({ type: "drag_window" })"#,
+        r#"post({ type: "toggle_maximize" })"#,
+    ] {
+        assert!(js.contains(needle), "main.js is missing {needle}");
+    }
+
+    let css = std::str::from_utf8(MAIN_CSS).unwrap();
+    for needle in [
+        ".sidebar-titlebar",
+        ".is-mac .sidebar",
+        ".is-mac .sidebar-titlebar",
+        ".is-mac .sidebar-brand",
+        "-webkit-app-region: drag",
+        "height: 52px",
+        "border-bottom: 1px solid var(--border)",
+    ] {
+        assert!(css.contains(needle), "main.css is missing {needle}");
+    }
+}
+
+#[test]
 fn switching_tabs_and_pages_animates() {
     let base = std::str::from_utf8(BASE_CSS).unwrap();
     assert!(

@@ -21,7 +21,12 @@
   <body>
     <div class="app">
       <aside class="sidebar">
-        <div class="sidebar-brand">
+        <div
+          class="sidebar-titlebar"
+          data-drag-region
+          aria-hidden="true"
+        ></div>
+        <div class="sidebar-brand" data-drag-region>
           <span class="brand-mark" aria-hidden="true"
             ><span data-icon="brand"></span
           ></span>
@@ -65,26 +70,48 @@
         ></div>
 
         <section class="page" data-page="servers">
-          <header class="page-header">
-            <div class="page-heading">
+          <header class="page-header" data-drag-region>
+            <div class="page-heading" data-drag-region>
               <span class="page-icon" aria-hidden="true">
                 <span data-icon="servers"></span>
               </span>
-              <div class="page-heading-text">
-                <h1>Servers</h1>
-                <p class="page-subtitle" id="servers-subtitle">
-                  Loading servers…
-                </p>
+              <h1 data-drag-region>Servers</h1>
+              <p class="page-subtitle" id="servers-subtitle" data-no-drag>
+                Loading servers…
+              </p>
+            </div>
+            <div class="menu-wrap add-menu" data-menu="header" data-no-drag>
+              <button
+                type="button"
+                class="btn btn-primary"
+                data-action="toggle_add_menu"
+                data-key="am|header"
+                aria-haspopup="menu"
+                aria-expanded="false"
+                aria-controls="add-menu-header"
+              >
+                <span data-icon="plus"></span>
+                Add server
+              </button>
+              <div class="menu" id="add-menu-header" role="menu" hidden>
+                <button
+                  type="button"
+                  class="menu-item"
+                  role="menuitem"
+                  data-action="add_server"
+                >
+                  SaaS werbot
+                </button>
+                <button
+                  type="button"
+                  class="menu-item"
+                  role="menuitem"
+                  data-action="add_server_custom"
+                >
+                  Custom server
+                </button>
               </div>
             </div>
-            <button
-              type="button"
-              class="btn btn-primary"
-              data-action="add_server"
-            >
-              <span data-icon="plus"></span>
-              Add server
-            </button>
           </header>
           <div class="server-list" id="server-list"></div>
           <div class="empty" id="servers-empty" hidden>
@@ -93,28 +120,50 @@
             </span>
             <p class="empty-title">No servers yet</p>
             <p class="muted">Add a server to get started.</p>
-            <button
-              type="button"
-              class="btn btn-primary"
-              data-action="add_server"
-            >
-              Add server
-            </button>
+            <div class="menu-wrap add-menu" data-menu="empty" data-no-drag>
+              <button
+                type="button"
+                class="btn btn-primary"
+                data-action="toggle_add_menu"
+                data-key="am|empty"
+                aria-haspopup="menu"
+                aria-expanded="false"
+                aria-controls="add-menu-empty"
+              >
+                Add server
+              </button>
+              <div class="menu" id="add-menu-empty" role="menu" hidden>
+                <button
+                  type="button"
+                  class="menu-item"
+                  role="menuitem"
+                  data-action="add_server"
+                >
+                  SaaS werbot
+                </button>
+                <button
+                  type="button"
+                  class="menu-item"
+                  role="menuitem"
+                  data-action="add_server_custom"
+                >
+                  Custom server
+                </button>
+              </div>
+            </div>
           </div>
         </section>
 
         <section class="page" data-page="tunnels" hidden>
-          <header class="page-header">
-            <div class="page-heading">
+          <header class="page-header" data-drag-region>
+            <div class="page-heading" data-drag-region>
               <span class="page-icon" aria-hidden="true">
                 <span data-icon="tunnels"></span>
               </span>
-              <div class="page-heading-text">
-                <h1>Tunnels</h1>
-                <p class="page-subtitle" id="tunnels-subtitle">
-                  No active tunnels
-                </p>
-              </div>
+              <h1 data-drag-region>Tunnels</h1>
+              <p class="page-subtitle" id="tunnels-subtitle" data-no-drag>
+                No active tunnels
+              </p>
             </div>
           </header>
           <div class="tunnel-list" id="tunnel-list"></div>
@@ -128,17 +177,15 @@
         </section>
 
         <section class="page" data-page="logs" hidden>
-          <header class="page-header">
-            <div class="page-heading">
+          <header class="page-header" data-drag-region>
+            <div class="page-heading" data-drag-region>
               <span class="page-icon" aria-hidden="true">
                 <span data-icon="logs"></span>
               </span>
-              <div class="page-heading-text">
-                <h1>Logs</h1>
-                <p class="page-subtitle">Recent app activity</p>
-              </div>
+              <h1 data-drag-region>Logs</h1>
+              <p class="page-subtitle" data-no-drag>Recent app activity</p>
             </div>
-            <div class="page-actions">
+            <div class="page-actions" data-no-drag>
               <button type="button" class="btn" data-action="copy_logs">
                 <span data-icon="copy"></span>
                 Copy
@@ -160,21 +207,22 @@
         </section>
 
         <section class="page" data-page="settings" hidden>
-          <header class="page-header">
-            <div class="page-heading">
+          <header class="page-header" data-drag-region>
+            <div class="page-heading" data-drag-region>
               <span class="page-icon" aria-hidden="true">
                 <span data-icon="settings"></span>
               </span>
-              <div class="page-heading-text">
-                <h1>Settings</h1>
-                <p class="page-subtitle">Theme, behavior and local paths</p>
-              </div>
+              <h1 data-drag-region>Settings</h1>
+              <p class="page-subtitle" data-no-drag>
+                Theme, behavior and local paths
+              </p>
             </div>
             <button
               type="button"
               class="icon-btn"
               id="refresh"
               data-action="refresh"
+              data-no-drag
               aria-label="Refresh"
               title="Refresh"
             >
@@ -353,20 +401,6 @@
                 <span class="setting-value" id="terminal"></span>
               </div>
               <div class="setting-row">
-                <div class="setting-label">
-                  <span>Default server</span>
-                  <span class="muted">Pre-filled when adding a server</span>
-                </div>
-                <span class="setting-value" id="default-server"></span>
-                <button
-                  type="button"
-                  class="btn"
-                  data-action="reset_default_server"
-                >
-                  Use werbot Cloud
-                </button>
-              </div>
-              <div class="setting-row">
                 <span class="setting-label">App version</span>
                 <span class="setting-value" id="settings-app-version"></span>
               </div>
@@ -408,15 +442,13 @@
         </section>
 
         <section class="page setup-page" id="setup" hidden>
-          <header class="page-header">
-            <div class="page-heading">
+          <header class="page-header" data-drag-region>
+            <div class="page-heading" data-drag-region>
               <span class="page-icon" aria-hidden="true">
                 <span data-icon="servers"></span>
               </span>
-              <div class="page-heading-text">
-                <h1 id="setup-title">Set up werbot</h1>
-                <p class="page-subtitle" id="setup-message"></p>
-              </div>
+              <h1 id="setup-title" data-drag-region>Set up werbot</h1>
+              <p class="page-subtitle" id="setup-message" data-no-drag></p>
             </div>
           </header>
           <div class="card setup-card">
@@ -458,10 +490,16 @@
 
     <div class="modal-backdrop" id="login-backdrop" hidden>
       <div
+        class="modal-drag-strip"
+        data-drag-region
+        aria-hidden="true"
+      ></div>
+      <div
         class="modal"
         role="dialog"
         aria-modal="true"
         aria-labelledby="login-title"
+        data-no-drag
       >
         <h2 class="modal-title" id="login-title">Add server</h2>
         <p class="muted">

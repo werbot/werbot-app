@@ -114,6 +114,17 @@
   background: var(--bg-subtle);
 }
 
+.add-menu .menu {
+  top: calc(100% + 4px);
+  right: auto;
+  left: 0;
+}
+
+.add-menu[data-menu="header"] .menu {
+  right: 0;
+  left: auto;
+}
+
 .resource-table {
   margin-top: 8px;
   padding-top: 4px;

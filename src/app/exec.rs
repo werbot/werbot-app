@@ -98,7 +98,8 @@ impl App {
                 }
                 Outcome::State
             }
-            Action::AddServer => self.open_login(),
+            Action::AddServer => self.open_login(crate::login::CLOUD),
+            Action::AddServerCustom => self.open_login(""),
             Action::DownloadWerbot => self.start_download(),
             Action::CheckAppUpdate => {
                 if self.start_update_check(true) {
@@ -128,7 +129,6 @@ impl App {
                 }
                 Outcome::None
             }
-            Action::ResetDefaultServer => self.reset_default_server(),
             Action::Refresh => {
                 if !self.ready() {
                     return match self.retry_detection() {

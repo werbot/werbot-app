@@ -197,7 +197,6 @@ impl App {
                 autostart_available: self.autostart.is_some(),
                 lightweight: self.cfg.lightweight,
                 logging: self.cfg.logging,
-                default_server: self.cfg.default_server.clone(),
                 auth: self.auth.clone(),
                 app_update: self.update.view(),
             },

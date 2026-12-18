@@ -3,6 +3,11 @@ use tao::event_loop::{EventLoopProxy, EventLoopWindowTarget};
 use tao::window::{Window, WindowBuilder};
 use wry::WebView;
 
+#[cfg(target_os = "macos")]
+use tao::dpi::LogicalPosition;
+#[cfg(target_os = "macos")]
+use tao::platform::macos::WindowBuilderExtMacOS;
+
 use crate::app::UserEvent;
 use crate::icon;
 use crate::ui::View;
@@ -30,14 +35,21 @@ impl MainWindow {
         target: &EventLoopWindowTarget<UserEvent>,
         proxy: EventLoopProxy<UserEvent>,
     ) -> Result<Self, String> {
-        let window = WindowBuilder::new()
-            .with_title("werbot")
+        let builder = WindowBuilder::new()
             .with_inner_size(LogicalSize::new(WIDTH, HEIGHT))
             .with_min_inner_size(LogicalSize::new(MIN_WIDTH, MIN_HEIGHT))
             .with_visible(false)
-            .with_window_icon(icon::window())
-            .build(target)
-            .map_err(|err| err.to_string())?;
+            .with_window_icon(icon::window());
+        #[cfg(target_os = "macos")]
+        let builder = builder
+            .with_title("")
+            .with_titlebar_transparent(true)
+            .with_title_hidden(true)
+            .with_fullsize_content_view(true)
+            .with_traffic_light_inset(LogicalPosition::new(14.0, 16.0));
+        #[cfg(not(target_os = "macos"))]
+        let builder = builder.with_title("werbot");
+        let window = builder.build(target).map_err(|err| err.to_string())?;
         if let Some(monitor) = target.primary_monitor() {
             let position = monitor.position();
             let size = monitor.size();
@@ -72,5 +84,15 @@ impl MainWindow {
 
     pub fn is_visible(&self) -> bool {
         self.window.is_visible()
+    }
+
+    pub fn drag(&self) {
+        if let Err(err) = self.window.drag_window() {
+            crate::log::warn(format!("drag window: {err}"));
+        }
+    }
+
+    pub fn toggle_maximize(&self) {
+        self.window.set_maximized(!self.window.is_maximized());
     }
 }

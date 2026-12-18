@@ -128,6 +128,7 @@ fn decodes_every_action() {
         (json!({"type":"copy_logs"}), Action::CopyLogs),
         (json!({"type":"clear_logs"}), Action::ClearLogs),
         (json!({"type":"add_server"}), Action::AddServer),
+        (json!({"type":"add_server_custom"}), Action::AddServerCustom),
         (
             json!({"type":"login","server":"https://self.example.com"}),
             Action::Login {
@@ -136,10 +137,6 @@ fn decodes_every_action() {
         ),
         (json!({"type":"cancel_login"}), Action::CancelLogin),
         (json!({"type":"open_login_url"}), Action::OpenLoginUrl),
-        (
-            json!({"type":"reset_default_server"}),
-            Action::ResetDefaultServer,
-        ),
         (json!({"type":"refresh"}), Action::Refresh),
         (json!({"type":"hide_panel"}), Action::HidePanel),
         (json!({"type":"quit"}), Action::Quit),
@@ -186,6 +183,14 @@ fn decodes_control_messages() {
         decode(r#"{"type":"resize","height":320}"#).unwrap(),
         Message::Resize { height: 320 }
     );
+    assert_eq!(
+        decode(r#"{"type":"drag_window"}"#).unwrap(),
+        Message::DragWindow
+    );
+    assert_eq!(
+        decode(r#"{"type":"toggle_maximize"}"#).unwrap(),
+        Message::ToggleMaximize
+    );
 }
 
 #[test]
@@ -197,9 +202,12 @@ fn rejects_unknown_type() {
 fn rejects_unknown_or_missing_fields() {
     assert!(decode(r#"{"type":"quit","extra":1}"#).is_err());
     assert!(decode(r#"{"type":"ready","extra":1}"#).is_err());
+    assert!(decode(r#"{"type":"drag_window","extra":1}"#).is_err());
+    assert!(decode(r#"{"type":"toggle_maximize","extra":1}"#).is_err());
     assert!(decode(r#"{"type":"resize","height":300,"extra":1}"#).is_err());
     assert!(decode(r#"{"type":"open_main","page":"nope"}"#).is_err());
     assert!(decode(r#"{"type":"set_theme","value":"sepia"}"#).is_err());
+    assert!(decode(r#"{"type":"reset_default_server"}"#).is_err());
     assert!(decode(r#"{"type":"quit"#).is_err());
     assert!(decode(r#"[]"#).is_err());
 }
@@ -252,7 +260,8 @@ fn accepts_tunnels_and_resources_that_exist() {
         },
         Action::CancelLogin,
         Action::OpenLoginUrl,
-        Action::ResetDefaultServer,
+        Action::AddServer,
+        Action::AddServerCustom,
         Action::Login {
             server: "https://self.example.com".into(),
         },

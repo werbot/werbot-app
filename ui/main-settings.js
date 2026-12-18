@@ -21,7 +21,6 @@ const updateStatus = document.getElementById("settings-update-status");
 const updateCheck = document.getElementById("settings-update-check");
 const updateDownload = document.getElementById("settings-update-download");
 const werbotVersion = document.getElementById("werbot-version");
-const defaultServer = document.getElementById("default-server");
 
 const IDLE = {
   theme: false,
@@ -142,7 +141,6 @@ export function renderSettings() {
   configPath.textContent = state.configPath || "";
   logPath.textContent = state.logPath || "Unavailable";
   terminalValue.textContent = state.terminal || "System default";
-  defaultServer.textContent = state.defaultServer || "";
   renderUpdate();
 
   const theme = state.theme || "system";

@@ -104,9 +104,4 @@ impl App {
             crate::notify::show(&err.to_string());
         }
     }
-
-    pub(super) fn reset_default_server(&mut self) -> Outcome {
-        self.update_config(|cfg| cfg.default_server = login::CLOUD.to_string());
-        Outcome::State
-    }
 }
