@@ -1,5 +1,8 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
+
+#[cfg(target_os = "macos")]
+mod mac;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Os {
@@ -102,6 +105,7 @@ pub enum TerminalLaunch {
     Default,
     Prefix(Vec<String>),
     Iterm2,
+    MacScript { bundle_id: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -117,6 +121,7 @@ impl TerminalChoice {
             TerminalLaunch::Default => None,
             TerminalLaunch::Prefix(prefix) => Some(prefix.clone()),
             TerminalLaunch::Iterm2 => Some(vec!["iterm2".to_string()]),
+            TerminalLaunch::MacScript { bundle_id } => Some(vec![format!("mac:{bundle_id}")]),
         }
     }
 }
@@ -216,18 +221,39 @@ pub fn choices(
 }
 
 pub fn available_terminals() -> Vec<TerminalChoice> {
-    choices(
+    let mut list = choices(
         OS,
         std::env::var("TERMINAL").ok().as_deref(),
         command_exists,
         mac_app_exists,
-    )
+    );
+    #[cfg(target_os = "macos")]
+    for choice in mac::discovered() {
+        let exists = list
+            .iter()
+            .any(|existing| existing.config_value() == choice.config_value());
+        if !exists {
+            list.push(choice);
+        }
+    }
+    list
+}
+
+fn mac_app_dirs() -> Vec<PathBuf> {
+    let mut dirs = vec![
+        PathBuf::from("/Applications"),
+        PathBuf::from("/Applications/Utilities"),
+        PathBuf::from("/System/Applications/Utilities"),
+    ];
+    if let Some(home) = dirs::home_dir() {
+        dirs.push(home.join("Applications"));
+    }
+    dirs
 }
 
 fn mac_app_exists(app: &str) -> bool {
     let bundle = format!("{app}.app");
-    Path::new("/Applications").join(&bundle).exists()
-        || dirs::home_dir().is_some_and(|home| home.join("Applications").join(&bundle).exists())
+    mac_app_dirs().iter().any(|dir| dir.join(&bundle).exists())
 }
 
 pub fn selected_id(choices: &[TerminalChoice], configured: Option<&[String]>) -> String {
@@ -270,6 +296,18 @@ pub fn argv(
         Os::Mac if prefix.len() == 1 && prefix[0] == "iterm2" => {
             let script = format!(
                 "tell application \"iTerm\"\n  activate\n  set newWindow to (create window with default profile)\n  tell current session of newWindow\n    write text {}\n  end tell\nend tell",
+                applescript_quote(&mac_command(Path::new(&*werbot), server, args))
+            );
+            Some(vec!["osascript".to_string(), "-e".to_string(), script])
+        }
+        Os::Mac if prefix.len() == 1 && prefix[0].starts_with("mac:") => {
+            let bundle_id = prefix[0].strip_prefix("mac:")?;
+            if !valid_bundle_id(bundle_id) {
+                return None;
+            }
+            let script = format!(
+                "tell application id {}\n  activate\n  do script {}\nend tell",
+                applescript_quote(bundle_id),
                 applescript_quote(&mac_command(Path::new(&*werbot), server, args))
             );
             Some(vec!["osascript".to_string(), "-e".to_string(), script])
@@ -333,6 +371,14 @@ pub fn open(
     let argv = argv(OS, &prefix, werbot, server, args)
         .ok_or_else(|| "refusing to open a terminal for an invalid name".to_string())?;
     spawn_detached(&argv)
+}
+
+fn valid_bundle_id(bundle_id: &str) -> bool {
+    !bundle_id.is_empty()
+        && bundle_id.len() <= 255
+        && bundle_id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
 }
 
 fn command_exists(command: &str) -> bool {

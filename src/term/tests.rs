@@ -260,6 +260,140 @@ fn executable_check_rejects_non_executable_files() {
 }
 
 #[test]
+fn argv_mac_otty_bundle_uses_applescript() {
+    let argv = argv(
+        Os::Mac,
+        &["mac:io.appmakes.otty".to_string()],
+        Path::new("/opt/w's bin/werbot"),
+        Some("https://w.example.com"),
+        &["ssh", "pg"],
+    )
+    .unwrap();
+    assert_eq!(argv.len(), 3);
+    assert_eq!(argv[0], "osascript");
+    assert_eq!(argv[1], "-e");
+    for needle in [
+        "tell application id \"io.appmakes.otty\"",
+        "activate",
+        "do script",
+        "env WERBOT_SERVER='https://w.example.com' '/opt/w'\\\\''s bin/werbot' ssh pg",
+    ] {
+        assert!(argv[2].contains(needle), "missing {needle:?}: {}", argv[2]);
+    }
+}
+
+#[test]
+fn argv_mac_discovered_app_uses_bundle_id() {
+    let argv = argv(
+        Os::Mac,
+        &["mac:com.example.Term".to_string()],
+        Path::new("/opt/werbot"),
+        None,
+        &["ssh", "pg"],
+    )
+    .unwrap();
+    assert_eq!(argv[0], "osascript");
+    for needle in [
+        "tell application id \"com.example.Term\"",
+        "activate",
+        "do script",
+        "'/opt/werbot' ssh pg",
+    ] {
+        assert!(argv[2].contains(needle), "missing {needle:?}: {}", argv[2]);
+    }
+    assert_eq!(
+        super::argv(
+            Os::Mac,
+            &["mac:com.example.Bad\\\"ID".to_string()],
+            Path::new("/opt/werbot"),
+            None,
+            &["ssh", "pg"],
+        ),
+        None
+    );
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn discovers_installed_scriptable_terminal_apps() {
+    use std::fs;
+
+    let root = std::env::temp_dir().join(format!("werbot-tray-term-apps-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    let do_script =
+        "<dictionary><suite name=\"Terminal\"><command name=\"do script\"/></suite></dictionary>";
+    let no_script =
+        "<dictionary><suite name=\"Other\"><command name=\"reflect\"/></suite></dictionary>";
+    let make_app = |name: &str, bundle_id: &str, sdef: Option<(&str, &str)>| {
+        let contents = root.join(format!("{name}.app")).join("Contents");
+        let resources = contents.join("Resources");
+        fs::create_dir_all(&resources).unwrap();
+        let scripting = sdef
+            .map(|(file, _)| format!("<key>OSAScriptingDefinition</key><string>{file}</string>"))
+            .unwrap_or_default();
+        let plist = format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict><key>CFBundleIdentifier</key><string>{bundle_id}</string><key>CFBundleName</key><string>{name}</string><key>NSAppleScriptEnabled</key><true/>{scripting}</dict></plist>"
+        );
+        fs::write(contents.join("Info.plist"), plist).unwrap();
+        if let Some((file, body)) = sdef {
+            fs::write(resources.join(file), body).unwrap();
+        }
+    };
+    make_app("Otty", "io.appmakes.otty", Some(("Otty.sdef", do_script)));
+    make_app(
+        "FakeTerm",
+        "com.example.FakeTerm",
+        Some(("FakeTerm.sdef", do_script)),
+    );
+    make_app(
+        "FakeTermCopy",
+        "com.example.FakeTerm",
+        Some(("FakeTermCopy.sdef", do_script)),
+    );
+    make_app(
+        "iTerm",
+        "com.googlecode.iterm2",
+        Some(("iTerm.sdef", do_script)),
+    );
+    make_app(
+        "Terminal",
+        "com.apple.Terminal",
+        Some(("Terminal.sdef", do_script)),
+    );
+    make_app(
+        "NotTerm",
+        "com.example.NotTerm",
+        Some(("NotTerm.sdef", no_script)),
+    );
+    make_app("NoScript", "com.example.NoScript", None);
+
+    let dirs = std::slice::from_ref(&root);
+    let list = mac::discover_in(dirs);
+    assert_eq!(
+        list.iter()
+            .map(|choice| choice.id.as_str())
+            .collect::<Vec<_>>(),
+        vec!["mac-faketerm", "mac-iterm", "mac-otty", "mac-terminal"]
+    );
+    let list = mac::discovered_in(dirs);
+    let _ = fs::remove_dir_all(&root);
+    assert_eq!(list.len(), 2);
+    assert_eq!(list[0].id, "mac-faketerm");
+    assert_eq!(list[0].label, "FakeTerm");
+    assert_eq!(
+        list[0].launch,
+        TerminalLaunch::MacScript {
+            bundle_id: "com.example.FakeTerm".into()
+        }
+    );
+    assert_eq!(
+        list[0].config_value(),
+        Some(vec!["mac:com.example.FakeTerm".into()])
+    );
+    assert_eq!(list[1].id, "mac-otty");
+}
+
+#[test]
 fn argv_mac_iterm_uses_applescript() {
     let argv = argv(
         Os::Mac,

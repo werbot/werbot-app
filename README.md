@@ -72,7 +72,7 @@ The `Sessions` page sits between `Servers` and `Tunnels` in the sidebar. It list
 
 The `History` page follows `Tunnels` in the sidebar. It lists every `Tunnel`, `Open` and `Request` action started from the tray with the resource, server, action, start and end time, and status. Search matches the server, resource, action or status, and the action and status filters can be combined. `Clear` removes every entry. Quitting the app stops active tunnels and records active tunnels and sessions as stopped; terminal sessions keep running.
 
-The terminal for new `Open` and `Request` sessions is chosen in Settings under `Terminal` from the installed terminals: macOS lists Terminal.app and `iTerm2` when installed plus `kitty`, `Alacritty` and `WezTerm` when in `PATH`; Linux and Windows list their detected terminals, and a manual prefix appears as `Custom`. Running sessions keep the terminal they started with.
+The terminal for new `Open` and `Request` sessions is chosen in Settings under `Terminal` from the installed terminals: macOS lists Terminal.app and `iTerm2` when installed, any other installed terminal app that provides an AppleScript `do script` command (for example Otty), plus `kitty`, `Alacritty` and `WezTerm` when in `PATH`; Linux and Windows list their detected terminals, and a manual prefix appears as `Custom`. Running sessions keep the terminal they started with.
 
 Closing the main window hides it to the tray. Quit from the panel footer, with Cmd+Q on macOS, Ctrl+Q on Windows and Linux, or from the macOS app menu. Quitting stops every tunnel; terminal sessions stay open.
 
@@ -132,7 +132,7 @@ All fields are optional:
 ```
 
 - `werbot_path`: optional absolute path to the `werbot` binary. When set, it is tried first. When unset, the app detects the CLI in this order: next to the tray executable, every `PATH` directory, the usual platform install locations, and the app's config directory. Downloading the CLI records its path here.
-- `terminal`: terminal command prefix for `Open` and `Request` (or `["iterm2"]` on macOS); change it in Settings under `Terminal`. Defaults: Terminal.app on macOS; `cmd.exe`, inside `wt.exe` when installed, on Windows; `$TERMINAL` or the first installed of `x-terminal-emulator`, `gnome-terminal`, `konsole` and `xterm` on Linux. A manual prefix is kept as `Custom` in Settings.
+- `terminal`: terminal command prefix for `Open` and `Request` (`["iterm2"]` or `["mac:<bundle-id>"]`, for example `["mac:io.appmakes.otty"]`, on macOS); change it in Settings under `Terminal`. Defaults: Terminal.app on macOS; `cmd.exe`, inside `wt.exe` when installed, on Windows; `$TERMINAL` or the first installed of `x-terminal-emulator`, `gnome-terminal`, `konsole` and `xterm` on Linux. A manual prefix is kept as `Custom` in Settings.
 - `poll_seconds`: polling interval in seconds, from 10 to 3600. Defaults to 60.
 - `theme`: `system`, `light` or `dark`. Defaults to `system`.
 - `lightweight`: closes the main window and drops the tray panel WebView when the panel closes; polling continues. Opening the main window disables it. Toggle it from the panel or Settings. Defaults to `false`.
