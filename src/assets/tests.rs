@@ -395,9 +395,9 @@ fn styles_use_cc_switch_v7_tokens() {
 
 #[test]
 fn menu_items_darken_on_hover() {
-    let main = std::str::from_utf8(MAIN_CSS).unwrap();
-    let servers = std::str::from_utf8(MAIN_SERVERS_CSS).unwrap();
-    let panel = std::str::from_utf8(PANEL_CSS).unwrap();
+    let main = normalize_newlines(std::str::from_utf8(MAIN_CSS).unwrap());
+    let servers = normalize_newlines(std::str::from_utf8(MAIN_SERVERS_CSS).unwrap());
+    let panel = normalize_newlines(std::str::from_utf8(PANEL_CSS).unwrap());
     for (name, css, block) in [
         (
             "main.css",
