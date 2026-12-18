@@ -313,12 +313,7 @@ fn mac_choices(
         if let Some(found) = find_command(command) {
             list.push(prefixed(id, label, prefix_for(&found, args)));
         } else if let Some(app) = find_app(app_name) {
-            let program = Path::new(&app)
-                .join("Contents")
-                .join("MacOS")
-                .join(binary)
-                .to_string_lossy()
-                .into_owned();
+            let program = format!("{}/Contents/MacOS/{binary}", app.trim_end_matches('/'));
             list.push(prefixed(id, label, prefix_for(&program, args)));
         }
     }
