@@ -7,7 +7,7 @@ A tray app for macOS, Windows and Linux that wraps the `werbot` CLI, so you can 
 ## Features
 
 - **All servers in one list:** resources of every logged-in server, with token and certificate expiry for each.
-- **Quick actions:** `Open` runs `werbot ssh` in a terminal, `Connect` starts a local `connect` tunnel on a random port from 46100 to 46999 and turns into `Disconnect` while it runs, `Request` asks for access in a terminal. The buttons shown depend on the resource.
+- **Quick actions:** `Tunnel` starts a local `connect` tunnel on a random port from 46100 to 46999 and turns into `Disconnect` while it runs, `Open` runs `werbot ssh` in a terminal, `Request` asks for access in a terminal. The buttons shown depend on the resource.
 - **Tunnels:** see the local address of every tunnel, copy it or stop the tunnel.
 - **Sessions:** terminal sessions opened from this tray run with their resource, server, action and start time; the close button stops the session.
 - **Notifications:** access granted or ended, a new request to approve, an expired session, and a tunnel that closed on its own.

@@ -110,7 +110,7 @@ fn serializes_camel_case_keys() {
     );
     assert_eq!(
         server["resources"][0]["actions"],
-        json!(["terminal", "connect"])
+        json!(["connect", "terminal"])
     );
 }
 

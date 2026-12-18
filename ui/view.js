@@ -11,7 +11,7 @@ import {
 
 const ACTION_LABELS = {
   terminal: "Open",
-  connect: "Connect",
+  connect: "Tunnel",
   request: "Request",
 };
 

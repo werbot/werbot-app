@@ -56,11 +56,11 @@ pub fn resource_actions(resource: &Resource) -> Vec<ResourceAction> {
     match resource.access.as_str() {
         "yes" => {
             let mut actions = Vec::new();
-            if has_kind(resource, &["terminal", "exec", "stream"]) {
-                actions.push(ResourceAction::Terminal);
-            }
             if has_kind(resource, &["stream", "datagram"]) {
                 actions.push(ResourceAction::Connect);
+            }
+            if has_kind(resource, &["terminal", "exec", "stream"]) {
+                actions.push(ResourceAction::Terminal);
             }
             actions
         }

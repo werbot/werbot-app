@@ -1162,6 +1162,19 @@ fn connected_resources_disconnect_inline() {
 }
 
 #[test]
+fn connect_action_is_labeled_tunnel() {
+    let view = std::str::from_utf8(VIEW_JS).unwrap();
+    assert!(
+        view.contains(r#"connect: "Tunnel""#),
+        "view.js must label the connect action as Tunnel"
+    );
+    assert!(
+        !view.contains(r#"connect: "Connect""#),
+        "view.js must not label the connect action as Connect"
+    );
+}
+
+#[test]
 fn cloud_server_shows_the_saas_label() {
     let lib = std::str::from_utf8(LIB_JS).unwrap();
     for needle in [

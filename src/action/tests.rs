@@ -20,10 +20,10 @@ fn terminal_only_gets_terminal() {
 }
 
 #[test]
-fn stream_gets_terminal_then_connect() {
+fn stream_gets_connect_then_terminal() {
     assert_eq!(
         resource_actions(&resource("pg", &["stream"], "yes", false)),
-        vec![ResourceAction::Terminal, ResourceAction::Connect]
+        vec![ResourceAction::Connect, ResourceAction::Terminal]
     );
 }
 
