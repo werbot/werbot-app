@@ -1014,6 +1014,32 @@ fn sidebar_puts_logs_before_settings() {
 }
 
 #[test]
+fn servers_menu_shows_available_server_count() {
+    let html = std::str::from_utf8(MAIN_HTML).unwrap();
+    let js = std::str::from_utf8(MAIN_JS).unwrap();
+    let nav = html
+        .split_once(r#"<nav class="nav""#)
+        .and_then(|(_, rest)| rest.split_once("</nav>"))
+        .map(|(nav, _)| nav)
+        .expect("main.html has no nav");
+    let servers = nav
+        .split_once(r#"data-page="servers""#)
+        .and_then(|(_, rest)| rest.split_once("</button>"))
+        .map(|(button, _)| button)
+        .expect("main.html has no Servers menu item");
+    assert!(servers.contains(r#"id="server-count""#));
+    assert!(servers.contains(r#"class="nav-count""#));
+    for needle in [
+        r#"document.getElementById("server-count")"#,
+        r#"server.state === "ok""#,
+        "serverCount.hidden = availableServers === 0",
+        "serverCount.textContent = String(availableServers)",
+    ] {
+        assert!(js.contains(needle), "main.js is missing {needle}");
+    }
+}
+
+#[test]
 fn logs_menu_item_hides_when_logging_is_off() {
     let html = std::str::from_utf8(MAIN_HTML).unwrap();
     let js = std::str::from_utf8(MAIN_JS).unwrap();

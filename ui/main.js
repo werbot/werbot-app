@@ -52,6 +52,7 @@ const historyStatus = document.getElementById("history-status");
 const historyClear = document.getElementById("history-clear");
 const logListElement = document.getElementById("log-list");
 const logsEmpty = document.getElementById("logs-empty");
+const serverCount = document.getElementById("server-count");
 const tunnelCount = document.getElementById("tunnel-count");
 const sessionCount = document.getElementById("session-count");
 const logsNav = document.getElementById("logs-nav");
@@ -96,6 +97,12 @@ function renderPage() {
 
 function renderNav() {
   logsNav.hidden = !state.logging;
+  const availableServers = (state.servers || []).filter(
+    (server) => server.state === "ok",
+  ).length;
+  serverCount.hidden = availableServers === 0;
+  serverCount.textContent = String(availableServers);
+
   const count = (state.tunnels || []).length;
   tunnelCount.hidden = count === 0;
   tunnelCount.textContent = String(count);
