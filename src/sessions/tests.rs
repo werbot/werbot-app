@@ -60,7 +60,7 @@ fn unix_script_quotes_and_traps() {
         "rm -f \"$marker\" \"$pidfile\"",
         "trap 'cleanup; exit 143' TERM",
         "trap cleanup EXIT",
-        "env WERBOT_SERVER='https://w.example.com' '/opt/w bin/werbot' 'ssh' 'pg' &",
+        "env WERBOT_SERVER='https://w.example.com' '/opt/w bin/werbot' 'ssh' 'pg' <&0 &",
         "child=$!",
         "wait \"$child\"",
     ] {
@@ -162,6 +162,65 @@ fn launch_error_cleans_files_and_keeps_no_session() {
 
 #[cfg(unix)]
 #[test]
+fn unix_script_keeps_terminal_stdin_for_cli() {
+    use std::fs::File;
+    use std::os::fd::FromRawFd;
+    use std::process::Stdio;
+
+    let dir = temp("tty");
+    let root = dir.join("sessions");
+    let log = dir.join("tty.log");
+    let cli = fake_cli(
+        &dir.join("werbot"),
+        &format!(
+            "#!/bin/sh\nif [ -t 0 ]; then echo tty > '{}'; else echo notty > '{}'; fi\nexit 0\n",
+            log.display(),
+            log.display()
+        ),
+    );
+    let (sender, events) = mpsc::channel();
+    let mut sessions = Sessions::new(root, move |event| sender.send(event).unwrap());
+
+    let mut master = -1;
+    let mut slave = -1;
+    // SAFETY: openpty initializes both file descriptors on success.
+    let rc = unsafe {
+        libc::openpty(
+            &mut master,
+            &mut slave,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        )
+    };
+    assert_eq!(rc, 0, "openpty failed");
+    // SAFETY: fds were just opened by openpty and are owned here.
+    let master = unsafe { File::from_raw_fd(master) };
+    let slave = unsafe { File::from_raw_fd(slave) };
+
+    let id = sessions
+        .start_with(
+            &cli,
+            "https://w.example.com",
+            "pg",
+            SessionAction::Open,
+            |script| {
+                std::process::Command::new(script)
+                    .stdin(Stdio::from(slave))
+                    .spawn()
+                    .map(|_| ())
+                    .map_err(|err| err.to_string())
+            },
+        )
+        .unwrap();
+    let event = recv(&events);
+    drop(master);
+    assert_eq!(event, SessionEvent::Ended { id });
+    assert_eq!(std::fs::read_to_string(&log).unwrap().trim(), "tty");
+}
+
+#[cfg(unix)]
+#[test]
 fn normal_exit_removes_marker_and_emits_ended() {
     let dir = temp("normal-exit");
     let root = dir.join("sessions");
@@ -232,7 +291,9 @@ fn start_then_stop_kills_wrapper_and_cleans_marker() {
     let marker = root.join(format!("{id}.marker"));
     let pidfile = root.join(format!("{id}.pid"));
     wait_until("wrapper start", || marker.exists() && pidfile.exists());
-    wait_until("cli start", || log.exists());
+    wait_until("cli start", || {
+        std::fs::read_to_string(&log).is_ok_and(|text| !text.trim().is_empty())
+    });
     assert_eq!(std::fs::read_to_string(&log).unwrap().trim(), "request db");
 
     let pid: i32 = std::fs::read_to_string(&pidfile)
