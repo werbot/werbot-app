@@ -58,3 +58,16 @@ fn main_window_uses_the_redesigned_size() {
     assert_eq!(MIN_WIDTH, 900.0);
     assert_eq!(MIN_HEIGHT, 620.0);
 }
+
+#[test]
+fn hidden_views_are_not_rendered() {
+    assert_eq!(render_targets(true, false, true, false), (false, false));
+    assert_eq!(render_targets(false, false, false, false), (false, false));
+}
+
+#[test]
+fn visible_views_are_rendered() {
+    assert_eq!(render_targets(true, true, false, false), (true, false));
+    assert_eq!(render_targets(false, false, true, true), (false, true));
+    assert_eq!(render_targets(true, true, true, true), (true, true));
+}

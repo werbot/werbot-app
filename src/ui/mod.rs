@@ -43,6 +43,15 @@ pub fn panel_supported() -> bool {
     cfg!(any(target_os = "macos", target_os = "windows"))
 }
 
+fn render_targets(
+    panel_ready: bool,
+    panel_visible: bool,
+    main_ready: bool,
+    main_visible: bool,
+) -> (bool, bool) {
+    (panel_ready && panel_visible, main_ready && main_visible)
+}
+
 /// A setup event opens the main window only when detection resolved to a
 /// non-ready phase and the window is not already visible.
 pub fn setup_opens_main(ready: bool, main_visible: bool) -> bool {
@@ -61,18 +70,9 @@ pub struct Ui {
 }
 
 impl Ui {
-    pub fn new(
-        target: &EventLoopWindowTarget<UserEvent>,
-        proxy: EventLoopProxy<UserEvent>,
-        lightweight: bool,
-    ) -> Result<Self, String> {
-        let panel = if panel_supported() && !lightweight {
-            Some(panel::Panel::new(target, proxy.clone())?)
-        } else {
-            None
-        };
-        Ok(Self {
-            panel,
+    pub fn new(proxy: EventLoopProxy<UserEvent>, lightweight: bool) -> Self {
+        Self {
+            panel: None,
             main: None,
             panel_ready: false,
             main_ready: false,
@@ -80,30 +80,57 @@ impl Ui {
             page: Page::Servers,
             proxy,
             lightweight,
-        })
+        }
+    }
+
+    fn targets(&self) -> (bool, bool) {
+        render_targets(
+            self.panel_ready,
+            self.panel.as_ref().is_some_and(panel::Panel::is_visible),
+            self.main_ready,
+            self.main.as_ref().is_some_and(MainWindow::is_visible),
+        )
+    }
+
+    pub fn has_visible_view(&self) -> bool {
+        let (panel, main) = self.targets();
+        panel || main
     }
 
     pub fn render(&self, state: &UiState) {
+        let (panel, main) = self.targets();
+        if !panel && !main {
+            return;
+        }
         let script = state_script(state);
-        if self.panel_ready {
+        if panel {
             eval(self.panel.as_ref().map(panel::Panel::webview), &script);
         }
-        if self.main_ready {
+        if main {
             eval(self.main.as_ref().map(MainWindow::webview), &script);
         }
     }
 
-    pub fn ready(&mut self, view: View, state: &UiState) {
-        let script = state_script(state);
+    pub fn ready(&mut self, view: View, state: impl FnOnce() -> UiState) {
         match view {
             View::Panel => {
                 self.panel_ready = true;
-                eval(self.panel.as_ref().map(panel::Panel::webview), &script);
+                if self.targets().0 {
+                    eval(
+                        self.panel.as_ref().map(panel::Panel::webview),
+                        &state_script(&state()),
+                    );
+                }
             }
             View::Main => {
                 self.main_ready = true;
-                eval(self.main.as_ref().map(MainWindow::webview), &script);
-                self.open_page();
+                if self.targets().1 {
+                    eval(
+                        self.main.as_ref().map(MainWindow::webview),
+                        &state_script(&state()),
+                    );
+                    self.open_page();
+                }
             }
         }
     }
@@ -126,7 +153,12 @@ impl Ui {
             return Err("panel is unavailable".to_string());
         };
         panel.show(anchor, monitor, scale);
-        self.render(state);
+        if self.panel_ready {
+            eval(
+                self.panel.as_ref().map(panel::Panel::webview),
+                &state_script(state),
+            );
+        }
         Ok(())
     }
 
@@ -173,12 +205,18 @@ impl Ui {
         if !enabled {
             return;
         }
-        if let Some(main) = self.main.as_ref() {
-            main.hide();
-        }
+        self.drop_main();
         if !self.panel_visible() {
             self.drop_panel();
         }
+    }
+
+    pub fn drop_main(&mut self) {
+        if let Some(main) = self.main.take() {
+            main.hide();
+            drop(main);
+        }
+        self.main_ready = false;
     }
 
     pub fn drop_panel(&mut self) {

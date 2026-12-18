@@ -117,6 +117,30 @@ fn success_clears_poll_error() {
 }
 
 #[test]
+fn unchanged_poll_needs_no_render() {
+    let (mut app, _, _) = app("poll-dirty");
+    assert!(app.poll(ok_update()), "first poll clears loading");
+    assert!(!app.poll(ok_update()), "identical poll changes nothing");
+}
+
+#[test]
+fn changed_poll_needs_render() {
+    let (mut app, _, _) = app("poll-changed");
+    assert!(app.poll(ok_update()));
+    assert!(
+        app.poll(Ok((resource_snapshot(), Vec::new()))),
+        "a new snapshot must render"
+    );
+}
+
+#[test]
+fn poll_error_always_needs_render() {
+    let (mut app, _, _) = app("poll-error-dirty");
+    assert!(app.poll(ok_update()));
+    assert!(app.poll(Err("boom".into())), "errors may add log entries");
+}
+
+#[test]
 fn refresh_requests_wake() {
     let (mut app, rx, _) = app("refresh");
     assert_eq!(app.dispatch(Action::Refresh).unwrap(), Outcome::State);

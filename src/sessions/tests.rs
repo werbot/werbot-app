@@ -334,6 +334,45 @@ fn normal_exit_removes_marker_and_emits_ended() {
 
 #[cfg(unix)]
 #[test]
+fn multiple_sessions_end_on_the_shared_watcher() {
+    let dir = temp("multi");
+    let root = dir.join("sessions");
+    let cli = fake_cli(&dir.join("werbot"), "#!/bin/sh\nexit 0\n");
+    let (sender, events) = mpsc::channel();
+    let mut sessions = Sessions::new(root, move |event| sender.send(event).unwrap());
+
+    let mut ids = Vec::new();
+    for resource in ["pg", "db"] {
+        let id = sessions
+            .start_with(
+                &cli,
+                "https://w.example.com",
+                resource,
+                SessionAction::Open,
+                |script| {
+                    std::process::Command::new(script)
+                        .spawn()
+                        .map(|_| ())
+                        .map_err(|err| err.to_string())
+                },
+            )
+            .unwrap();
+        ids.push(id);
+    }
+
+    let mut ended = Vec::new();
+    for _ in 0..2 {
+        let event = recv(&events);
+        let session = sessions.on_event(&event).expect("session");
+        ended.push(session.id);
+    }
+    ended.sort_unstable();
+    assert_eq!(ended, ids);
+    assert!(sessions.list().is_empty());
+}
+
+#[cfg(unix)]
+#[test]
 fn start_then_stop_kills_wrapper_and_cleans_marker() {
     let dir = temp("stop");
     let root = dir.join("sessions");

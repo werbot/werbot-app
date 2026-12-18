@@ -228,10 +228,13 @@ impl App {
         Ok(self.exec(action))
     }
 
-    pub fn poll(&mut self, update: PollUpdate) {
+    /// Applies a poll result and returns whether the rendered state changed.
+    pub fn poll(&mut self, update: PollUpdate) -> bool {
         if !self.ready() {
-            return;
+            return false;
         }
+        let was_loading = self.loading;
+        let was_refreshing = self.refreshing;
         self.loading = false;
         self.refreshing = false;
         let recovered = self.poll_error.is_some();
@@ -240,8 +243,9 @@ impl App {
                 if recovered {
                     crate::log::info("poll recovered");
                 }
+                let snapshot_changed = self.snap != snapshot;
                 self.snap = snapshot;
-                self.poll_error = None;
+                let error_changed = self.poll_error.take().is_some();
                 for event in &events {
                     let text = crate::notify::text(event);
                     crate::log::info(&text);
@@ -252,10 +256,12 @@ impl App {
                         _ => crate::notify::show(&text),
                     }
                 }
+                was_loading || was_refreshing || error_changed || snapshot_changed
             }
             Err(err) => {
                 crate::log::warn(format!("poll: {err}"));
                 self.poll_error = Some(err);
+                true
             }
         }
     }

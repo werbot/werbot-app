@@ -166,6 +166,17 @@ fn auth_outlives_poll() {
 }
 
 #[test]
+fn wait_backoff_grows_and_caps() {
+    let step = Duration::from_millis(25);
+    assert_eq!(next_wait(step, WAIT_MAX), Duration::from_millis(50));
+    assert_eq!(
+        next_wait(Duration::from_millis(200), WAIT_MAX),
+        Duration::from_millis(250)
+    );
+    assert_eq!(next_wait(WAIT_MAX, WAIT_MAX), WAIT_MAX);
+}
+
+#[test]
 fn status_allows_many_servers() {
     assert!(STATUS_TIMEOUT >= Duration::from_secs(15 * 20));
 }

@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use sha2::{Digest, Sha256};
@@ -8,7 +9,7 @@ use sha2::{Digest, Sha256};
 use crate::cli::Cli;
 use crate::term;
 
-const WATCH_INTERVAL: Duration = Duration::from_millis(300);
+const WATCH_INTERVAL: Duration = Duration::from_secs(1);
 const TOKEN_BYTES: usize = 16;
 const TOKEN_ATTEMPTS: usize = 16;
 
@@ -52,6 +53,7 @@ pub struct Sessions {
     root: PathBuf,
     next_id: u64,
     entries: HashMap<u64, Entry>,
+    watch: Option<Sender<(u64, PathBuf)>>,
     send: Arc<dyn Fn(SessionEvent) + Send + Sync>,
 }
 
@@ -63,6 +65,7 @@ impl Sessions {
             root,
             next_id: 1,
             entries: HashMap::new(),
+            watch: None,
             send: Arc::new(send),
         }
     }
@@ -159,18 +162,20 @@ impl Sessions {
                 files,
             },
         );
-
-        let send = Arc::clone(&self.send);
-        std::thread::spawn(move || {
-            loop {
-                std::thread::sleep(WATCH_INTERVAL);
-                if !marker.exists() {
-                    send(SessionEvent::Ended { id });
-                    break;
-                }
-            }
-        });
+        self.watch(id, marker);
         Ok(id)
+    }
+
+    fn watch(&mut self, id: u64, marker: PathBuf) {
+        if self.watch.is_none() {
+            let (tx, rx) = mpsc::channel();
+            let send = Arc::clone(&self.send);
+            std::thread::spawn(move || watch_sessions(rx, send));
+            self.watch = Some(tx);
+        }
+        if let Some(tx) = &self.watch {
+            let _ = tx.send((id, marker));
+        }
     }
 
     pub fn stop(&mut self, id: u64) -> Option<Session> {
@@ -205,6 +210,36 @@ impl Sessions {
 fn remove_files(entry: &Entry) {
     for path in &entry.files {
         let _ = std::fs::remove_file(path);
+    }
+}
+
+fn watch_sessions(rx: Receiver<(u64, PathBuf)>, send: Arc<dyn Fn(SessionEvent) + Send + Sync>) {
+    let mut markers: Vec<(u64, PathBuf)> = Vec::new();
+    loop {
+        if markers.is_empty() {
+            match rx.recv() {
+                Ok(entry) => markers.push(entry),
+                Err(_) => break,
+            }
+        } else {
+            match rx.recv_timeout(WATCH_INTERVAL) {
+                Ok(entry) => markers.push(entry),
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => break,
+            }
+        }
+        let mut ended = Vec::new();
+        markers.retain(|(id, marker)| {
+            if marker.exists() {
+                true
+            } else {
+                ended.push(*id);
+                false
+            }
+        });
+        for id in ended {
+            send(SessionEvent::Ended { id });
+        }
     }
 }
 

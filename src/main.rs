@@ -151,14 +151,7 @@ fn main() {
                         return;
                     }
                 }
-                match Ui::new(target, proxy.clone(), app.lightweight()) {
-                    Ok(created) => ui = Some(created),
-                    Err(err) => {
-                        notify::error(&format!("ui: {err}"));
-                        *control_flow = ControlFlow::Exit;
-                        return;
-                    }
-                }
+                ui = Some(Ui::new(proxy.clone(), app.lightweight()));
                 jobs::detect(app.start_detection(), &send);
                 if app.start_update_check(false) {
                     jobs::check_update(&send);
@@ -200,8 +193,9 @@ fn main() {
                 render(&app, ui.as_ref());
             }
             Event::UserEvent(UserEvent::Poll(update)) => {
-                app.poll(update);
-                render(&app, ui.as_ref());
+                if app.poll(update) {
+                    render(&app, ui.as_ref());
+                }
             }
             Event::UserEvent(UserEvent::Tunnel(event)) => {
                 app.tunnel(event);
@@ -214,8 +208,15 @@ fn main() {
             Event::UserEvent(UserEvent::Login { seq, event }) => {
                 let outcome = app.login_event(seq, event);
                 if let (Some(outcome), Some(ui)) = (outcome, ui.as_mut()) {
-                    let state = app.state();
-                    apply(outcome, View::Main, ui, target, &state, control_flow, &send);
+                    apply(
+                        outcome,
+                        View::Main,
+                        ui,
+                        target,
+                        || app.state(),
+                        control_flow,
+                        &send,
+                    );
                 }
             }
             Event::UserEvent(UserEvent::Done(body)) => app.done(body),

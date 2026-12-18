@@ -305,6 +305,52 @@ fn interval_change_polls_immediately() {
 }
 
 #[test]
+fn queued_wakes_poll_once() {
+    use std::sync::mpsc::channel;
+
+    let (updates_tx, updates) = channel();
+    let (commands, command_rx) = channel();
+    let (entered_tx, entered_rx) = channel();
+    let (release_tx, release_rx) = channel();
+    let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let poll_calls = std::sync::Arc::clone(&calls);
+    let thread = std::thread::spawn(move || {
+        let mut first = true;
+        run_with(
+            move |_| {
+                poll_calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                if first {
+                    first = false;
+                    let _ = entered_tx.send(());
+                    let _ = release_rx.recv();
+                }
+                Ok(Snapshot::new())
+            },
+            Duration::from_secs(60),
+            command_rx,
+            move |update| {
+                let _ = updates_tx.send(update);
+            },
+        );
+    });
+
+    entered_rx.recv_timeout(Duration::from_secs(1)).unwrap();
+    commands.send(PollCommand::Wake).unwrap();
+    commands.send(PollCommand::Wake).unwrap();
+    release_tx.send(()).unwrap();
+
+    let _ = updates.recv_timeout(Duration::from_secs(1)).unwrap();
+    let _ = updates.recv_timeout(Duration::from_secs(1)).unwrap();
+    assert!(
+        updates.recv_timeout(Duration::from_millis(200)).is_err(),
+        "two queued wakes must collapse into one poll"
+    );
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
+    drop(commands);
+    thread.join().unwrap();
+}
+
+#[test]
 fn failure_is_delivered() {
     let mut calls = 0;
     let harness = harness(move |_| {

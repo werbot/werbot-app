@@ -1,17 +1,18 @@
 use std::io::{BufRead, BufReader, Read};
 use std::process::Stdio;
 use std::sync::Arc;
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
-use crate::cli::{Cli, classify};
+use crate::cli::{Cli, classify, next_wait};
 use crate::term;
 
 pub const CLOUD: &str = "https://werbot.net";
 pub const TIMEOUT: Duration = Duration::from_secs(10 * 60);
 const WAIT_STEP: Duration = Duration::from_millis(25);
+const WAIT_MAX: Duration = Duration::from_millis(500);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -151,21 +152,11 @@ where
     });
 
     let deadline = Instant::now() + timeout;
+    let mut step = WAIT_STEP;
     let status = loop {
-        if cancelled.try_recv().is_ok() {
-            let _ = child.kill();
-            let _ = child.wait();
-            return;
-        }
         match child.try_wait() {
             Ok(Some(status)) => break status,
-            Ok(None) if Instant::now() >= deadline => {
-                let _ = child.kill();
-                let _ = child.wait();
-                send(Event::Done(Err("sign-in timed out".to_string())));
-                return;
-            }
-            Ok(None) => std::thread::sleep(WAIT_STEP),
+            Ok(None) => {}
             Err(err) => {
                 let _ = child.kill();
                 let _ = child.wait();
@@ -173,6 +164,23 @@ where
                 return;
             }
         }
+        let now = Instant::now();
+        if now >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            send(Event::Done(Err("sign-in timed out".to_string())));
+            return;
+        }
+        let wait = step.min(deadline - now);
+        match cancelled.recv_timeout(wait) {
+            Ok(()) | Err(RecvTimeoutError::Disconnected) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return;
+            }
+            Err(RecvTimeoutError::Timeout) => {}
+        }
+        step = next_wait(step, WAIT_MAX);
     };
 
     let stderr = stderr

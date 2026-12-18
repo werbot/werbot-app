@@ -181,6 +181,18 @@ pub fn poll_once(cli: &Cli, prev: &Snapshot) -> Result<Snapshot, CliError> {
     Ok(snapshot)
 }
 
+fn drain_commands(commands: &Receiver<PollCommand>, every: &mut Duration) {
+    loop {
+        match commands.try_recv() {
+            Ok(PollCommand::Wake) => {}
+            Ok(PollCommand::SetInterval(interval)) => *every = interval,
+            Err(
+                std::sync::mpsc::TryRecvError::Empty | std::sync::mpsc::TryRecvError::Disconnected,
+            ) => break,
+        }
+    }
+}
+
 pub fn run_with(
     mut poll: impl FnMut(Option<&Snapshot>) -> Result<Snapshot, CliError>,
     mut every: Duration,
@@ -198,8 +210,11 @@ pub fn run_with(
             Err(err) => send(Err(err.to_string())),
         }
         match commands.recv_timeout(every) {
-            Ok(PollCommand::Wake) => {}
-            Ok(PollCommand::SetInterval(interval)) => every = interval,
+            Ok(PollCommand::Wake) => drain_commands(&commands, &mut every),
+            Ok(PollCommand::SetInterval(interval)) => {
+                every = interval;
+                drain_commands(&commands, &mut every);
+            }
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => break,
         }
