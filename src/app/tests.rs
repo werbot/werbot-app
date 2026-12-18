@@ -1365,6 +1365,11 @@ fn http_status(url: &str, method: &str) -> String {
 }
 
 #[test]
+fn mcp_url_uses_loopback_and_port() {
+    assert_eq!(crate::mcp::url(43188), "http://127.0.0.1:43188/mcp");
+}
+
+#[test]
 fn mcp_toggle_persists_and_serves_endpoint() {
     let port = free_port();
     let (mut app, _, dir) = app_mcp("mcp-toggle", false, port);

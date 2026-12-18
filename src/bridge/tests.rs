@@ -140,6 +140,12 @@ fn decodes_every_action() {
                 which: CopyPath::Logs,
             },
         ),
+        (
+            json!({"type":"copy_path","which":"mcp"}),
+            Action::CopyPath {
+                which: CopyPath::Mcp,
+            },
+        ),
         (json!({"type":"copy_logs"}), Action::CopyLogs),
         (json!({"type":"clear_logs"}), Action::ClearLogs),
         (json!({"type":"clear_history"}), Action::ClearHistory),

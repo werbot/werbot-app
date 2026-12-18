@@ -7,6 +7,12 @@ const themeRadios = Array.from(
 );
 const pollInput = document.getElementById("poll-seconds");
 const pollSave = document.getElementById("poll-save");
+const mcpEnabled = document.getElementById("mcp-enabled");
+const mcpUrl = document.getElementById("mcp-url");
+const mcpPortInput = document.getElementById("mcp-port");
+const mcpPortSave = document.getElementById("mcp-port-save");
+const mcpStatus = document.getElementById("mcp-status");
+const mcpClient = document.getElementById("mcp-client");
 const autostartInput = document.getElementById("autostart");
 const autostartNote = document.getElementById("autostart-note");
 const loggingInput = document.getElementById("logging");
@@ -29,18 +35,22 @@ const IDLE = {
   poll: false,
   logging: false,
   lightweight: false,
+  mcp: false,
+  mcpPort: false,
 };
 
 let state = null;
 let pollDirty = false;
+let mcpDirty = false;
 let pending = { ...IDLE };
 
 // Takes a new app state: clears the pending flags of settings that were
-// waiting for it and drops an unsaved poll edit unless the field is focused.
+// waiting for it and drops unsaved poll and MCP port edits unless focused.
 export function syncSettings(next) {
   state = next;
   pending = { ...IDLE };
   if (document.activeElement !== pollInput) pollDirty = false;
+  if (document.activeElement !== mcpPortInput) mcpDirty = false;
 }
 
 function pollSeconds() {
@@ -61,6 +71,27 @@ export function savePoll() {
   pending.poll = true;
   post({ type: "set_poll_seconds", value });
   updatePollSave();
+}
+
+function mcpPort() {
+  const value = Number.parseInt(mcpPortInput.value, 10);
+  return Number.isInteger(value) && value >= 1024 && value <= 65535
+    ? value
+    : null;
+}
+
+function updateMcpSave() {
+  const value = mcpPort();
+  mcpPortSave.disabled =
+    pending.mcpPort || value === null || value === state?.mcp?.port;
+}
+
+export function saveMcpPort() {
+  const value = mcpPort();
+  if (pending.mcpPort || value === null || value === state?.mcp?.port) return;
+  pending.mcpPort = true;
+  post({ type: "set_mcp_port", value });
+  updateMcpSave();
 }
 
 function renderUpdate() {
@@ -186,6 +217,26 @@ export function renderSettings() {
   }
   updatePollSave();
 
+  const mcp = state.mcp || {};
+  mcpUrl.textContent = mcp.url || "";
+  mcpStatus.textContent =
+    mcp.state === "running"
+      ? "Running"
+      : mcp.state === "error"
+        ? mcp.error || "Error"
+        : "Off";
+  mcpStatus.classList.toggle("error", mcp.state === "error");
+  mcpClient.textContent = mcp.url
+    ? `claude mcp add --transport http werbot ${mcp.url}`
+    : "";
+  if (!pending.mcp) mcpEnabled.checked = Boolean(mcp.enabled);
+  mcpEnabled.disabled = pending.mcp || state.werbot?.state !== "ready";
+  if (!mcpDirty && document.activeElement !== mcpPortInput) {
+    mcpPortInput.value = String(mcp.port ?? "");
+  }
+  mcpPortInput.disabled = pending.mcpPort;
+  updateMcpSave();
+
   renderRefresh(refreshButton, state.refreshing);
 }
 
@@ -230,4 +281,20 @@ pollInput.addEventListener("input", () => {
 pollInput.addEventListener("blur", () => {
   if (pollDirty) return;
   pollInput.value = String(state?.pollSeconds ?? "");
+});
+
+mcpEnabled.addEventListener("change", () => {
+  pending.mcp = true;
+  mcpEnabled.disabled = true;
+  post({ type: "set_mcp_enabled", enabled: mcpEnabled.checked });
+});
+
+mcpPortInput.addEventListener("input", () => {
+  mcpDirty = true;
+  updateMcpSave();
+});
+
+mcpPortInput.addEventListener("blur", () => {
+  if (mcpDirty) return;
+  mcpPortInput.value = String(state?.mcp?.port ?? "");
 });

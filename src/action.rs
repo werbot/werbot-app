@@ -32,6 +32,7 @@ pub enum CopyPath {
     Werbot,
     Config,
     Logs,
+    Mcp,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

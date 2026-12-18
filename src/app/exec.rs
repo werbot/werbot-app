@@ -94,6 +94,9 @@ impl App {
                             return Outcome::None;
                         }
                     },
+                    CopyPath::Mcp => {
+                        return self.copy(&crate::mcp::url(self.cfg.mcp_port), "MCP URL copied");
+                    }
                 };
                 self.copy(&path, "Path copied")
             }
