@@ -67,7 +67,7 @@ pub fn normalize(input: &str) -> Result<String, String> {
     };
     let server = server.trim_end_matches('/').to_string();
     if !term::valid_server(&server) || server.len() > 2048 {
-        return Err("Enter a server URL like https://werbot.net".to_string());
+        return Err("Enter a server URL like https://server.example.com".to_string());
     }
     Ok(server)
 }

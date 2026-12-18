@@ -2,6 +2,7 @@ import { post } from "./lib.js";
 
 const loginBackdrop = document.getElementById("login-backdrop");
 const loginInput = document.getElementById("login-server");
+const loginField = loginInput.closest(".modal-field");
 const loginError = document.getElementById("login-error");
 const loginWait = document.getElementById("login-wait");
 const loginOpenUrl = document.getElementById("login-open-url");
@@ -49,6 +50,7 @@ export function renderAuth(next) {
 
   const waiting = phase === "waiting";
   const failed = phase === "error";
+  loginField.hidden = waiting;
   loginInput.disabled = waiting;
   loginWait.hidden = !waiting;
   loginError.hidden = !failed;

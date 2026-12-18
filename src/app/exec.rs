@@ -98,7 +98,13 @@ impl App {
                 }
                 Outcome::State
             }
-            Action::AddServer => self.open_login(crate::login::CLOUD),
+            Action::AddServer => {
+                let Some(cli) = self.require_cli() else {
+                    return Outcome::State;
+                };
+                self.start_login(&cli, crate::login::CLOUD);
+                Outcome::OpenMain(crate::action::Page::Servers)
+            }
             Action::AddServerCustom => self.open_login(""),
             Action::DownloadWerbot => self.start_download(),
             Action::CheckAppUpdate => {

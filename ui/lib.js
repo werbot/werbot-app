@@ -81,9 +81,14 @@ export function serverInitial(server) {
   return first ? first[0].toUpperCase() : "?";
 }
 
+const CLOUD_LABEL = "SaaS werbot";
+const CLOUD_HOSTS = new Set(["werbot.net", "www.werbot.net"]);
+
 export function serverLabel(server) {
   try {
-    return new URL(server).host || server;
+    const host = new URL(server).host;
+    if (!host) return server;
+    return CLOUD_HOSTS.has(host.toLowerCase()) ? CLOUD_LABEL : host;
   } catch {
     return server;
   }

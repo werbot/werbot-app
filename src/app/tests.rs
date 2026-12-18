@@ -284,7 +284,7 @@ fn lightweight_save_failure_keeps_state() {
 }
 
 #[test]
-fn add_server_opens_the_cloud_form() {
+fn add_server_starts_cloud_login_immediately() {
     let (mut app, _, _) = app("add-server");
     assert_eq!(
         app.dispatch(Action::AddServer).unwrap(),
@@ -292,7 +292,8 @@ fn add_server_opens_the_cloud_form() {
     );
     let auth = app.state().auth.unwrap();
     assert_eq!(auth.server, crate::login::CLOUD);
-    assert_eq!(auth.phase, crate::login::Phase::Form);
+    assert_eq!(auth.phase, crate::login::Phase::Waiting);
+    assert!(auth.url.is_none());
 }
 
 #[test]

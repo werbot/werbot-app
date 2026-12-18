@@ -927,6 +927,22 @@ fn connected_resources_disconnect_inline() {
 }
 
 #[test]
+fn cloud_server_shows_the_saas_label() {
+    let lib = std::str::from_utf8(LIB_JS).unwrap();
+    for needle in [
+        r#"const CLOUD_LABEL = "SaaS werbot";"#,
+        r#"CLOUD_HOSTS.has(host.toLowerCase()) ? CLOUD_LABEL : host"#,
+    ] {
+        assert!(lib.contains(needle), "lib.js is missing {needle}");
+    }
+    let html = std::str::from_utf8(MAIN_HTML).unwrap();
+    assert!(
+        !html.contains("werbot.net"),
+        "main.html must not show the cloud domain"
+    );
+}
+
+#[test]
 fn add_server_menu_offers_cloud_and_custom() {
     let html = std::str::from_utf8(MAIN_HTML).unwrap();
     let js = std::str::from_utf8(MAIN_JS).unwrap();
