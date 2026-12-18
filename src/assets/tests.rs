@@ -978,10 +978,13 @@ fn panel_exposes_servers_and_tunnels_tabs() {
         "id=\"tunnels-panel\"",
         "id=\"tunnel-count\"",
         "id=\"tunnels-empty\"",
-        "id=\"servers-hint\"",
     ] {
         assert!(html.contains(needle), "panel.html is missing {needle}");
     }
+    assert!(
+        !html.contains("Manage servers and accounts"),
+        "panel.html must not show the accounts hint"
+    );
 }
 
 #[test]

@@ -25,7 +25,6 @@ const tunnelCount = document.getElementById("tunnel-count");
 const tunnelsEmpty = document.getElementById("tunnels-empty");
 const tunnelsEmptyTitle = document.getElementById("tunnels-empty-title");
 const tunnelsEmptyText = document.getElementById("tunnels-empty-text");
-const serversHint = document.getElementById("servers-hint");
 const empty = document.getElementById("empty");
 const emptyTitle = document.getElementById("empty-title");
 const emptyText = document.getElementById("empty-text");
@@ -137,7 +136,6 @@ function renderSetupHint() {
   tunnelsPanel.hidden = true;
   tunnelCount.hidden = true;
   serverListElement.replaceChildren();
-  serversHint.hidden = true;
   empty.hidden = false;
   emptyAction.hidden = true;
   const [title, text] = SETUP_HINTS[phase] || SETUP_HINTS.missing;
@@ -155,7 +153,6 @@ function renderServers() {
   );
   serverListElement.replaceChildren(...nodes);
   empty.hidden = !message;
-  serversHint.hidden = state.loading || Boolean(message);
   if (!message) return;
   emptyTitle.textContent = message.title;
   emptyText.textContent = message.text;
