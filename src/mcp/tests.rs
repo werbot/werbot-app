@@ -43,6 +43,11 @@ while IFS= read -r line; do
     tools/call)
       case "$line" in
         *crash*) exit 7 ;;
+        *silent*)
+          printf 'silent-start\n' >> "$LOG"
+          while IFS= read -r _; do :; done
+          exit 0
+          ;;
         *slow*)
           printf 'slow-start\n' >> "$LOG"
           sleep 0.5
@@ -58,6 +63,44 @@ done
 printf 'end %s\n' "$$" >> "$LOG"
 "#;
     let script = template.replace("__LOG__", &crate::term::sh_quote(&log.to_string_lossy()));
+    let path = dir.join("werbot");
+    std::fs::write(&path, script).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    Cli::new(path)
+}
+
+#[cfg(unix)]
+fn paused_initialize_cli(dir: &Path) -> Cli {
+    use std::os::unix::fs::PermissionsExt;
+
+    let log = dir.join("events.log");
+    let release = dir.join("release");
+    let template = r#"#!/bin/sh
+LOG=__LOG__
+RELEASE=__RELEASE__
+printf 'start %s %s\n' "$$" "$*" >> "$LOG"
+while IFS= read -r line; do
+  method=$(printf '%s' "$line" | sed -n 's/.*"method":"\([^"]*\)".*/\1/p')
+  id=$(printf '%s' "$line" | sed -n 's/.*"id":\([^,}]*\).*/\1/p')
+  case "$method" in
+    initialize)
+      printf 'init-paused\n' >> "$LOG"
+      while [ ! -f "$RELEASE" ]; do sleep 0.01; done
+      printf '{"jsonrpc":"2.0","id":%s,"result":{"protocolVersion":"2025-06-18","capabilities":{},"serverInfo":{"name":"fake","version":"1"}}}\n' "$id"
+      ;;
+    tools/list)
+      printf '{"jsonrpc":"2.0","id":%s,"result":{"tools":[]}}\n' "$id"
+      ;;
+  esac
+done
+printf 'end %s\n' "$$" >> "$LOG"
+"#;
+    let script = template
+        .replace("__LOG__", &crate::term::sh_quote(&log.to_string_lossy()))
+        .replace(
+            "__RELEASE__",
+            &crate::term::sh_quote(&release.to_string_lossy()),
+        );
     let path = dir.join("werbot");
     std::fs::write(&path, script).unwrap();
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -426,16 +469,114 @@ fn cancelled_notification_unblocks_pending_request() {
     assert_eq!(value["error"]["code"], json!(-32800));
     assert_eq!(value["error"]["message"], json!("Request cancelled"));
 
-    // Reusing the id must not pick up the late response of the cancelled call.
+    // Reusing the id must be rejected while the late response tombstone exists.
     let list = json!({"jsonrpc": "2.0", "id": 7, "method": "tools/list"});
     let response = handler::handle_request(&json_post(&list, Some(&session)), &shared);
     assert_eq!(response.status, 200);
     let value = response_json(&response);
     assert_eq!(value["id"], json!(7));
+    assert_eq!(value["error"]["code"], json!(-32603));
+    assert_eq!(value["error"]["message"], json!("duplicate request id"));
+
+    // Once the late response is consumed, the id can be used again.
+    let mut result = None;
+    for _ in 0..150 {
+        let response = handler::handle_request(&json_post(&list, Some(&session)), &shared);
+        assert_eq!(response.status, 200);
+        let value = response_json(&response);
+        assert_eq!(value["id"], json!(7));
+        if value.get("result").is_some() {
+            result = Some(value);
+            break;
+        }
+        assert_eq!(value["error"]["message"], json!("duplicate request id"));
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let value = result.expect("late response never cleared the id tombstone");
     assert!(
         value["result"].get("tools").is_some(),
         "late response was not ignored: {value}"
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn cancelled_id_reuse_is_rejected_for_silent_child() {
+    let dir = temp_dir("cancel-silent");
+    let cli = fake_cli(&dir);
+    let (shared, _guard) = test_shared(cli, 43188);
+    let session = initialize(&shared);
+
+    let pending_shared = Arc::clone(&shared);
+    let pending_session = session.clone();
+    let pending = std::thread::spawn(move || {
+        let call = json!({
+            "jsonrpc": "2.0",
+            "id": 11,
+            "method": "tools/call",
+            "params": {"name": "silent", "arguments": {}}
+        });
+        handler::handle_request(&json_post(&call, Some(&pending_session)), &pending_shared)
+    });
+    wait_for_log(&dir, "silent-start");
+
+    let cancel = json!({
+        "jsonrpc": "2.0",
+        "method": "notifications/cancelled",
+        "params": {"requestId": 11}
+    });
+    let response = handler::handle_request(&json_post(&cancel, Some(&session)), &shared);
+    assert_eq!(response.status, 202);
+    let response = pending.join().unwrap();
+    assert_eq!(response.status, 200);
+    let value = response_json(&response);
+    assert_eq!(value["id"], json!(11));
+    assert_eq!(value["error"]["code"], json!(-32800));
+
+    let list = json!({"jsonrpc": "2.0", "id": 11, "method": "tools/list"});
+    let response = handler::handle_request(&json_post(&list, Some(&session)), &shared);
+    assert_eq!(response.status, 200);
+    let value = response_json(&response);
+    assert_eq!(value["id"], json!(11));
+    assert_eq!(value["error"]["code"], json!(-32603));
+    assert_eq!(value["error"]["message"], json!("duplicate request id"));
+}
+
+#[cfg(unix)]
+#[test]
+fn stop_sessions_ends_initialized_children() {
+    let dir = temp_dir("stop-sessions");
+    let cli = fake_cli(&dir);
+    let (shared, _guard) = test_shared(cli, 43188);
+    let _session = initialize(&shared);
+    let pid = starts(&log_text(&dir))[0].0;
+
+    shared.stop.store(true, Ordering::SeqCst);
+    handler::stop_sessions(&shared);
+    assert!(shared.sessions.lock().unwrap().is_empty());
+    wait_for_log(&dir, &format!("end {pid}"));
+}
+
+#[cfg(unix)]
+#[test]
+fn stop_during_initialize_refuses_session_insert_and_ends_child() {
+    let dir = temp_dir("stop-during-init");
+    let cli = paused_initialize_cli(&dir);
+    let (shared, _guard) = test_shared(cli, 43188);
+    let worker_shared = Arc::clone(&shared);
+    let request = json_post(&initialize_body(), None);
+    let worker = std::thread::spawn(move || handler::handle_request(&request, &worker_shared));
+    wait_for_log(&dir, "init-paused");
+
+    shared.stop.store(true, Ordering::SeqCst);
+    handler::stop_sessions(&shared);
+    std::fs::write(dir.join("release"), b"go").unwrap();
+    let response = worker.join().unwrap();
+    assert_eq!(response.status, 500);
+    assert!(response_header(&response, "Mcp-Session-Id").is_none());
+    assert!(shared.sessions.lock().unwrap().is_empty());
+    let pid = starts(&log_text(&dir))[0].0;
+    wait_for_log(&dir, &format!("end {pid}"));
 }
 
 #[cfg(unix)]
@@ -735,6 +876,99 @@ fn controller_fail_sets_error_state() {
     assert_eq!(view.error.as_deref(), Some("boom"));
     let listener = TcpListener::bind(("127.0.0.1", port)).unwrap();
     drop(listener);
+}
+
+#[test]
+fn controller_fatal_accept_error_blocks_running_and_allows_restart() {
+    let dir = temp_dir("controller-fatal");
+    let cli = Cli::new(dir.join("werbot"));
+    let mut server = McpServer::new();
+    let port = server.start(&cli, 0).unwrap();
+    {
+        let running = server.running.as_ref().unwrap();
+        *running.fatal.lock().unwrap() = Some("accept failed".into());
+    }
+
+    assert!(!server.is_running(&cli, port));
+    let view = server.view(true, port);
+    assert_eq!(view.state, McpState::Error);
+    assert_eq!(view.error.as_deref(), Some("accept failed"));
+
+    let restarted = server.start(&cli, port).unwrap();
+    assert_eq!(restarted, port);
+    assert!(server.is_running(&cli, port));
+    let view = server.view(true, port);
+    assert_eq!(view.state, McpState::Running);
+    assert_eq!(view.error, None);
+}
+
+#[test]
+fn serve_accepts_and_stops_with_flag() {
+    let dir = temp_dir("serve-stop");
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (shared, _guard) = test_shared(Cli::new(dir.join("werbot")), port);
+    let thread_shared = Arc::clone(&shared);
+    let handle = std::thread::spawn(move || handler::serve(listener, thread_shared));
+
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    stream
+        .write_all(b"GET /mcp HTTP/1.1\r\nHost: localhost\r\n\r\n")
+        .unwrap();
+    stream.flush().unwrap();
+    let mut raw = String::new();
+    stream.read_to_string(&mut raw).unwrap();
+    assert!(raw.starts_with("HTTP/1.1 405 "), "{raw}");
+
+    shared.stop.store(true, Ordering::SeqCst);
+    handle.join().unwrap();
+}
+
+#[test]
+fn accept_errors_are_classified() {
+    use std::io::ErrorKind;
+    for kind in [
+        ErrorKind::WouldBlock,
+        ErrorKind::Interrupted,
+        ErrorKind::ConnectionAborted,
+        ErrorKind::ConnectionReset,
+    ] {
+        assert!(handler::accept_error_is_transient(kind), "{kind:?}");
+    }
+    for kind in [
+        ErrorKind::PermissionDenied,
+        ErrorKind::InvalidInput,
+        ErrorKind::Other,
+    ] {
+        assert!(!handler::accept_error_is_transient(kind), "{kind:?}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn fatal_accept_error_reports_and_exits() {
+    use std::os::unix::io::{FromRawFd, IntoRawFd};
+
+    let dir = temp_dir("fatal-accept");
+    let (shared, _guard) = test_shared(Cli::new(dir.join("werbot")), 43188);
+    let fd = std::fs::File::open("/dev/null").unwrap().into_raw_fd();
+    // SAFETY: The descriptor is valid and ownership moves into TcpListener, whose
+    // accept call reports a fatal error on the non-socket descriptor.
+    let listener = unsafe { TcpListener::from_raw_fd(fd) };
+    let errors = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&errors);
+    let thread = std::thread::spawn(move || {
+        handler::serve_with(listener, shared, move |message| {
+            sink.lock().unwrap().push(message);
+        });
+    });
+    thread.join().unwrap();
+    let errors = errors.lock().unwrap();
+    assert_eq!(errors.len(), 1);
+    assert!(!errors[0].is_empty());
 }
 
 fn parse_raw(bytes: &[u8]) -> Result<Request, ReadError> {

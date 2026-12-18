@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, VecDeque};
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, ChildStdin, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -13,6 +13,7 @@ use crate::cli::Cli;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(620);
 const SHUTDOWN_WAIT: Duration = Duration::from_secs(2);
 const WAIT_STEP: Duration = Duration::from_millis(10);
+const MAX_IGNORED: usize = 64;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum RequestError {
@@ -25,7 +26,7 @@ pub(super) enum RequestError {
 
 struct Pending {
     waiters: HashMap<String, SyncSender<Result<Value, RequestError>>>,
-    ignored: HashSet<String>,
+    ignored: VecDeque<String>,
 }
 
 pub(super) struct Session {
@@ -57,7 +58,7 @@ pub(super) fn spawn(
         child: Mutex::new(Some(child)),
         pending: Mutex::new(Pending {
             waiters: HashMap::new(),
-            ignored: HashSet::new(),
+            ignored: VecDeque::new(),
         }),
         closed: AtomicBool::new(false),
     });
@@ -82,7 +83,9 @@ pub(super) fn spawn(
                 };
                 let sender = {
                     let mut pending = lock(&reader.pending);
-                    if pending.ignored.remove(&key) {
+                    if let Some(index) = pending.ignored.iter().position(|ignored| ignored == &key)
+                    {
+                        pending.ignored.remove(index);
                         continue;
                     }
                     pending.waiters.remove(&key)
@@ -119,7 +122,7 @@ impl Session {
         let (sender, receiver) = mpsc::sync_channel(1);
         {
             let mut pending = lock(&self.pending);
-            if pending.waiters.contains_key(&key) {
+            if pending.waiters.contains_key(&key) || pending.ignored.contains(&key) {
                 return Err(RequestError::Duplicate);
             }
             pending.waiters.insert(key.clone(), sender);
@@ -160,7 +163,7 @@ impl Session {
             Err(RecvTimeoutError::Timeout) => {
                 let mut pending = lock(&self.pending);
                 if pending.waiters.remove(&key).is_some() {
-                    pending.ignored.insert(key);
+                    remember_ignored(&mut pending.ignored, key);
                 }
                 Err(RequestError::TimedOut)
             }
@@ -195,7 +198,7 @@ impl Session {
             let Some(sender) = pending.waiters.remove(&key) else {
                 return;
             };
-            pending.ignored.insert(key);
+            remember_ignored(&mut pending.ignored, key);
             sender
         };
         let _ = sender.send(Err(RequestError::Cancelled));
@@ -237,6 +240,16 @@ impl Session {
     }
 }
 
+fn remember_ignored(ignored: &mut VecDeque<String>, key: String) {
+    if ignored.contains(&key) {
+        return;
+    }
+    if ignored.len() >= MAX_IGNORED {
+        ignored.pop_front();
+    }
+    ignored.push_back(key);
+}
+
 fn wait_child(child: &mut Child, timeout: Duration) -> bool {
     let deadline = Instant::now() + timeout;
     loop {
@@ -246,5 +259,22 @@ fn wait_child(child: &mut Child, timeout: Duration) -> bool {
             Ok(None) => std::thread::sleep(WAIT_STEP),
             Err(_) => return false,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ignored_tombstones_are_bounded() {
+        let mut ignored = VecDeque::new();
+        for index in 0..MAX_IGNORED {
+            remember_ignored(&mut ignored, index.to_string());
+        }
+        remember_ignored(&mut ignored, "new".to_string());
+        assert_eq!(ignored.len(), MAX_IGNORED);
+        assert!(!ignored.contains(&"0".to_string()));
+        assert!(ignored.contains(&"new".to_string()));
     }
 }

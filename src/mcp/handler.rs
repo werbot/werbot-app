@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::io::ErrorKind;
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -31,7 +32,16 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|err| err.into_inner())
 }
 
+#[cfg(test)]
 pub(super) fn serve(listener: TcpListener, shared: Arc<Shared>) {
+    serve_with(listener, shared, |_| {});
+}
+
+pub(super) fn serve_with(
+    listener: TcpListener,
+    shared: Arc<Shared>,
+    mut on_fatal: impl FnMut(String),
+) {
     let _ = listener.set_nonblocking(true);
     while !shared.stop.load(Ordering::SeqCst) {
         match listener.accept() {
@@ -39,12 +49,31 @@ pub(super) fn serve(listener: TcpListener, shared: Arc<Shared>) {
                 let shared = Arc::clone(&shared);
                 std::thread::spawn(move || handle_connection(stream, shared));
             }
-            Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {
-                std::thread::sleep(ACCEPT_STEP);
+            Err(err) => {
+                let kind = err.kind();
+                if accept_error_is_transient(kind) {
+                    if kind == ErrorKind::WouldBlock {
+                        std::thread::sleep(ACCEPT_STEP);
+                    }
+                    continue;
+                }
+                if !shared.stop.load(Ordering::SeqCst) {
+                    on_fatal(err.to_string());
+                }
+                break;
             }
-            Err(_) => break,
         }
     }
+}
+
+pub(super) fn accept_error_is_transient(kind: ErrorKind) -> bool {
+    matches!(
+        kind,
+        ErrorKind::WouldBlock
+            | ErrorKind::Interrupted
+            | ErrorKind::ConnectionAborted
+            | ErrorKind::ConnectionReset
+    )
 }
 
 fn handle_connection(mut stream: TcpStream, shared: Arc<Shared>) {
@@ -61,6 +90,7 @@ fn handle_connection(mut stream: TcpStream, shared: Arc<Shared>) {
 }
 
 pub(super) fn stop_sessions(shared: &Shared) {
+    shared.stop.store(true, Ordering::SeqCst);
     let sessions: Vec<Arc<Session>> = lock(&shared.sessions)
         .drain()
         .map(|(_, session)| session)
@@ -170,6 +200,12 @@ fn handle_initialize(
             ),
         );
     }
+    if shared.stop.load(Ordering::SeqCst) {
+        return Response::json(
+            500,
+            &rpc_error(id.clone(), -32603, "MCP server is stopping"),
+        );
+    }
     let session_id = match new_session_id() {
         Ok(session_id) => session_id,
         Err(_) => {
@@ -200,7 +236,7 @@ fn handle_initialize(
         Ok(response) if response.get("result").is_some() => {
             let inserted = {
                 let mut sessions = lock(&shared.sessions);
-                if session.is_closed() {
+                if session.is_closed() || shared.stop.load(Ordering::SeqCst) {
                     false
                 } else {
                     sessions.insert(session_id.clone(), Arc::clone(&session));

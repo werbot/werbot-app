@@ -18,6 +18,15 @@ struct Running {
     cli_path: PathBuf,
     shared: Arc<handler::Shared>,
     handle: Option<JoinHandle<()>>,
+    fatal: Arc<Mutex<Option<String>>>,
+}
+
+fn fatal_error(running: &Running) -> Option<String> {
+    running
+        .fatal
+        .lock()
+        .unwrap_or_else(|err| err.into_inner())
+        .clone()
 }
 
 pub struct McpServer {
@@ -64,13 +73,21 @@ impl McpServer {
             stop: AtomicBool::new(false),
         });
         let thread_shared = Arc::clone(&shared);
-        let handle = std::thread::spawn(move || handler::serve(listener, thread_shared));
+        let fatal = Arc::new(Mutex::new(None));
+        let thread_fatal = Arc::clone(&fatal);
+        let handle = std::thread::spawn(move || {
+            handler::serve_with(listener, thread_shared, move |message| {
+                crate::log::error(format!("mcp server: {message}"));
+                *thread_fatal.lock().unwrap_or_else(|err| err.into_inner()) = Some(message);
+            });
+        });
         self.running = Some(Running {
             port: actual_port,
             requested_port: port,
             cli_path: cli.path().to_path_buf(),
             shared,
             handle: Some(handle),
+            fatal,
         });
         self.error = None;
         Ok(actual_port)
@@ -96,13 +113,16 @@ impl McpServer {
         self.running.as_ref().is_some_and(|running| {
             running.cli_path == cli.path()
                 && (running.port == port || running.requested_port == port)
+                && fatal_error(running).is_none()
         })
     }
 
     pub fn view(&self, enabled: bool, port: u16) -> McpView {
+        let fatal = self.running.as_ref().and_then(fatal_error);
+        let recorded = self.error.clone().or(fatal);
         let state = if !enabled {
             McpState::Off
-        } else if self.error.is_some() {
+        } else if recorded.is_some() {
             McpState::Error
         } else if self.running.is_some() {
             McpState::Running
@@ -115,7 +135,7 @@ impl McpServer {
             url: url(port),
             state,
             error: if state == McpState::Error {
-                self.error.clone()
+                recorded
             } else {
                 None
             },
