@@ -5,6 +5,7 @@ use serde_json::Value;
 
 use crate::action::{Action, ResourceAction, resource_actions};
 use crate::poll::Snapshot;
+use crate::sessions::Session;
 use crate::tunnels::Tunnel;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -88,6 +89,7 @@ pub fn authorize(
     action: Action,
     snap: &Snapshot,
     tunnels: &[Tunnel],
+    sessions: &[Session],
 ) -> Result<Action, BridgeError> {
     match &action {
         Action::OpenTerminal { server, resource } => {
@@ -115,6 +117,11 @@ pub fn authorize(
         Action::StopTunnel { id } => {
             if !tunnels.iter().any(|tunnel| tunnel.id == *id) {
                 return Err(BridgeError::new("unknown tunnel"));
+            }
+        }
+        Action::StopSession { id } => {
+            if !sessions.iter().any(|session| session.id == *id) {
+                return Err(BridgeError::new("unknown session"));
             }
         }
         Action::SetPollSeconds { value } if !(10..=3600).contains(value) => {

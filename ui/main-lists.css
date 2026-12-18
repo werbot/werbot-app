@@ -1,12 +1,13 @@
-.tunnel-list {
+.tunnel-list,
+.session-list {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-.tunnel-row {
+.tunnel-row,
+.session-row {
   display: grid;
-  grid-template-columns: 32px minmax(0, 1fr) minmax(0, 220px) auto;
   align-items: center;
   gap: 12px;
   padding: 10px 12px;
@@ -18,7 +19,16 @@
     box-shadow var(--dur) var(--ease);
 }
 
-.tunnel-row:hover {
+.tunnel-row {
+  grid-template-columns: 32px minmax(0, 1fr) minmax(0, 220px) auto;
+}
+
+.session-row {
+  grid-template-columns: 32px minmax(0, 1fr) auto auto auto;
+}
+
+.tunnel-row:hover,
+.session-row:hover {
   border-color: var(--border-strong);
   box-shadow: var(--shadow-sm);
 }
@@ -99,9 +109,13 @@
     padding: 9px 10px;
   }
 
-  .tunnel-row {
-    grid-template-columns: 32px minmax(0, 1fr) minmax(0, 170px) auto;
+  .tunnel-row,
+  .session-row {
     gap: 10px;
     padding: 9px 10px;
+  }
+
+  .tunnel-row {
+    grid-template-columns: 32px minmax(0, 1fr) minmax(0, 170px) auto;
   }
 }

@@ -159,7 +159,8 @@
   height: 16px;
 }
 
-.tunnel-main {
+.tunnel-main,
+.session-main {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -167,7 +168,8 @@
   min-width: 0;
 }
 
-.tunnel-resource {
+.tunnel-resource,
+.session-resource {
   overflow: hidden;
   font-size: 13px;
   font-weight: 500;
@@ -176,7 +178,8 @@
   white-space: nowrap;
 }
 
-.tunnel-server {
+.tunnel-server,
+.session-server {
   overflow: hidden;
   color: var(--text-2);
   font-size: 12px;
@@ -185,7 +188,8 @@
   white-space: nowrap;
 }
 
-.tunnel-addr {
+.tunnel-addr,
+.session-time {
   overflow: hidden;
   color: var(--text-2);
   font-family: var(--font-mono);
@@ -194,15 +198,26 @@
   white-space: nowrap;
 }
 
+.session-time {
+  font-variant-numeric: tabular-nums;
+}
+
+.session-action.request {
+  background: var(--warning-soft);
+  color: var(--warning-text);
+}
+
 /* justify-self only takes effect in the main window's grid rows. */
-.tunnel-actions {
+.tunnel-actions,
+.session-actions {
   display: flex;
   flex: none;
   gap: 2px;
   justify-self: end;
 }
 
-.tunnel-actions .icon-btn {
+.tunnel-actions .icon-btn,
+.session-actions .icon-btn {
   width: 28px;
   height: 28px;
 }

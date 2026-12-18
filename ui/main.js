@@ -15,6 +15,7 @@ import { renderSetup, setupPhase } from "./main-setup.js";
 import {
   logRows,
   serverCards,
+  sessionRows,
   skeletonCards,
   tunnelRows,
 } from "./main-view.js";
@@ -33,15 +34,19 @@ const serversSubtitle = document.getElementById("servers-subtitle");
 const tunnelListElement = document.getElementById("tunnel-list");
 const tunnelsEmpty = document.getElementById("tunnels-empty");
 const tunnelsSubtitle = document.getElementById("tunnels-subtitle");
+const sessionListElement = document.getElementById("session-list");
+const sessionsEmpty = document.getElementById("sessions-empty");
+const sessionsSubtitle = document.getElementById("sessions-subtitle");
 const logListElement = document.getElementById("log-list");
 const logsEmpty = document.getElementById("logs-empty");
 const tunnelCount = document.getElementById("tunnel-count");
+const sessionCount = document.getElementById("session-count");
 const toast = document.getElementById("toast");
 const navButtons = Array.from(document.querySelectorAll(".nav-item"));
 const pages = Array.from(document.querySelectorAll("section[data-page]"));
 const addMenuWraps = Array.from(document.querySelectorAll(".add-menu"));
 
-const PAGES = ["servers", "tunnels", "logs", "settings"];
+const PAGES = ["servers", "sessions", "tunnels", "logs", "settings"];
 
 let state = null;
 let page = "servers";
@@ -77,6 +82,10 @@ function renderNav() {
   const count = (state.tunnels || []).length;
   tunnelCount.hidden = count === 0;
   tunnelCount.textContent = String(count);
+
+  const sessions = (state.sessions || []).length;
+  sessionCount.hidden = sessions === 0;
+  sessionCount.textContent = String(sessions);
 }
 
 function renderServers() {
@@ -98,6 +107,16 @@ function renderServers() {
         "resource",
         "resources",
       )}`;
+}
+
+function renderSessions() {
+  const sessions = state.sessions || [];
+  sessionListElement.replaceChildren(...sessionRows(sessions));
+  sessionsEmpty.hidden = sessions.length > 0;
+  sessionsSubtitle.textContent =
+    sessions.length === 0
+      ? "No active sessions"
+      : countLabel(sessions.length, "active session", "active sessions");
 }
 
 function renderTunnels() {
@@ -125,6 +144,7 @@ function render() {
   renderNav();
   renderBanner(banner, state.pollError);
   renderServers();
+  renderSessions();
   renderTunnels();
   renderLogs();
   renderSettings();

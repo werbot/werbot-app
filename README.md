@@ -9,6 +9,7 @@ A tray app for macOS, Windows and Linux that wraps the `werbot` CLI, so you can 
 - **All servers in one list:** resources of every logged-in server, with token and certificate expiry for each.
 - **Quick actions:** `Open` runs `werbot ssh` in a terminal, `Connect` starts a local `connect` tunnel and turns into `Disconnect` while it runs, `Request` asks for access in a terminal. The buttons shown depend on the resource.
 - **Tunnels:** see the local address of every tunnel, copy it or stop the tunnel.
+- **Sessions:** terminal sessions opened from this tray run with their resource, server, action and start time; the close button stops the session.
 - **Notifications:** access granted or ended, a new request to approve, an expired session, and a tunnel that closed on its own.
 - **Approvals:** open a server's pending requests in the browser.
 - **Tray panel (macOS and Windows):** servers and tunnels one click away, with search.
@@ -66,7 +67,9 @@ On Linux, clicking the tray icon opens the main window directly; press Ctrl+Q to
 
 `Add server` opens a menu with two choices: `SaaS werbot` signs in to werbot Cloud (`https://werbot.net`), and `Custom server` opens the sign-in dialog with an empty server URL field for a self-hosted server. The app runs `werbot login` in the background using the detected CLI, opens the browser for authorization and waits in the dialog until the profile and SSH certificate are saved. Cancel stops the process; if the browser does not open, the dialog offers the sign-in link. Re-login uses the same dialog. The terminal is only used for `Open` and `Request`.
 
-Closing the main window hides it to the tray. Quit from the panel footer, with Cmd+Q on macOS, Ctrl+Q on Windows and Linux, or from the macOS app menu. Quitting stops every tunnel.
+The `Sessions` page sits between `Servers` and `Tunnels` in the sidebar. It lists terminal sessions started from this tray run with `Open` or `Request`, showing the resource, server, action and start time; the close button stops the session. Terminals opened outside the tray are not tracked.
+
+Closing the main window hides it to the tray. Quit from the panel footer, with Cmd+Q on macOS, Ctrl+Q on Windows and Linux, or from the macOS app menu. Quitting stops every tunnel; terminal sessions stay open.
 
 ## Updates
 

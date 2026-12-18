@@ -4,6 +4,7 @@ use super::*;
 use crate::cli::{Profile, Resource};
 use crate::config::Theme;
 use crate::poll::merge;
+use crate::sessions::{Session, SessionAction};
 use crate::setup::{Phase, WerbotView};
 use crate::tunnels::Tunnel;
 use crate::update::{UpdatePhase, UpdateView};
@@ -65,7 +66,16 @@ fn ok_server() -> ServerState {
 }
 
 fn state_json(meta: Meta, snap: Snapshot, tunnels: Vec<Tunnel>) -> Value {
-    serde_json::to_value(build(meta, &snap, &tunnels)).unwrap()
+    state_json_with_sessions(meta, snap, tunnels, Vec::new())
+}
+
+fn state_json_with_sessions(
+    meta: Meta,
+    snap: Snapshot,
+    tunnels: Vec<Tunnel>,
+    sessions: Vec<Session>,
+) -> Value {
+    serde_json::to_value(build(meta, &snap, &tunnels, &sessions)).unwrap()
 }
 
 #[test]
@@ -210,8 +220,43 @@ fn empty_lists_serialize_as_arrays() {
     let state = state_json(meta(), Snapshot::new(), vec![]);
     assert_eq!(state["servers"], json!([]));
     assert_eq!(state["tunnels"], json!([]));
+    assert_eq!(state["sessions"], json!([]));
     assert_eq!(state["loading"], json!(false));
     assert_eq!(state["refreshing"], json!(false));
+}
+
+#[test]
+fn serializes_sessions_with_camel_case_start_time() {
+    let sessions = vec![
+        Session {
+            id: 1,
+            server: "https://w.example.com".into(),
+            resource: "web".into(),
+            action: SessionAction::Open,
+            started_at: 1_700_000_000,
+        },
+        Session {
+            id: 2,
+            server: "https://werbot.net".into(),
+            resource: "api".into(),
+            action: SessionAction::Request,
+            started_at: 1_700_000_060,
+        },
+    ];
+
+    let state = state_json_with_sessions(meta(), Snapshot::new(), vec![], sessions);
+    assert_eq!(
+        state["sessions"][0],
+        json!({
+            "id": 1,
+            "server": "https://w.example.com",
+            "resource": "web",
+            "action": "open",
+            "startedAt": 1_700_000_000
+        })
+    );
+    assert_eq!(state["sessions"][1]["action"], json!("request"));
+    assert_eq!(state["sessions"][1]["startedAt"], json!(1_700_000_060));
 }
 
 #[test]

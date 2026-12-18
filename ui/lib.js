@@ -160,6 +160,7 @@ export function postSharedAction(action, data) {
       return true;
     case "copy_address":
     case "stop_tunnel":
+    case "stop_session":
       post({ type: action, id: Number(data.id) });
       return true;
     case "open_requests":

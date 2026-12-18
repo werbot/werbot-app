@@ -12,6 +12,7 @@ use crate::detect::DetectPlan;
 use crate::download::DownloadPlan;
 use crate::login;
 use crate::poll::{Event, PollCommand, PollUpdate, Snapshot};
+use crate::sessions::{SessionAction, SessionEvent, Sessions};
 use crate::setup::{Phase, Setup, SetupEvent};
 use crate::state::{self, Meta, UiState};
 use crate::tunnels::{TunnelEvent, Tunnels};
@@ -26,6 +27,7 @@ pub enum UserEvent {
     },
     Poll(PollUpdate),
     Tunnel(TunnelEvent),
+    Session(SessionEvent),
     Setup(SetupEvent),
     Update(UpdateEvent),
     Login {
@@ -67,6 +69,7 @@ pub struct App {
     update: Update,
     snap: Snapshot,
     tunnels: Tunnels,
+    sessions: Sessions,
     commands: Sender<PollCommand>,
     send: EventSink,
     autostart: Option<AutoLaunch>,
@@ -86,6 +89,7 @@ impl App {
         setup: Setup,
         plan: DetectPlan,
         tunnels: Tunnels,
+        sessions: Sessions,
         commands: Sender<PollCommand>,
         send: EventSink,
         autostart: Option<AutoLaunch>,
@@ -100,6 +104,7 @@ impl App {
             update: Update::default(),
             snap: Snapshot::new(),
             tunnels,
+            sessions,
             commands,
             send,
             autostart,
@@ -202,6 +207,7 @@ impl App {
             },
             &self.snap,
             &self.tunnels.list(),
+            &self.sessions.list(),
         );
         ui.loading = self.loading;
         ui.refreshing = self.refreshing;
@@ -210,7 +216,12 @@ impl App {
     }
 
     pub fn dispatch(&mut self, action: Action) -> Result<Outcome, BridgeError> {
-        let action = bridge::authorize(action, &self.snap, &self.tunnels.list())?;
+        let action = bridge::authorize(
+            action,
+            &self.snap,
+            &self.tunnels.list(),
+            &self.sessions.list(),
+        )?;
         Ok(self.exec(action))
     }
 
@@ -260,6 +271,15 @@ impl App {
                 }
                 None => crate::log::info(format!("tunnel {id} stopped")),
             },
+        }
+    }
+
+    pub fn session(&mut self, event: SessionEvent) {
+        let ended = self.sessions.on_event(&event);
+        if let SessionEvent::Ended { id } = event
+            && ended.is_some()
+        {
+            crate::log::info(format!("session {id} ended"));
         }
     }
 

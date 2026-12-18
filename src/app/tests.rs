@@ -31,9 +31,17 @@ fn detecting(name: &str) -> (App, Receiver<PollCommand>, PathBuf) {
 }
 
 fn build(dir: PathBuf, setup: Setup) -> (App, Receiver<PollCommand>, PathBuf) {
+    build_with_terminal(dir, setup, None)
+}
+
+fn build_with_terminal(
+    dir: PathBuf,
+    setup: Setup,
+    terminal: Option<Vec<String>>,
+) -> (App, Receiver<PollCommand>, PathBuf) {
     let cfg = Config {
         werbot_path: Some(dir.join("werbot")),
-        terminal: None,
+        terminal,
         poll_seconds: 60,
         theme: Theme::System,
         lightweight: false,
@@ -48,17 +56,28 @@ fn build(dir: PathBuf, setup: Setup) -> (App, Receiver<PollCommand>, PathBuf) {
     };
     let (commands, rx) = channel();
     let send: Arc<dyn Fn(UserEvent) + Send + Sync> = Arc::new(|_| {});
+    let sessions = Sessions::new(dir.join("sessions"), |_| {});
     let app = App::new(
         dir.clone(),
         cfg,
         setup,
         plan,
         Tunnels::new(|_| {}),
+        sessions,
         commands,
         send,
         None,
     );
     (app, rx, dir)
+}
+
+fn app_with_terminal(name: &str, terminal: Vec<String>) -> (App, Receiver<PollCommand>, PathBuf) {
+    let dir = temp(name);
+    let setup = Setup::found(Detected {
+        path: dir.join("werbot"),
+        version: "werbot 1.2.0 (commit x)".into(),
+    });
+    build_with_terminal(dir, setup, Some(terminal))
 }
 
 fn snapshot() -> Snapshot {
@@ -501,7 +520,137 @@ fn cli_actions_are_blocked_until_ready() {
         assert_eq!(app.exec(action), Outcome::State);
     }
     assert!(app.state().tunnels.is_empty());
+    assert!(app.state().sessions.is_empty());
     assert!(app.state().auth.is_none());
+}
+
+#[test]
+fn failed_terminal_launch_does_not_track_a_session() {
+    let (mut app, _, dir) = app_with_terminal(
+        "session-launch-failed",
+        vec!["/nonexistent/werbot-tray-terminal".into()],
+    );
+
+    assert_eq!(
+        app.exec(Action::OpenTerminal {
+            server: "https://w.example.com".into(),
+            resource: "web".into(),
+        }),
+        Outcome::HidePanel
+    );
+    assert!(app.state().sessions.is_empty());
+    let leftovers = std::fs::read_dir(dir.join("sessions"))
+        .map(|entries| entries.count())
+        .unwrap_or(0);
+    assert_eq!(leftovers, 0, "failed launch left session files behind");
+}
+
+#[cfg(unix)]
+fn resource_snapshot() -> Snapshot {
+    let resource =
+        |name: &str, kinds: &[&str], access: &str, requestable: bool| crate::cli::Resource {
+            name: name.into(),
+            kinds: kinds.iter().map(|kind| kind.to_string()).collect(),
+            access: access.into(),
+            requestable,
+            resource_type: None,
+            gateway: None,
+        };
+    let state = ServerState {
+        login: "alice".into(),
+        organization: None,
+        token_expires: None,
+        certificate_expires: None,
+        expired: false,
+        error: None,
+        resources: vec![
+            resource("web", &["terminal"], "yes", false),
+            resource("api", &[], "request", true),
+        ],
+        to_approve: vec![],
+    };
+    Snapshot::from([("https://w.example.com".into(), state)])
+}
+
+#[cfg(unix)]
+fn ready_with_sessions(name: &str) -> (App, Receiver<PollCommand>, PathBuf) {
+    let (mut app, rx, dir) = app_with_terminal(name, vec!["/usr/bin/true".into()]);
+    app.poll(Ok((resource_snapshot(), Vec::new())));
+    (app, rx, dir)
+}
+
+#[cfg(unix)]
+#[test]
+fn open_and_request_track_sessions_and_stop_closes_one() {
+    let (mut app, _, _) = ready_with_sessions("sessions-open");
+
+    assert_eq!(
+        app.dispatch(Action::OpenTerminal {
+            server: "https://w.example.com".into(),
+            resource: "web".into(),
+        })
+        .unwrap(),
+        Outcome::HidePanel
+    );
+    let state = app.state();
+    assert_eq!(state.sessions.len(), 1);
+    let first_id = state.sessions[0].id;
+    assert_eq!(state.sessions[0].server, "https://w.example.com");
+    assert_eq!(state.sessions[0].resource, "web");
+    assert_eq!(state.sessions[0].action, "open");
+    assert!(state.sessions[0].started_at > 0);
+
+    assert_eq!(
+        app.dispatch(Action::RequestAccess {
+            server: "https://w.example.com".into(),
+            resource: "api".into(),
+        })
+        .unwrap(),
+        Outcome::HidePanel
+    );
+    let state = app.state();
+    assert_eq!(state.sessions.len(), 2);
+    assert_eq!(state.sessions[1].resource, "api");
+    assert_eq!(state.sessions[1].action, "request");
+
+    assert_eq!(
+        app.dispatch(Action::StopSession { id: first_id }).unwrap(),
+        Outcome::State
+    );
+    let state = app.state();
+    assert_eq!(state.sessions.len(), 1);
+    assert_ne!(state.sessions[0].id, first_id);
+}
+
+#[cfg(unix)]
+#[test]
+fn session_event_removes_the_row() {
+    let (mut app, _, _) = ready_with_sessions("sessions-ended");
+    app.dispatch(Action::OpenTerminal {
+        server: "https://w.example.com".into(),
+        resource: "web".into(),
+    })
+    .unwrap();
+    let id = app.state().sessions[0].id;
+
+    app.session(SessionEvent::Ended { id: id + 50 });
+    assert_eq!(app.state().sessions.len(), 1);
+    app.session(SessionEvent::Ended { id });
+    assert!(app.state().sessions.is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn quitting_keeps_sessions_running() {
+    let (mut app, _, _) = ready_with_sessions("sessions-quit");
+    app.dispatch(Action::OpenTerminal {
+        server: "https://w.example.com".into(),
+        resource: "web".into(),
+    })
+    .unwrap();
+
+    assert_eq!(app.dispatch(Action::Quit).unwrap(), Outcome::Quit);
+    assert_eq!(app.state().sessions.len(), 1);
 }
 
 #[test]

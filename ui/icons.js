@@ -44,6 +44,10 @@ const ICONS = {
     ],
   ],
   stop: [["rect", { x: 6, y: 6, width: 12, height: 12, rx: 2 }]],
+  terminal: [
+    ["polyline", { points: "4 17 10 11 4 5" }],
+    ["line", { x1: 12, y1: 19, x2: 20, y2: 19 }],
+  ],
   servers: [
     ["rect", { x: 3, y: 4, width: 18, height: 6, rx: 2 }],
     ["rect", { x: 3, y: 14, width: 18, height: 6, rx: 2 }],

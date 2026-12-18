@@ -1,6 +1,5 @@
 use super::*;
 use crate::action::{Action, CopyPath};
-use crate::term;
 
 impl App {
     pub(super) fn exec(&mut self, action: Action) -> Outcome {
@@ -9,14 +8,14 @@ impl App {
                 let Some(cli) = self.require_cli() else {
                     return Outcome::State;
                 };
-                self.open_terminal(&cli, &server, &["ssh", &resource]);
+                self.open_session(&cli, &server, &resource, SessionAction::Open);
                 Outcome::HidePanel
             }
             Action::RequestAccess { server, resource } => {
                 let Some(cli) = self.require_cli() else {
                     return Outcome::State;
                 };
-                self.open_terminal(&cli, &server, &["request", &resource]);
+                self.open_session(&cli, &server, &resource, SessionAction::Request);
                 Outcome::HidePanel
             }
             Action::Connect { server, resource } => {
@@ -44,6 +43,11 @@ impl App {
             Action::StopTunnel { id } => {
                 crate::log::info(format!("stopping tunnel {id}"));
                 self.tunnels.stop(id);
+                Outcome::State
+            }
+            Action::StopSession { id } => {
+                crate::log::info(format!("stopping session {id}"));
+                self.sessions.stop(id);
                 Outcome::State
             }
             Action::CopyServerUrl { server } => self.copy(&server, "Server URL copied"),
@@ -183,9 +187,16 @@ impl App {
         }
     }
 
-    fn open_terminal(&self, cli: &Cli, server: &str, args: &[&str]) {
-        if let Err(err) = term::open(self.cfg.terminal.as_deref(), cli.path(), Some(server), args) {
-            crate::notify::error(&err);
+    fn open_session(&mut self, cli: &Cli, server: &str, resource: &str, action: SessionAction) {
+        match self
+            .sessions
+            .start(self.cfg.terminal.as_deref(), cli, server, resource, action)
+        {
+            Ok(id) => crate::log::info(format!(
+                "session {id} started: {} {resource}",
+                action.as_str()
+            )),
+            Err(err) => crate::notify::error(&err),
         }
     }
 

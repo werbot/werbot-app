@@ -5,6 +5,7 @@ use crate::action::{CopyPath, Page};
 use crate::cli::Resource;
 use crate::config::Theme;
 use crate::poll::ServerState;
+use crate::sessions::{Session, SessionAction};
 
 fn server(state: &str) -> ServerState {
     ServerState {
@@ -57,6 +58,16 @@ fn tunnel(id: u64, addr: Option<&str>) -> Tunnel {
     }
 }
 
+fn session(id: u64) -> Session {
+    Session {
+        id,
+        server: "https://w.example.com".into(),
+        resource: "web".into(),
+        action: SessionAction::Open,
+        started_at: 1_700_000_000,
+    }
+}
+
 #[test]
 fn decodes_every_action() {
     let cases = [
@@ -88,6 +99,10 @@ fn decodes_every_action() {
         (
             json!({"type":"stop_tunnel","id":1}),
             Action::StopTunnel { id: 1 },
+        ),
+        (
+            json!({"type":"stop_session","id":1}),
+            Action::StopSession { id: 1 },
         ),
         (
             json!({"type":"copy_server_url","server":"https://w.example.com"}),
@@ -224,10 +239,10 @@ fn enforces_resize_bounds() {
 fn enforces_poll_bounds() {
     let snap = snapshot("ok");
     for value in [10, 3600] {
-        assert!(authorize(Action::SetPollSeconds { value }, &snap, &[]).is_ok());
+        assert!(authorize(Action::SetPollSeconds { value }, &snap, &[], &[]).is_ok());
     }
     for value in [9, 3601] {
-        assert!(authorize(Action::SetPollSeconds { value }, &snap, &[]).is_err());
+        assert!(authorize(Action::SetPollSeconds { value }, &snap, &[], &[]).is_err());
     }
 }
 
@@ -235,6 +250,7 @@ fn enforces_poll_bounds() {
 fn accepts_tunnels_and_resources_that_exist() {
     let snap = snapshot("ok");
     let tunnels = [tunnel(1, Some("127.0.0.1:3999")), tunnel(2, None)];
+    let sessions = [session(1)];
 
     for action in [
         Action::OpenTerminal {
@@ -270,9 +286,26 @@ fn accepts_tunnels_and_resources_that_exist() {
         },
         Action::CopyAddress { id: 1 },
         Action::StopTunnel { id: 2 },
+        Action::StopSession { id: 1 },
     ] {
-        assert_eq!(authorize(action.clone(), &snap, &tunnels).unwrap(), action);
+        assert_eq!(
+            authorize(action.clone(), &snap, &tunnels, &sessions).unwrap(),
+            action
+        );
     }
+}
+
+#[test]
+fn authorizes_stop_session_only_for_active_sessions() {
+    let snap = snapshot("ok");
+    let sessions = [session(4)];
+    let action = Action::StopSession { id: 4 };
+    assert_eq!(
+        authorize(action.clone(), &snap, &[], &sessions).unwrap(),
+        action
+    );
+    assert!(authorize(Action::StopSession { id: 5 }, &snap, &[], &sessions).is_err());
+    assert!(authorize(Action::StopSession { id: 4 }, &snap, &[], &[]).is_err());
 }
 
 #[test]
@@ -285,6 +318,7 @@ fn rejects_connect_on_terminal_only_resource() {
                 resource: "db".into(),
             },
             &snap,
+            &[],
             &[]
         )
         .is_err()
@@ -302,6 +336,7 @@ fn rejects_unavailable_server_states() {
                     resource: "web".into(),
                 },
                 &snap,
+                &[],
                 &[]
             )
             .is_err()
@@ -313,6 +348,7 @@ fn rejects_unavailable_server_states() {
 fn rejects_unknown_targets() {
     let snap = snapshot("ok");
     let tunnels = [tunnel(1, Some("127.0.0.1:3999")), tunnel(2, None)];
+    let sessions = [session(1)];
     for action in [
         Action::OpenTerminal {
             server: "https://other.example.com".into(),
@@ -326,11 +362,12 @@ fn rejects_unknown_targets() {
             server: "https://other.example.com".into(),
         },
         Action::StopTunnel { id: 9 },
+        Action::StopSession { id: 9 },
         Action::CopyAddress { id: 9 },
         Action::CopyAddress { id: 2 },
     ] {
         assert!(
-            authorize(action.clone(), &snap, &tunnels).is_err(),
+            authorize(action.clone(), &snap, &tunnels, &sessions).is_err(),
             "{action:?}"
         );
     }

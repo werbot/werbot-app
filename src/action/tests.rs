@@ -119,8 +119,13 @@ fn check_update_action_decodes_and_authorizes() {
         serde_json::json!({"type": "check_app_update"})
     );
     assert!(
-        crate::bridge::authorize(Action::CheckAppUpdate, &crate::poll::Snapshot::new(), &[])
-            .is_ok()
+        crate::bridge::authorize(
+            Action::CheckAppUpdate,
+            &crate::poll::Snapshot::new(),
+            &[],
+            &[]
+        )
+        .is_ok()
     );
     assert!(serde_json::from_str::<Action>(r#"{"type":"nope"}"#).is_err());
 }
@@ -140,6 +145,7 @@ fn download_update_action_decodes_and_authorizes() {
         crate::bridge::authorize(
             Action::DownloadAppUpdate,
             &crate::poll::Snapshot::new(),
+            &[],
             &[]
         )
         .is_ok()

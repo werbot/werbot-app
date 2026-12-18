@@ -84,6 +84,7 @@ pub enum Action {
     RequestAccess { server: String, resource: String },
     CopyAddress { id: u64 },
     StopTunnel { id: u64 },
+    StopSession { id: u64 },
     CopyServerUrl { server: String },
     OpenRequests { server: String },
     Login { server: String },

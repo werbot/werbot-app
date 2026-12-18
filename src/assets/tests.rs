@@ -895,6 +895,73 @@ fn sidebar_puts_logs_before_settings() {
 }
 
 #[test]
+fn sessions_page_lists_local_sessions_with_a_close_button() {
+    let html = std::str::from_utf8(MAIN_HTML).unwrap();
+    let js = std::str::from_utf8(MAIN_JS).unwrap();
+    let view = std::str::from_utf8(MAIN_VIEW_JS).unwrap();
+    let lib = std::str::from_utf8(LIB_JS).unwrap();
+    let css = std::str::from_utf8(MAIN_LISTS_CSS).unwrap();
+    let icons = std::str::from_utf8(ICONS_JS).unwrap();
+    let readme = include_str!("../../README.md");
+
+    let nav = html
+        .split_once(r#"<nav class="nav""#)
+        .and_then(|(_, rest)| rest.split_once("</nav>"))
+        .map(|(nav, _)| nav)
+        .expect("main.html has no nav");
+    let servers = nav.find(r#"data-page="servers""#).expect("servers nav");
+    let sessions = nav.find(r#"data-page="sessions""#).expect("sessions nav");
+    let tunnels = nav.find(r#"data-page="tunnels""#).expect("tunnels nav");
+    assert!(
+        servers < sessions && sessions < tunnels,
+        "Sessions must sit between Servers and Tunnels"
+    );
+    for needle in [
+        r#"id="session-count""#,
+        r#"id="session-list""#,
+        r#"id="sessions-empty""#,
+        r#"id="sessions-subtitle""#,
+        r#"data-icon="terminal""#,
+        "No active sessions",
+        "Open a resource to start a terminal session.",
+    ] {
+        assert!(html.contains(needle), "main.html is missing {needle}");
+    }
+    for needle in [
+        r#"const PAGES = ["servers", "sessions", "tunnels", "logs", "settings"];"#,
+        "sessionRows",
+        "state.sessions",
+        "renderSessions",
+    ] {
+        assert!(js.contains(needle), "main.js is missing {needle}");
+    }
+    for needle in [
+        "sessionRows",
+        "Close session",
+        "stop_session",
+        "serverLabel",
+        "terminal",
+    ] {
+        assert!(view.contains(needle), "main-view.js is missing {needle}");
+    }
+    assert!(
+        lib.contains(r#"case "stop_session":"#),
+        "lib.js must send stop_session actions"
+    );
+    for needle in [".session-list", ".session-row"] {
+        assert!(css.contains(needle), "main-lists.css is missing {needle}");
+    }
+    assert!(
+        icons.contains("terminal:"),
+        "icons.js is missing the terminal icon"
+    );
+    assert!(
+        readme.contains("**Sessions:**") && readme.contains("close button"),
+        "README.md must describe the Sessions page and close button"
+    );
+}
+
+#[test]
 fn resource_rows_hide_the_gateway() {
     let view = std::str::from_utf8(MAIN_VIEW_JS).unwrap();
     assert!(view.contains(r#"class: "resource-name""#));
@@ -1104,7 +1171,7 @@ fn main_window_uses_mac_titlebar_overlay_and_drag_regions() {
     assert_eq!(
         html.matches(r#"class="page-header" data-drag-region"#)
             .count(),
-        5,
+        6,
         "every page header must be a drag region"
     );
     assert!(html.contains("data-no-drag"));

@@ -4,6 +4,7 @@ use crate::action::{ResourceAction, resource_actions};
 use crate::cli::{Request, Resource};
 use crate::config::Theme;
 use crate::poll::{ServerState, Snapshot};
+use crate::sessions::Session;
 use crate::setup::WerbotView;
 use crate::tunnels::Tunnel;
 use crate::update::UpdateView;
@@ -47,6 +48,7 @@ pub struct UiState {
     pub app_update: UpdateView,
     pub servers: Vec<ServerView>,
     pub tunnels: Vec<TunnelView>,
+    pub sessions: Vec<SessionView>,
 }
 
 #[derive(Serialize)]
@@ -88,6 +90,16 @@ pub struct TunnelView {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct SessionView {
+    pub id: u64,
+    pub server: String,
+    pub resource: String,
+    pub action: &'static str,
+    pub started_at: u64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct RequestView {
     pub id: String,
     pub resource: String,
@@ -95,7 +107,7 @@ pub struct RequestView {
     pub status: String,
 }
 
-pub fn build(meta: Meta, snap: &Snapshot, tunnels: &[Tunnel]) -> UiState {
+pub fn build(meta: Meta, snap: &Snapshot, tunnels: &[Tunnel], sessions: &[Session]) -> UiState {
     UiState {
         app_version: meta.app_version,
         werbot: meta.werbot,
@@ -125,6 +137,16 @@ pub fn build(meta: Meta, snap: &Snapshot, tunnels: &[Tunnel]) -> UiState {
                 server: tunnel.server.clone(),
                 resource: tunnel.resource.clone(),
                 addr: tunnel.addr.clone(),
+            })
+            .collect(),
+        sessions: sessions
+            .iter()
+            .map(|session| SessionView {
+                id: session.id,
+                server: session.server.clone(),
+                resource: session.resource.clone(),
+                action: session.action.as_str(),
+                started_at: session.started_at,
             })
             .collect(),
     }

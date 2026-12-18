@@ -42,6 +42,11 @@
             <span class="nav-icon" data-icon="servers"></span>
             Servers
           </button>
+          <button type="button" class="nav-item" data-page="sessions">
+            <span class="nav-icon" data-icon="terminal"></span>
+            Sessions
+            <span class="nav-count" id="session-count" hidden></span>
+          </button>
           <button type="button" class="nav-item" data-page="tunnels">
             <span class="nav-icon" data-icon="tunnels"></span>
             Tunnels
@@ -151,6 +156,28 @@
                 </button>
               </div>
             </div>
+          </div>
+        </section>
+
+        <section class="page" data-page="sessions" hidden>
+          <header class="page-header" data-drag-region>
+            <div class="page-heading" data-drag-region>
+              <span class="page-icon" aria-hidden="true">
+                <span data-icon="terminal"></span>
+              </span>
+              <h1 data-drag-region>Sessions</h1>
+              <p class="page-subtitle" id="sessions-subtitle" data-no-drag>
+                No active sessions
+              </p>
+            </div>
+          </header>
+          <div class="session-list" id="session-list"></div>
+          <div class="empty" id="sessions-empty" hidden>
+            <span class="empty-icon" aria-hidden="true">
+              <span data-icon="terminal"></span>
+            </span>
+            <p class="empty-title">No active sessions</p>
+            <p class="muted">Open a resource to start a terminal session.</p>
           </div>
         </section>
 

@@ -19,6 +19,7 @@ mod login;
 mod notify;
 mod poll;
 mod release;
+mod sessions;
 mod setup;
 mod state;
 mod term;
@@ -42,6 +43,7 @@ use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconEvent};
 use crate::app::{App, EventSink, UserEvent};
 use crate::detect::DetectPlan;
 use crate::handlers::{apply, handle_ipc, on_setup_changed, on_tray_click, render, start_polling};
+use crate::sessions::Sessions;
 use crate::setup::Setup;
 use crate::tunnels::Tunnels;
 use crate::ui::{Ui, View};
@@ -106,6 +108,12 @@ fn main() {
             let _ = proxy.send_event(UserEvent::Tunnel(event));
         }
     });
+    let sessions = Sessions::new(dir.join("sessions"), {
+        let proxy = proxy.clone();
+        move |event| {
+            let _ = proxy.send_event(UserEvent::Session(event));
+        }
+    });
     let send: EventSink = Arc::new({
         let proxy = proxy.clone();
         move |event| {
@@ -118,6 +126,7 @@ fn main() {
         Setup::detecting(),
         plan,
         tunnels,
+        sessions,
         commands,
         Arc::clone(&send),
         autostart,
@@ -196,6 +205,10 @@ fn main() {
             }
             Event::UserEvent(UserEvent::Tunnel(event)) => {
                 app.tunnel(event);
+                render(&app, ui.as_ref());
+            }
+            Event::UserEvent(UserEvent::Session(event)) => {
+                app.session(event);
                 render(&app, ui.as_ref());
             }
             Event::UserEvent(UserEvent::Login { seq, event }) => {

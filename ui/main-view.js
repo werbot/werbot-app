@@ -1,3 +1,4 @@
+import { icon } from "./icons.js";
 import { h, serverLabel } from "./lib.js";
 import {
   actionButtons,
@@ -176,6 +177,78 @@ export function tunnelRows(tunnels) {
   return (tunnels || []).map((tunnel) =>
     h("div", { class: "tunnel-row" }, ...tunnelParts(tunnel, "Starting…")),
   );
+}
+
+const SESSION_ACTIONS = {
+  open: "Open",
+  request: "Request",
+};
+
+function sessionTime(ts) {
+  const date = new Date(ts * 1000);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function sessionRow(session) {
+  const server = serverLabel(session.server);
+  const action = SESSION_ACTIONS[session.action] || SESSION_ACTIONS.open;
+  const date = new Date(session.startedAt * 1000);
+  const iso = Number.isNaN(date.getTime()) ? "" : date.toISOString();
+  return h(
+    "div",
+    { class: "session-row" },
+    h("span", { class: "row-icon", "aria-hidden": "true" }, icon("terminal")),
+    h(
+      "div",
+      { class: "session-main" },
+      h("span", {
+        class: "session-resource",
+        title: session.resource,
+        text: session.resource,
+      }),
+      h("span", { class: "session-server", title: server, text: server }),
+    ),
+    h("span", {
+      class: `badge session-action ${session.action || "open"}`,
+      text: action,
+    }),
+    h("time", {
+      class: "session-time",
+      datetime: iso,
+      title: iso,
+      text: sessionTime(session.startedAt),
+    }),
+    h(
+      "div",
+      { class: "session-actions" },
+      h(
+        "button",
+        {
+          type: "button",
+          class: "icon-btn",
+          "aria-label": `Close session ${session.resource}`,
+          title: "Close session",
+          dataset: {
+            action: "stop_session",
+            id: session.id,
+            key: `s|${session.id}|stop`,
+            nav: "",
+          },
+        },
+        icon("stop"),
+      ),
+    ),
+  );
+}
+
+export function sessionRows(sessions) {
+  return (sessions || []).map(sessionRow);
 }
 
 function logTime(ts) {
