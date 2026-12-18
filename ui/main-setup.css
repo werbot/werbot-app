@@ -3,29 +3,29 @@
 }
 
 .setup-card {
-  padding: 22px;
+  padding: 20px;
 }
 
 .setup-status {
   display: flex;
   align-items: flex-start;
-  gap: 14px;
+  gap: 12px;
 }
 
 .setup-spinner {
   display: inline-grid;
   flex: none;
   place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--radius-sm);
-  background: var(--surface-3);
-  color: var(--text);
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  color: var(--text-2);
 }
 
 .setup-spinner .icon {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
 }
 
 .setup-status-text {
@@ -35,32 +35,43 @@
 
 .setup-status-title {
   margin: 0;
-  font-weight: 600;
+  color: var(--text-1);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
 }
 
 .setup-status-text .muted {
   margin: 2px 0 0;
   font-size: 12px;
+  line-height: 18px;
+}
+
+.setup-status-text #setup-path {
+  font-family: var(--font-mono);
+  font-size: 11px;
 }
 
 .setup-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 18px;
+  margin-top: 16px;
 }
 
 .setup-note {
-  margin: 14px 2px 0;
+  margin: 12px 2px 0;
   font-size: 12px;
+  line-height: 18px;
 }
 
 .callout {
   margin: 14px 0 0;
-  padding: 8px 10px;
-  border-radius: var(--radius-sm);
-  background: var(--error-soft);
-  color: var(--error-text);
+  padding: 10px 14px;
+  border-radius: var(--radius-panel);
+  background: var(--danger-soft);
+  color: var(--danger-text);
   font-size: 12px;
+  line-height: 18px;
   overflow-wrap: anywhere;
 }

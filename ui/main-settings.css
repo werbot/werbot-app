@@ -1,5 +1,5 @@
 .settings-group {
-  margin-bottom: 20px;
+  margin-bottom: 24px;
 }
 
 .settings-group:last-child {
@@ -7,11 +7,11 @@
 }
 
 .settings-group-title {
-  margin: 0 0 8px;
-  padding: 0 2px;
-  color: var(--muted);
-  font-size: 12px;
+  margin: 0 0 12px;
+  color: var(--text-1);
+  font-size: 15px;
   font-weight: 600;
+  line-height: 22px;
 }
 
 .settings-card {
@@ -22,7 +22,7 @@
   display: grid;
   grid-template-columns: 210px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 12px;
+  gap: 16px;
   padding: 12px 0;
   border-bottom: 1px solid var(--border);
 }
@@ -34,14 +34,17 @@
 .setting-label {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
+  color: var(--text-1);
+  font-size: 13px;
   font-weight: 500;
+  line-height: 20px;
 }
 
 .setting-label .muted {
   font-size: 12px;
   font-weight: 400;
-  line-height: 1.4;
+  line-height: 18px;
 }
 
 .setting-control {
@@ -51,21 +54,21 @@
 }
 
 .setting-control .btn {
-  height: 30px;
+  height: var(--h-control);
 }
 
 .path {
   min-width: 0;
   justify-self: stretch;
   overflow-wrap: anywhere;
-  padding: 6px 9px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface-2);
-  color: var(--text);
-  font-family: var(--mono);
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--bg-subtle);
+  color: var(--text-1);
+  font-family: var(--font-mono);
   font-size: 12px;
-  line-height: 1.35;
+  line-height: 20px;
 }
 
 .path-copy {
@@ -75,16 +78,44 @@
 
 .setting-value {
   overflow-wrap: anywhere;
-  color: var(--muted);
+  color: var(--text-2);
   font-size: 12px;
+  line-height: 18px;
 }
 
+/* Segmented control: 36px track, 3px inset, 7px thumb. */
 .segmented {
-  display: inline-flex;
+  position: relative;
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
   gap: 2px;
-  padding: 2px;
-  border-radius: 9px;
-  background: var(--surface-3);
+  height: 36px;
+  padding: 3px;
+  border-radius: var(--radius-panel);
+  background: var(--bg-subtle);
+}
+
+.segmented::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc((100% - 6px - 4px) / 3);
+  border-radius: 7px;
+  background: var(--bg-card);
+  box-shadow: var(--shadow-sm);
+  pointer-events: none;
+  transition: transform 200ms var(--ease);
+}
+
+.segmented:has(input[value="light"]:checked)::before {
+  transform: translateX(calc(100% + 2px));
+}
+
+.segmented:has(input[value="dark"]:checked)::before {
+  transform: translateX(calc(200% + 4px));
 }
 
 .segment {
@@ -108,19 +139,28 @@
   align-items: center;
   justify-content: center;
   min-width: 64px;
-  height: 28px;
+  height: 100%;
   padding: 0 12px;
   border-radius: 7px;
-  color: var(--text);
-  font-size: 12px;
+  color: var(--text-2);
+  font-size: 13px;
   font-weight: 500;
-  transition:
-    background-color 0.12s ease,
-    color 0.12s ease;
+  line-height: 20px;
+  transition: color var(--dur) var(--ease);
+}
+
+.segment:hover span {
+  color: var(--text-1);
+}
+
+.segment input:checked + span {
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-1);
 }
 
 .segment input:focus-visible + span {
-  outline: 2px solid var(--selection);
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 
@@ -129,11 +169,12 @@
 }
 
 .segment input:disabled + span {
-  opacity: 0.55;
+  opacity: 0.45;
 }
 
 .switch {
   display: inline-flex;
+  background: transparent;
 }
 
 .switch input {
@@ -155,26 +196,22 @@
   position: relative;
   width: 100%;
   height: 100%;
-  border-radius: 999px;
-  background: var(--switch-off);
-  transition: background-color 0.15s ease;
-}
-
-.switch-track::after {
-  content: "";
-  transition: transform 0.15s ease;
+  border-radius: 9999px;
+  background: var(--control-off);
+  transition: background-color var(--dur) var(--ease);
 }
 
 .switch input:checked + .switch-track {
-  background: var(--toggle-on);
+  background: var(--action-bg);
 }
 
 .switch input:checked + .switch-track::after {
-  transform: translateX(16px);
+  transform: translateX(12px);
+  background: var(--action-fg);
 }
 
 .switch input:focus-visible + .switch-track {
-  outline: 2px solid var(--selection);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 

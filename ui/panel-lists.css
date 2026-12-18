@@ -6,7 +6,21 @@
 }
 
 .server + .server {
-  margin-top: 6px;
+  margin-top: 8px;
+}
+
+.server {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--bg-card);
+  transition:
+    border-color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
+}
+
+.server:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-sm);
 }
 
 .server-row {
@@ -14,20 +28,25 @@
   align-items: center;
   gap: 10px;
   width: 100%;
-  height: 52px;
-  padding: 0 10px;
-  border-radius: var(--radius-sm);
+  min-height: 52px;
+  padding: 8px 10px;
+  border-radius: calc(var(--radius-panel) - 1px);
   text-align: left;
+  transition: background-color var(--dur) var(--ease);
 }
 
 .server-row:hover {
-  background: var(--surface);
+  background: var(--bg-subtle);
+}
+
+.server.expanded .server-row {
+  border-radius: calc(var(--radius-panel) - 1px) calc(var(--radius-panel) - 1px) 0 0;
 }
 
 .server-avatar {
   width: 32px;
   height: 32px;
-  border-radius: 9px;
+  border-radius: 8px;
   font-size: 13px;
 }
 
@@ -49,6 +68,7 @@
 .server-host {
   flex: 1;
   font-size: 13px;
+  line-height: 18px;
 }
 
 .server-login {
@@ -70,36 +90,22 @@
 
 .server-meta {
   font-size: 12px;
+  line-height: 18px;
 }
 
 .chevron {
   display: inline-flex;
   flex: none;
-  color: var(--muted);
-  transition: transform 0.12s ease;
+  color: var(--text-3);
+  transition: transform var(--dur) var(--ease);
 }
 
 .server-row[aria-expanded="true"] .chevron {
   transform: rotate(90deg);
 }
 
-.server.expanded {
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-}
-
-.server.expanded .server-row {
-  border-radius: var(--radius) var(--radius) 0 0;
-  background: transparent;
-}
-
-.server.expanded .server-row:hover {
-  background: var(--surface-2);
-}
-
 .server-body {
-  padding: 0 12px 12px;
+  padding: 2px 10px 8px;
   border-top: 1px solid var(--border);
 }
 
@@ -109,7 +115,7 @@
   align-items: center;
   gap: 6px 8px;
   min-width: 0;
-  padding: 9px 0;
+  padding: 8px 0;
 }
 
 .resource + .resource {
@@ -125,6 +131,7 @@
   flex: 1;
   min-width: 0;
   font-size: 12px;
+  line-height: 18px;
 }
 
 .resource-actions {
@@ -135,9 +142,9 @@
 }
 
 .resource-actions .btn {
-  height: 28px;
-  padding: 0 9px;
-  border-radius: 8px;
+  height: var(--h-control-sm);
+  padding: 0 12px;
+  border-radius: var(--radius-control);
   font-size: 12px;
 }
 
@@ -146,9 +153,9 @@
   flex: 1 0 100%;
   align-items: center;
   gap: 6px;
-  color: var(--muted);
+  color: var(--text-2);
   font-size: 11px;
-  line-height: 1.4;
+  line-height: 16px;
 }
 
 .resource-note .dot {
@@ -157,7 +164,7 @@
 }
 
 .resource-empty {
-  margin: 9px 0 0;
+  margin: 8px 0 0;
   font-size: 12px;
 }
 
@@ -165,19 +172,20 @@
   display: flex;
   align-items: center;
   width: 100%;
-  height: 30px;
-  margin-top: 9px;
+  height: var(--h-control);
+  margin-top: 8px;
   padding: 0 10px;
-  border-radius: 9px;
-  background: var(--warn-soft);
-  color: var(--warn-text);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--warning-soft);
+  color: var(--warning-text);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
   text-align: left;
 }
 
 .pending:hover {
-  filter: brightness(1.04);
+  border-color: var(--warning);
 }
 
 .tunnel {
@@ -185,14 +193,22 @@
   align-items: center;
   gap: 10px;
   min-width: 0;
-  padding: 7px 10px;
+  padding: 8px 10px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
+  border-radius: var(--radius-panel);
+  background: var(--bg-card);
+  transition:
+    border-color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
+}
+
+.tunnel:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-sm);
 }
 
 .tunnel + .tunnel {
-  margin-top: 6px;
+  margin-top: 8px;
 }
 
 .tunnel-addr {
@@ -201,13 +217,13 @@
 }
 
 .empty {
-  padding: 38px 18px 30px;
+  padding: 36px 16px 28px;
 }
 
 .empty-icon {
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
 }
 
 .empty .muted {
@@ -226,7 +242,7 @@
   flex: none;
   width: 32px;
   height: 32px;
-  border-radius: 9px;
+  border-radius: 8px;
 }
 
 .skeleton-lines {
@@ -249,8 +265,8 @@
 }
 
 .panel-hint {
-  margin: 10px 6px 4px;
-  color: var(--muted);
+  margin: 10px 4px 2px;
+  color: var(--text-3);
   font-size: 11px;
-  line-height: 1.4;
+  line-height: 16px;
 }

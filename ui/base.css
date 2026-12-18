@@ -11,13 +11,11 @@ body {
 }
 
 body {
-  font-family:
-    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue",
-    Arial, system-ui, sans-serif;
+  font-family: var(--font-sans);
   font-size: 13px;
-  line-height: 1.45;
-  color: var(--text);
-  background: var(--bg);
+  line-height: 20px;
+  color: var(--text-1);
+  background: var(--bg-app);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -56,16 +54,16 @@ button:disabled {
 }
 
 :focus-visible {
-  outline: 2px solid var(--selection);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
 ::selection {
-  background: var(--selection-soft);
+  background: color-mix(in srgb, var(--action-bg) 25%, transparent);
 }
 
 .muted {
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .btn {
@@ -73,72 +71,104 @@ button:disabled {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 32px;
-  padding: 0 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--text);
+  height: var(--h-control);
+  padding: 0 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--bg-card);
+  color: var(--text-1);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   white-space: nowrap;
   transition:
-    background-color 0.12s ease,
-    border-color 0.12s ease;
+    background-color var(--dur) var(--ease),
+    border-color var(--dur) var(--ease),
+    color var(--dur) var(--ease),
+    scale var(--dur) var(--ease);
 }
 
 .btn:hover:not(:disabled) {
-  border-color: var(--border-strong);
+  background: var(--bg-subtle);
+}
+
+.btn:active:not(:disabled) {
+  scale: 0.96;
+}
+
+.btn:disabled {
+  border-color: var(--border);
+  background: transparent;
+  color: var(--text-3);
+  opacity: 1;
 }
 
 .btn-primary {
   border-color: transparent;
-  background: var(--primary);
-  color: var(--primary-text);
+  background: var(--action-bg);
+  color: var(--action-fg);
+  font-weight: 600;
 }
 
 .btn-primary:hover:not(:disabled) {
   border-color: transparent;
-  filter: brightness(1.06);
+  background: var(--action-hover);
+}
+
+.btn-primary:disabled {
+  border-color: transparent;
+  background: var(--action-bg);
+  color: var(--action-fg);
+  opacity: 0.45;
 }
 
 .btn-ghost {
   border-color: transparent;
   background: transparent;
-  color: var(--muted);
+  color: var(--text-1);
 }
 
 .btn-ghost:hover:not(:disabled) {
-  background: var(--surface-3);
-  color: var(--text);
+  background: var(--bg-subtle);
+}
+
+.btn-ghost:disabled {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-3);
 }
 
 .btn-disconnect {
-  border-color: var(--error-soft);
-  background: var(--error-soft);
-  color: var(--error-text);
+  border-color: var(--danger-soft);
+  background: var(--danger-soft);
+  color: var(--danger-text);
 }
 
 .btn-disconnect:hover:not(:disabled) {
-  border-color: var(--error);
+  border-color: var(--danger);
+  background: var(--danger-soft);
 }
 
 .icon-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
-  border-radius: var(--radius-sm);
-  color: var(--muted);
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-control);
+  color: var(--text-2);
   transition:
-    background-color 0.12s ease,
-    color 0.12s ease;
+    background-color var(--dur) var(--ease),
+    color var(--dur) var(--ease),
+    scale var(--dur) var(--ease);
 }
 
 .icon-btn:hover:not(:disabled) {
-  background: var(--surface-3);
-  color: var(--text);
+  background: var(--bg-subtle);
+  color: var(--text-1);
+}
+
+.icon-btn:active:not(:disabled) {
+  scale: 0.96;
 }
 
 .icon {
@@ -147,29 +177,29 @@ button:disabled {
   height: 16px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.8;
+  stroke-width: 1.75;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
 .dot {
   flex: none;
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  background: var(--muted);
+  background: var(--text-3);
 }
 
 .dot.ok {
-  background: var(--ok-text);
+  background: var(--success);
 }
 
 .dot.expired {
-  background: var(--warn-text);
+  background: var(--warning);
 }
 
 .dot.error {
-  background: var(--error-text);
+  background: var(--danger);
 }
 
 .tone-1 {
@@ -196,16 +226,16 @@ button:disabled {
   display: inline-grid;
   flex: none;
   place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
-  background: #f7c618;
-  color: #1d1d1f;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-control);
+  background: var(--action-bg);
+  color: var(--action-fg);
 }
 
 .brand-mark .icon {
-  width: 22px;
-  height: 22px;
+  width: 18px;
+  height: 18px;
   fill: currentColor;
   stroke: none;
 }
@@ -214,9 +244,9 @@ button:disabled {
   border-radius: 4px;
   background: linear-gradient(
     90deg,
-    var(--surface-2) 25%,
+    var(--bg-subtle) 25%,
     var(--border) 37%,
-    var(--surface-2) 63%
+    var(--bg-subtle) 63%
   );
   background-size: 400% 100%;
   animation: shimmer 1.4s ease infinite;
@@ -256,22 +286,25 @@ button:disabled {
   position: fixed;
   left: 50%;
   bottom: 56px;
-  z-index: 10;
+  z-index: 30;
   max-width: 320px;
   padding: 6px 12px;
   border-radius: 999px;
-  background: var(--text);
-  color: var(--bg);
+  background: var(--inverse-bg);
+  color: var(--inverse-fg);
   font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  box-shadow: var(--shadow-md);
   opacity: 0;
   pointer-events: none;
   transform: translateX(-50%) translateY(8px);
   transition:
-    opacity 0.12s ease,
-    transform 0.12s ease;
+    opacity var(--dur) var(--ease),
+    transform var(--dur) var(--ease);
 }
 
 .toast.visible {

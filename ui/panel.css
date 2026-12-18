@@ -6,7 +6,7 @@ body {
 }
 
 body {
-  border-radius: var(--radius);
+  border-radius: var(--radius-panel);
 }
 
 .panel {
@@ -14,9 +14,9 @@ body {
   flex-direction: column;
   width: 100%;
   max-height: 620px;
-  background: var(--bg);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-panel);
+  background: var(--bg-sidebar);
   overflow: hidden;
 }
 
@@ -25,22 +25,23 @@ body {
   flex: none;
   align-items: center;
   justify-content: space-between;
-  height: 48px;
+  height: 44px;
   padding: 0 12px;
 }
 
 .brand {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   min-width: 0;
 }
 
 .brand-name {
   overflow: hidden;
+  color: var(--text-1);
   font-size: 13px;
   font-weight: 600;
-  letter-spacing: -0.01em;
+  line-height: 20px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -53,8 +54,8 @@ body {
 }
 
 .header-actions .icon-btn .icon {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
 }
 
 .search-row {
@@ -71,40 +72,36 @@ body {
 .search-icon {
   position: absolute;
   top: 50%;
-  left: 11px;
-  width: 16px;
-  height: 16px;
-  color: var(--muted);
+  left: 10px;
+  width: 14px;
+  height: 14px;
+  color: var(--text-3);
   pointer-events: none;
   transform: translateY(-50%);
 }
 
 .search {
   width: 100%;
-  height: 36px;
-  padding: 0 12px 0 34px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--text);
+  height: var(--h-control);
+  padding: 0 10px 0 32px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--bg-card);
+  color: var(--text-1);
   font-size: 13px;
   outline: none;
   transition:
-    border-color 0.12s ease,
-    box-shadow 0.12s ease;
+    border-color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
 }
 
 .search::placeholder {
-  color: var(--muted);
-}
-
-.search:hover {
-  border-color: var(--border-strong);
+  color: var(--text-3);
 }
 
 .search:focus {
-  border-color: var(--selection);
-  box-shadow: 0 0 0 3px var(--selection-soft);
+  border-color: var(--ring);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 20%, transparent);
 }
 
 .tabs {
@@ -114,11 +111,11 @@ body {
   display: flex;
   flex: none;
   gap: var(--tab-gap);
-  height: 34px;
-  margin: 0 12px 10px;
+  height: var(--h-control-sm);
+  margin: 0 12px 8px;
   padding: var(--tab-pad);
-  border-radius: 9px;
-  background: var(--surface-3);
+  border-radius: 8px;
+  background: var(--bg-subtle);
 }
 
 .tab-thumb {
@@ -127,11 +124,9 @@ body {
   bottom: var(--tab-pad);
   left: var(--tab-pad);
   width: calc(50% - var(--tab-pad) - var(--tab-gap) / 2);
-  border-radius: 7px;
-  background: var(--surface);
-  box-shadow:
-    inset 0 0 0 1px var(--border-strong),
-    0 1px 2px rgb(0 0 0 / 12%);
+  border-radius: 5px;
+  background: var(--bg-card);
+  box-shadow: var(--shadow-sm);
   pointer-events: none;
   transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -149,35 +144,44 @@ body {
   justify-content: center;
   gap: 5px;
   height: 100%;
-  border-radius: 7px;
-  color: var(--text);
+  border-radius: 5px;
+  color: var(--text-2);
   font-size: 12px;
   font-weight: 500;
-  transition: color 0.12s ease;
+  line-height: 18px;
+  transition: color var(--dur) var(--ease);
+}
+
+.tab:hover {
+  color: var(--text-1);
 }
 
 .tabs .tab[aria-selected="true"] {
   background: transparent;
   box-shadow: none;
+  color: var(--text-1);
 }
 
 .tab-count {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-width: 16px;
+  height: 16px;
   padding: 0 5px;
-  border-radius: 999px;
-  background: var(--selection-soft);
-  color: var(--text);
-  font-size: 10px;
-  font-weight: 600;
-  line-height: 16px;
+  border-radius: 9999px;
+  background: var(--bg-subtle);
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
 }
 
 .panel-body {
   flex: 0 1 auto;
   min-height: 0;
   max-height: 416px;
-  padding: 6px 10px 8px;
+  padding: 4px 12px 10px;
   overflow-x: hidden;
   overflow-y: auto;
 }
@@ -187,7 +191,7 @@ body {
 }
 
 .banner {
-  margin: 0 2px 8px;
+  margin: 0 0 8px;
 }
 
 .panel-switch {
@@ -195,9 +199,11 @@ body {
   flex: none;
   align-items: center;
   gap: 8px;
-  padding: 6px 12px;
+  padding: 8px 12px;
   border-top: 1px solid var(--border);
+  color: var(--text-2);
   font-size: 12px;
+  line-height: 18px;
 }
 
 .panel-switch-label {
@@ -205,22 +211,27 @@ body {
   min-width: 0;
 }
 
-.switch {
-  border-radius: 999px;
-  background: var(--switch-off);
-  transition: background-color 0.15s ease;
+.panel-switch .switch {
+  background: var(--control-off);
+  transition: background-color var(--dur) var(--ease);
 }
 
-.switch[aria-checked="true"] {
-  background: var(--toggle-on);
+.panel-switch .switch[aria-checked="true"] {
+  background: var(--action-bg);
 }
 
-.switch-thumb {
-  transition: left 0.15s ease;
+.panel-switch .switch[aria-checked="true"] .switch-thumb {
+  transform: translateX(12px);
+  background: var(--action-fg);
 }
 
-.switch[aria-checked="true"] .switch-thumb {
-  left: 18px;
+.panel-switch .switch:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.panel-switch .switch:disabled {
+  opacity: 0.45;
 }
 
 .panel-footer {
@@ -228,9 +239,9 @@ body {
   flex: none;
   align-items: center;
   gap: 2px;
-  padding: 4px 10px;
+  padding: 6px 8px;
   border-top: 1px solid var(--border);
-  background: var(--bg);
+  background: transparent;
 }
 
 .panel-footer .spacer {
@@ -238,8 +249,8 @@ body {
 }
 
 .panel-footer .btn {
-  height: 30px;
-  padding: 0 10px;
+  height: var(--h-control-sm);
+  padding: 0 12px;
   font-size: 12px;
 }
 
@@ -250,18 +261,18 @@ body {
   }
 
   .brand {
-    gap: 7px;
+    gap: 6px;
   }
 
   .brand-mark {
-    width: 22px;
-    height: 22px;
-    border-radius: 7px;
+    width: 20px;
+    height: 20px;
+    border-radius: 5px;
   }
 
   .brand-mark .icon {
-    width: 18px;
-    height: 18px;
+    width: 16px;
+    height: 16px;
   }
 
   .brand-name {
@@ -269,8 +280,8 @@ body {
   }
 
   .header-actions .icon-btn {
-    width: 26px;
-    height: 26px;
+    width: 24px;
+    height: 24px;
   }
 
   .search-row {
@@ -279,19 +290,17 @@ body {
 
   .search {
     height: 28px;
-    padding: 0 10px 0 30px;
+    padding: 0 8px 0 28px;
     font-size: 12px;
   }
 
   .search-icon {
-    left: 9px;
+    left: 8px;
     width: 14px;
     height: 14px;
   }
 
   .tabs {
-    --tab-pad: 2px;
-    height: 28px;
     margin: 0 10px 4px;
   }
 
@@ -301,12 +310,13 @@ body {
 
   .tab-count {
     min-width: 14px;
+    height: 14px;
     padding: 0 4px;
-    line-height: 14px;
+    font-size: 10px;
   }
 
   .panel-body {
-    padding: 6px 8px 4px;
+    padding: 4px 8px;
   }
 
   .panel-switch {

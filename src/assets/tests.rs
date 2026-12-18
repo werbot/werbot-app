@@ -316,6 +316,84 @@ fn main_setup_screen_covers_every_phase() {
 }
 
 #[test]
+fn styles_use_cc_switch_v7_tokens() {
+    let theme = std::str::from_utf8(THEME_CSS).unwrap();
+    for needle in [
+        "--bg-app: #ffffff",
+        "--bg-sidebar: #f5f5f7",
+        "--bg-subtle: #efeff2",
+        "--bg-selected: #e4e4ea",
+        "--bg-card: #ffffff",
+        "--border: #e4e4e9",
+        "--border-strong: #cfcfd6",
+        "--text-1: #18181b",
+        "--action-bg: #f97316",
+        "--action-fg: #ffffff",
+        "--action-hover: #ea620a",
+        "--action-text: #c2410c",
+        "--action-soft: #fff1e6",
+        "--ring: #f97316",
+        "--inverse-bg: #18181b",
+        "--control-off: #888890",
+        "--success-soft: #e8f7ee",
+        "--warning-soft: #fef3c7",
+        "--danger-soft: #fee2e2",
+        "--shadow-sm:",
+        "--shadow-md:",
+        "--shadow-lg:",
+        "--radius-control: 6px",
+        "--radius-panel: 10px",
+        "--radius-dialog: 14px",
+        "--h-control: 32px",
+        "--h-control-sm: 28px",
+        "--h-nav-row: 28px",
+    ] {
+        assert!(theme.contains(needle), "theme.css is missing {needle}");
+    }
+    for needle in [
+        ":root[data-theme=\"dark\"]",
+        ":root[data-theme=\"system\"]",
+        "--bg-app: #1c1c1e",
+        "--bg-sidebar: #161618",
+        "--bg-card: #2e2e33",
+        "--action-bg: #ea580c",
+        "--action-text: #fb923c",
+        "--ring: #d77a3c",
+    ] {
+        assert!(theme.contains(needle), "theme.css is missing {needle}");
+    }
+    for legacy in ["--error-soft", "--error-text", "--surface-3"] {
+        assert!(
+            !theme.contains(legacy),
+            "theme.css must not keep legacy token {legacy}"
+        );
+    }
+
+    let base = std::str::from_utf8(BASE_CSS).unwrap();
+    for needle in [
+        "height: var(--h-control)",
+        "border-radius: var(--radius-control)",
+        "scale: 0.96",
+        "background: var(--action-bg)",
+        "background: var(--action-hover)",
+        "background: var(--inverse-bg)",
+    ] {
+        assert!(base.contains(needle), "base.css is missing {needle}");
+    }
+    let components = std::str::from_utf8(COMPONENTS_CSS).unwrap();
+    for needle in [
+        "width: 30px",
+        "height: 18px",
+        "border-radius: var(--radius-panel)",
+    ] {
+        assert!(
+            components.contains(needle),
+            "components.css is missing {needle}"
+        );
+    }
+}
+
+#[test]
 fn main_setup_styles_use_existing_tokens() {
     let css = std::str::from_utf8(MAIN_SETUP_CSS).unwrap();
     for needle in [
@@ -326,9 +404,9 @@ fn main_setup_styles_use_existing_tokens() {
         ".setup-actions",
         ".setup-status-text",
         ".callout",
-        "var(--error-soft)",
-        "var(--error-text)",
-        "var(--surface-3)",
+        "var(--danger-soft)",
+        "var(--danger-text)",
+        "var(--bg-subtle)",
     ] {
         assert!(css.contains(needle), "main-setup.css is missing {needle}");
     }
@@ -834,7 +912,11 @@ fn connected_resources_disconnect_inline() {
         "main.js must pass tunnels to serverCards"
     );
     let base = std::str::from_utf8(BASE_CSS).unwrap();
-    for needle in [".btn-disconnect", "var(--error-soft)", "var(--error-text)"] {
+    for needle in [
+        ".btn-disconnect",
+        "var(--danger-soft)",
+        "var(--danger-text)",
+    ] {
         assert!(base.contains(needle), "base.css is missing {needle}");
     }
     let lib = std::str::from_utf8(LIB_JS).unwrap();
