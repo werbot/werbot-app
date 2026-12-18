@@ -1,3 +1,5 @@
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
@@ -9,6 +11,7 @@ use crate::config::{self, Theme};
 use crate::detect::DetectPlan;
 use crate::poll::{PollCommand, PollUpdate, ServerState, Snapshot};
 use crate::setup::{DetectError, Detected, Phase, Setup, SetupEvent};
+use crate::state::McpState;
 
 fn temp(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("werbot-tray-app-{name}-{}", std::process::id()));
@@ -39,6 +42,16 @@ fn build_with_terminal(
     setup: Setup,
     terminal: Option<Vec<String>>,
 ) -> (App, Receiver<PollCommand>, PathBuf) {
+    build_with_mcp(dir, setup, terminal, false, config::DEFAULT_MCP_PORT)
+}
+
+fn build_with_mcp(
+    dir: PathBuf,
+    setup: Setup,
+    terminal: Option<Vec<String>>,
+    mcp_enabled: bool,
+    mcp_port: u16,
+) -> (App, Receiver<PollCommand>, PathBuf) {
     let cfg = Config {
         werbot_path: Some(dir.join("werbot")),
         terminal,
@@ -46,8 +59,8 @@ fn build_with_terminal(
         theme: Theme::System,
         lightweight: false,
         logging: true,
-        mcp_enabled: false,
-        mcp_port: config::DEFAULT_MCP_PORT,
+        mcp_enabled,
+        mcp_port,
     };
     let plan = DetectPlan {
         explicit: Some(dir.join("werbot")),
@@ -1302,4 +1315,222 @@ fn update_download_failure_moves_to_error_with_the_version() {
     assert_eq!(view.state, crate::update::UpdatePhase::Error);
     assert_eq!(view.version.as_deref(), Some("0.2.0"));
     assert_eq!(view.message.as_deref(), Some("checksum mismatch"));
+}
+
+fn app_mcp(name: &str, enabled: bool, port: u16) -> (App, Receiver<PollCommand>, PathBuf) {
+    let dir = temp(name);
+    let setup = Setup::found(Detected {
+        path: dir.join("werbot"),
+        version: "werbot 1.2.0 (commit x)".into(),
+    });
+    build_with_mcp(dir, setup, None, enabled, port)
+}
+
+fn free_port() -> u16 {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    drop(listener);
+    port
+}
+
+fn distinct_ports() -> (u16, u16) {
+    loop {
+        let first = free_port();
+        let second = free_port();
+        if first != second {
+            return (first, second);
+        }
+    }
+}
+
+fn http_status(url: &str, method: &str) -> String {
+    let rest = url.strip_prefix("http://").unwrap();
+    let (addr, path) = rest
+        .split_once('/')
+        .map(|(addr, path)| (addr, format!("/{path}")))
+        .unwrap();
+    let mut stream = TcpStream::connect(addr).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    write!(
+        stream,
+        "{method} {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n"
+    )
+    .unwrap();
+    stream.flush().unwrap();
+    let mut output = String::new();
+    stream.read_to_string(&mut output).unwrap();
+    output
+}
+
+#[test]
+fn mcp_toggle_persists_and_serves_endpoint() {
+    let port = free_port();
+    let (mut app, _, dir) = app_mcp("mcp-toggle", false, port);
+    let initial = app.state().mcp;
+    assert!(!initial.enabled);
+    assert_eq!(initial.state, McpState::Off);
+    assert_eq!(initial.port, port);
+    assert_eq!(initial.url, crate::mcp::url(port));
+
+    assert_eq!(
+        app.dispatch(Action::SetMcpEnabled { enabled: true })
+            .unwrap(),
+        Outcome::State
+    );
+    let mcp = app.state().mcp;
+    assert!(mcp.enabled);
+    assert_eq!(mcp.state, McpState::Running);
+    assert_eq!(mcp.error, None);
+    assert!(config::load(&dir).unwrap().mcp_enabled);
+    let raw = http_status(&mcp.url, "GET");
+    assert!(raw.starts_with("HTTP/1.1 405 "), "{raw}");
+}
+
+#[test]
+fn mcp_toggle_off_releases_port() {
+    let port = free_port();
+    let (mut app, _, dir) = app_mcp("mcp-off", true, port);
+    assert_eq!(app.state().mcp.state, McpState::Running);
+
+    assert_eq!(
+        app.dispatch(Action::SetMcpEnabled { enabled: false })
+            .unwrap(),
+        Outcome::State
+    );
+    let mcp = app.state().mcp;
+    assert!(!mcp.enabled);
+    assert_eq!(mcp.state, McpState::Off);
+    assert!(!config::load(&dir).unwrap().mcp_enabled);
+    let listener = TcpListener::bind(("127.0.0.1", port)).unwrap();
+    drop(listener);
+}
+
+#[test]
+fn mcp_port_change_restarts() {
+    let (first, second) = distinct_ports();
+    let (mut app, _, dir) = app_mcp("mcp-port", true, first);
+    assert_eq!(app.state().mcp.state, McpState::Running);
+
+    assert_eq!(
+        app.dispatch(Action::SetMcpPort { value: second }).unwrap(),
+        Outcome::State
+    );
+    let mcp = app.state().mcp;
+    assert_eq!(mcp.port, second);
+    assert_eq!(mcp.url, crate::mcp::url(second));
+    assert_eq!(mcp.state, McpState::Running);
+    assert_eq!(config::load(&dir).unwrap().mcp_port, second);
+    let raw = http_status(&mcp.url, "GET");
+    assert!(raw.starts_with("HTTP/1.1 405 "), "{raw}");
+    let listener = TcpListener::bind(("127.0.0.1", first)).unwrap();
+    drop(listener);
+}
+
+#[test]
+fn mcp_invalid_port_is_rejected() {
+    let (mut app, _, dir) = app("mcp-invalid");
+    let err = app
+        .dispatch(Action::SetMcpPort { value: 1023 })
+        .unwrap_err();
+    assert_eq!(err.to_string(), "mcp port must be between 1024 and 65535");
+    assert_eq!(app.state().mcp.port, config::DEFAULT_MCP_PORT);
+    assert!(!dir.join("config.json").exists());
+}
+
+#[test]
+fn mcp_save_failure_keeps_state() {
+    let port = free_port();
+    let (mut app, _, dir) = app_mcp("mcp-save-failure", true, port);
+    assert_eq!(app.state().mcp.state, McpState::Running);
+    std::fs::create_dir_all(dir.join("config.json.tmp")).unwrap();
+
+    assert_eq!(
+        app.dispatch(Action::SetMcpEnabled { enabled: false })
+            .unwrap(),
+        Outcome::State
+    );
+    let mcp = app.state().mcp;
+    assert!(mcp.enabled);
+    assert_eq!(mcp.state, McpState::Running);
+
+    let other = free_port();
+    assert_eq!(
+        app.dispatch(Action::SetMcpPort { value: other }).unwrap(),
+        Outcome::State
+    );
+    let mcp = app.state().mcp;
+    assert_eq!(mcp.port, port);
+    assert_eq!(mcp.state, McpState::Running);
+    let raw = http_status(&mcp.url, "GET");
+    assert!(raw.starts_with("HTTP/1.1 405 "), "{raw}");
+}
+
+#[test]
+fn mcp_bind_conflict_shows_error() {
+    let occupied = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = occupied.local_addr().unwrap().port();
+    let (mut app, _, dir) = app_mcp("mcp-conflict", false, port);
+
+    assert_eq!(
+        app.dispatch(Action::SetMcpEnabled { enabled: true })
+            .unwrap(),
+        Outcome::State
+    );
+    let mcp = app.state().mcp;
+    assert!(mcp.enabled);
+    assert_eq!(mcp.state, McpState::Error);
+    assert!(mcp.error.is_some());
+    assert!(config::load(&dir).unwrap().mcp_enabled);
+    drop(occupied);
+}
+
+#[test]
+fn mcp_quit_stops_listener() {
+    let port = free_port();
+    let (mut app, _, _) = app_mcp("mcp-quit", true, port);
+    assert_eq!(app.state().mcp.state, McpState::Running);
+
+    assert_eq!(app.dispatch(Action::Quit).unwrap(), Outcome::Quit);
+    let listener = TcpListener::bind(("127.0.0.1", port)).unwrap();
+    drop(listener);
+}
+
+#[test]
+fn mcp_lightweight_mode_leaves_endpoint_running() {
+    let port = free_port();
+    let (mut app, _, _) = app_mcp("mcp-lightweight", true, port);
+
+    assert_eq!(
+        app.dispatch(Action::SetLightweight { enabled: true })
+            .unwrap(),
+        Outcome::Lightweight(true)
+    );
+    assert!(app.lightweight());
+    let mcp = app.state().mcp;
+    assert_eq!(mcp.state, McpState::Running);
+    let raw = http_status(&mcp.url, "GET");
+    assert!(raw.starts_with("HTTP/1.1 405 "), "{raw}");
+}
+
+#[test]
+fn mcp_startup_starts_after_setup_is_ready() {
+    let dir = temp("mcp-startup");
+    let port = free_port();
+    let (mut app, _, dir) = build_with_mcp(dir, Setup::detecting(), None, true, port);
+    let initial = app.state().mcp;
+    assert_eq!(initial.state, McpState::Error);
+    assert_eq!(initial.error.as_deref(), Some("werbot is not available"));
+
+    let found = Detected {
+        path: dir.join("werbot"),
+        version: "werbot 1.2.0 (commit x)".into(),
+    };
+    assert!(app.setup_event(SetupEvent::Detected(Ok(found))));
+    let mcp = app.state().mcp;
+    assert_eq!(mcp.state, McpState::Running);
+    assert_eq!(mcp.error, None);
+    let raw = http_status(&mcp.url, "GET");
+    assert!(raw.starts_with("HTTP/1.1 405 "), "{raw}");
 }

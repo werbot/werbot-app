@@ -169,6 +169,14 @@ fn decodes_every_action() {
             Action::SetLogging { enabled: false },
         ),
         (
+            json!({"type":"set_mcp_enabled","enabled":true}),
+            Action::SetMcpEnabled { enabled: true },
+        ),
+        (
+            json!({"type":"set_mcp_port","value":43188}),
+            Action::SetMcpPort { value: 43188 },
+        ),
+        (
             json!({"type":"set_poll_seconds","value":120}),
             Action::SetPollSeconds { value: 120 },
         ),
@@ -250,6 +258,19 @@ fn enforces_poll_bounds() {
     }
     for value in [9, 3601] {
         assert!(authorize(Action::SetPollSeconds { value }, &snap, &[], &[]).is_err());
+    }
+}
+
+#[test]
+fn enforces_mcp_port_bounds() {
+    let snap = snapshot("ok");
+    assert!(authorize(Action::SetMcpEnabled { enabled: true }, &snap, &[], &[]).is_ok());
+    for value in [1024, 43188, 65535] {
+        assert!(authorize(Action::SetMcpPort { value }, &snap, &[], &[]).is_ok());
+    }
+    for value in [0, 1023] {
+        let err = authorize(Action::SetMcpPort { value }, &snap, &[], &[]).unwrap_err();
+        assert_eq!(err.to_string(), "mcp port must be between 1024 and 65535");
     }
 }
 

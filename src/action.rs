@@ -110,6 +110,8 @@ pub enum Action {
     SetAutostart { enabled: bool },
     SetLightweight { enabled: bool },
     SetLogging { enabled: bool },
+    SetMcpEnabled { enabled: bool },
+    SetMcpPort { value: u16 },
     SetPollSeconds { value: u64 },
     SetTheme { value: Theme },
     SetTerminal { value: String },
