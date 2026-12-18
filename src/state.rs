@@ -4,6 +4,7 @@ use crate::action::{ResourceAction, resource_actions};
 use crate::cli::{Request, Resource};
 use crate::config::Theme;
 use crate::poll::{ServerState, Snapshot};
+use crate::sessions::Session;
 use crate::setup::WerbotView;
 use crate::tunnels::Tunnel;
 use crate::update::UpdateView;
@@ -14,14 +15,15 @@ pub struct Meta {
     pub config_path: String,
     pub log_path: Option<String>,
     pub logs: Vec<crate::log::Entry>,
+    pub history: Vec<crate::history::Entry>,
     pub poll_seconds: u64,
     pub theme: Theme,
-    pub terminal: Option<Vec<String>>,
+    pub terminal: String,
+    pub terminal_options: Vec<TerminalOptionView>,
     pub autostart: bool,
     pub autostart_available: bool,
     pub lightweight: bool,
     pub logging: bool,
-    pub default_server: String,
     pub auth: Option<crate::login::Auth>,
     pub app_update: UpdateView,
 }
@@ -39,16 +41,36 @@ pub struct UiState {
     pub refreshing: bool,
     pub poll_seconds: u64,
     pub theme: Theme,
-    pub terminal: Option<String>,
+    pub terminal: String,
+    pub terminal_options: Vec<TerminalOptionView>,
     pub autostart: bool,
     pub autostart_available: bool,
     pub lightweight: bool,
     pub logging: bool,
-    pub default_server: String,
     pub auth: Option<crate::login::Auth>,
     pub app_update: UpdateView,
     pub servers: Vec<ServerView>,
     pub tunnels: Vec<TunnelView>,
+    pub sessions: Vec<SessionView>,
+    pub history: Vec<HistoryEntryView>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryEntryView {
+    pub server: String,
+    pub resource: String,
+    pub action: &'static str,
+    pub started_at: u64,
+    pub ended_at: u64,
+    pub status: &'static str,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TerminalOptionView {
+    pub id: String,
+    pub label: String,
 }
 
 #[derive(Serialize)]
@@ -90,6 +112,16 @@ pub struct TunnelView {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct SessionView {
+    pub id: u64,
+    pub server: String,
+    pub resource: String,
+    pub action: &'static str,
+    pub started_at: u64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct RequestView {
     pub id: String,
     pub resource: String,
@@ -97,7 +129,7 @@ pub struct RequestView {
     pub status: String,
 }
 
-pub fn build(meta: Meta, snap: &Snapshot, tunnels: &[Tunnel]) -> UiState {
+pub fn build(meta: Meta, snap: &Snapshot, tunnels: &[Tunnel], sessions: &[Session]) -> UiState {
     UiState {
         app_version: meta.app_version,
         werbot: meta.werbot,
@@ -109,12 +141,12 @@ pub fn build(meta: Meta, snap: &Snapshot, tunnels: &[Tunnel]) -> UiState {
         refreshing: false,
         poll_seconds: meta.poll_seconds,
         theme: meta.theme,
-        terminal: meta.terminal.map(|prefix| prefix.join(" ")),
+        terminal: meta.terminal,
+        terminal_options: meta.terminal_options,
         autostart: meta.autostart,
         autostart_available: meta.autostart_available,
         lightweight: meta.lightweight,
         logging: meta.logging,
-        default_server: meta.default_server,
         auth: meta.auth,
         app_update: meta.app_update,
         servers: snap
@@ -128,6 +160,28 @@ pub fn build(meta: Meta, snap: &Snapshot, tunnels: &[Tunnel]) -> UiState {
                 server: tunnel.server.clone(),
                 resource: tunnel.resource.clone(),
                 addr: tunnel.addr.clone(),
+            })
+            .collect(),
+        sessions: sessions
+            .iter()
+            .map(|session| SessionView {
+                id: session.id,
+                server: session.server.clone(),
+                resource: session.resource.clone(),
+                action: session.action.as_str(),
+                started_at: session.started_at,
+            })
+            .collect(),
+        history: meta
+            .history
+            .into_iter()
+            .map(|entry| HistoryEntryView {
+                server: entry.server,
+                resource: entry.resource,
+                action: entry.action.as_str(),
+                started_at: entry.started_at,
+                ended_at: entry.ended_at,
+                status: entry.status.as_str(),
             })
             .collect(),
     }

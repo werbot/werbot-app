@@ -20,10 +20,10 @@ fn terminal_only_gets_terminal() {
 }
 
 #[test]
-fn stream_gets_terminal_then_connect() {
+fn stream_gets_connect_then_terminal() {
     assert_eq!(
         resource_actions(&resource("pg", &["stream"], "yes", false)),
-        vec![ResourceAction::Terminal, ResourceAction::Connect]
+        vec![ResourceAction::Connect, ResourceAction::Terminal]
     );
 }
 
@@ -103,8 +103,31 @@ fn action_names_are_stable() {
     assert_eq!(ResourceAction::Request.as_str(), "request");
     assert_eq!(Page::Servers.as_str(), "servers");
     assert_eq!(Page::Tunnels.as_str(), "tunnels");
+    assert_eq!(Page::History.as_str(), "history");
     assert_eq!(Page::Logs.as_str(), "logs");
     assert_eq!(Page::Settings.as_str(), "settings");
+}
+
+#[test]
+fn clear_history_action_decodes_and_authorizes() {
+    let body = r#"{"type":"clear_history"}"#;
+    assert_eq!(
+        serde_json::from_str::<Action>(body).unwrap(),
+        Action::ClearHistory
+    );
+    assert_eq!(
+        serde_json::to_value(Action::ClearHistory).unwrap(),
+        serde_json::json!({"type": "clear_history"})
+    );
+    assert!(
+        crate::bridge::authorize(
+            Action::ClearHistory,
+            &crate::poll::Snapshot::new(),
+            &[],
+            &[]
+        )
+        .is_ok()
+    );
 }
 
 #[test]
@@ -119,8 +142,13 @@ fn check_update_action_decodes_and_authorizes() {
         serde_json::json!({"type": "check_app_update"})
     );
     assert!(
-        crate::bridge::authorize(Action::CheckAppUpdate, &crate::poll::Snapshot::new(), &[])
-            .is_ok()
+        crate::bridge::authorize(
+            Action::CheckAppUpdate,
+            &crate::poll::Snapshot::new(),
+            &[],
+            &[]
+        )
+        .is_ok()
     );
     assert!(serde_json::from_str::<Action>(r#"{"type":"nope"}"#).is_err());
 }
@@ -140,6 +168,7 @@ fn download_update_action_decodes_and_authorizes() {
         crate::bridge::authorize(
             Action::DownloadAppUpdate,
             &crate::poll::Snapshot::new(),
+            &[],
             &[]
         )
         .is_ok()

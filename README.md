@@ -7,15 +7,17 @@ A tray app for macOS, Windows and Linux that wraps the `werbot` CLI, so you can 
 ## Features
 
 - **All servers in one list:** resources of every logged-in server, with token and certificate expiry for each.
-- **Quick actions:** `Open` runs `werbot ssh` in a terminal, `Connect` starts a local `connect` tunnel, `Request` asks for access in a terminal. The buttons shown depend on the resource.
+- **Quick actions:** `Tunnel` starts a local `connect` tunnel on a random port from 46100 to 46999 and turns into `Disconnect` while it runs, `Open` runs `werbot ssh` in a terminal, `Request` asks for access in a terminal. The buttons shown depend on the resource.
 - **Tunnels:** see the local address of every tunnel, copy it or stop the tunnel.
+- **Sessions:** terminal sessions opened from this tray run with their resource, server, action and start time; the close button stops the session.
+- **History:** a local log of `Tunnel`, `Open` and `Request` actions with search, action and status filters, and Clear; kept in `history.json` across restarts.
 - **Notifications:** access granted or ended, a new request to approve, an expired session, and a tunnel that closed on its own.
 - **Approvals:** open a server's pending requests in the browser.
 - **Tray panel (macOS and Windows):** servers and tunnels one click away, with search.
 - **Server management:** sign in to werbot Cloud or a self-hosted server, re-login, log out and copy the server URL.
 - **CLI setup:** detects an installed `werbot`, or downloads the latest release and verifies its SHA-256.
-- **Settings:** system, light or dark theme, poll interval, start at login, logging, lightweight mode, default server, and the local paths.
-- **Logs:** a recent activity journal that you can copy or clear.
+- **Settings:** system, light or dark theme, terminal for `Open` and `Request`, poll interval, start at login, logging, lightweight mode, and the local paths.
+- **Logs:** a recent activity journal that you can copy or clear; the Logs item is hidden when logging is off in Settings.
 - **Updates:** checks for a newer app release and downloads a checksum-verified installer.
 
 ## Screenshots
@@ -46,7 +48,7 @@ A tray app for macOS, Windows and Linux that wraps the `werbot` CLI, so you can 
 
 ## Status
 
-Early development. Build from source; the app requires `werbot` 1.1.1 or newer. It detects an existing CLI at startup and offers to download the latest release when none is found.
+Early development. Build from source; the app requires `werbot` 1.2.0 or newer. It detects an existing CLI at startup and offers to download the latest release when none is found.
 
 ## Requirements
 
@@ -64,9 +66,15 @@ In lightweight mode the main window closes, and the panel WebView is unloaded wh
 
 On Linux, clicking the tray icon opens the main window directly; press Ctrl+Q to quit.
 
-Adding a server opens a sign-in dialog instead of a terminal. The dialog offers werbot Cloud (`https://werbot.net`) on first use and pre-fills the last successful server afterwards; replace the URL with your own self-hosted server to use it instead. The app runs `werbot login` in the background using the detected CLI, opens the browser for authorization and waits in the dialog until the profile and SSH certificate are saved. Cancel stops the process; if the browser does not open, the dialog offers the sign-in link. Re-login uses the same dialog. The terminal is only used for `Open` and `Request`.
+`Add server` opens a menu with two choices: `SaaS werbot` signs in to werbot Cloud (`https://werbot.net`), and `Custom server` opens the sign-in dialog with an empty server URL field for a self-hosted server. The app runs `werbot login` in the background using the detected CLI, opens the browser for authorization and waits in the dialog until the profile and SSH certificate are saved. Cancel stops the process; if the browser does not open, the dialog offers the sign-in link. Re-login uses the same dialog. The terminal is only used for `Open` and `Request`.
 
-Closing the main window hides it to the tray. Quit from the panel footer, with Cmd+Q on macOS, Ctrl+Q on Windows and Linux, or from the macOS app menu. Quitting stops every tunnel.
+The `Sessions` page sits between `Servers` and `Tunnels` in the sidebar. It lists terminal sessions started from this tray run with `Open` or `Request`, showing the resource, server, action and start time; the close button stops the session. Terminals opened outside the tray are not tracked.
+
+The `History` page follows `Tunnels` in the sidebar. It lists every `Tunnel`, `Open` and `Request` action started from the tray with the resource, server, action, start and end time, and status. Search matches the server, resource, action or status, and the action and status filters can be combined. `Clear` removes every entry. Quitting the app stops active tunnels and records active tunnels and sessions as stopped; terminal sessions keep running.
+
+The terminal for new `Open` and `Request` sessions is chosen in Settings under `Terminal` from the installed terminals: macOS lists Terminal.app and `iTerm2` when installed plus `kitty`, `Alacritty` and `WezTerm` when in `PATH`; Linux and Windows list their detected terminals, and a manual prefix appears as `Custom`. Running sessions keep the terminal they started with.
+
+Closing the main window hides it to the tray. Quit from the panel footer, with Cmd+Q on macOS, Ctrl+Q on Windows and Linux, or from the macOS app menu. Quitting stops every tunnel; terminal sessions stay open.
 
 ## Updates
 
@@ -81,6 +89,16 @@ Every release publishes these assets:
 - `checksums.txt` — SHA-256 of the four assets in `sha256sum` format
 
 The AppImage file name uses `amd64`; the image itself still targets `x86_64`.
+
+## History
+
+The `History` page records every finished `Tunnel`, `Open` and `Request` action from the tray:
+
+- `completed`: a terminal session ended on its own.
+- `stopped`: the session or tunnel was stopped, or the app quit while it was active.
+- `error`: the launch failed, or a tunnel closed unexpectedly.
+
+History is stored locally in `history.json` next to `config.json` in the config directory. It keeps the latest 500 entries, newest first, and survives restarts. History is independent of the `Logging` setting: turning logging off does not stop recording history.
 
 ## Logs
 
@@ -109,20 +127,20 @@ All fields are optional:
   "poll_seconds": 60,
   "theme": "system",
   "lightweight": false,
-  "logging": true,
-  "default_server": "https://werbot.net"
+  "logging": true
 }
 ```
 
 - `werbot_path`: optional absolute path to the `werbot` binary. When set, it is tried first. When unset, the app detects the CLI in this order: next to the tray executable, every `PATH` directory, the usual platform install locations, and the app's config directory. Downloading the CLI records its path here.
-- `terminal`: terminal command prefix for `Open` and `Request`. Defaults: Terminal.app on macOS; `cmd.exe`, inside `wt.exe` when installed, on Windows; `$TERMINAL` or the first installed of `x-terminal-emulator`, `gnome-terminal`, `konsole` and `xterm` on Linux.
+- `terminal`: terminal command prefix for `Open` and `Request` (or `["iterm2"]` on macOS); change it in Settings under `Terminal`. Defaults: Terminal.app on macOS; `cmd.exe`, inside `wt.exe` when installed, on Windows; `$TERMINAL` or the first installed of `x-terminal-emulator`, `gnome-terminal`, `konsole` and `xterm` on Linux. A manual prefix is kept as `Custom` in Settings.
 - `poll_seconds`: polling interval in seconds, from 10 to 3600. Defaults to 60.
 - `theme`: `system`, `light` or `dark`. Defaults to `system`.
 - `lightweight`: closes the main window and drops the tray panel WebView when the panel closes; polling continues. Opening the main window disables it. Toggle it from the panel or Settings. Defaults to `false`.
 - `logging`: records new journal entries to the file and the Logs page. Defaults to `true`.
-- `default_server`: server URL pre-filled in the sign-in dialog. Defaults to `https://werbot.net`. The app updates it after every successful sign-in. It must be an `http(s)` URL without a path or query; invalid values are rejected at startup. Settings has `Use werbot Cloud` to reset it.
 
-Theme, poll interval, autostart, logging and lightweight mode can also be changed in the main window Settings page. Changes to theme, autostart, logging and lightweight mode apply immediately; the poll interval applies when saved. The default server is changed by signing in and reset from Settings.
+Older config files may still contain `default_server`; it is ignored and dropped on the next save.
+
+Theme, terminal, poll interval, autostart, logging and lightweight mode can also be changed in the main window Settings page. Changes to theme, autostart, logging, lightweight mode and terminal apply immediately (terminal changes affect new sessions only); the poll interval applies when saved. The server is chosen in the Add server menu each time a server is added.
 
 ## Build
 
@@ -131,7 +149,7 @@ cargo build --release
 cargo test
 ```
 
-The binary is `target/release/werbot-tray`. Debug builds accept `werbot dev`; release builds require a numbered version of 1.1.1 or newer.
+The binary is `target/release/werbot-tray`. Debug builds accept `werbot dev`; release builds require a numbered version of 1.2.0 or newer.
 
 ## Packaging
 

@@ -1,3 +1,4 @@
+import { icon } from "./icons.js";
 import { h, serverLabel } from "./lib.js";
 import {
   actionButtons,
@@ -59,21 +60,17 @@ function menuButton(server, open) {
   );
 }
 
-function resourceRow(server, resource, disabled) {
+function resourceRow(server, resource, disabled, tunnels) {
   return h(
     "div",
     { class: "resource-row" },
     h("span", { class: "resource-type", text: resource.type || "" }),
     h("span", { class: "resource-name", text: resource.name }),
-    h("span", {
-      class: "resource-gateway",
-      text: resource.gateway || "",
-    }),
     resource.access ? h("span", { class: "badge", text: resource.access }) : null,
     h(
       "span",
       { class: "resource-actions" },
-      ...actionButtons(resource, server.server, disabled),
+      ...actionButtons(resource, server.server, disabled, tunnels),
     ),
   );
 }
@@ -113,7 +110,7 @@ function serverIdentity(server) {
   );
 }
 
-function serverCard(server, menuOpen) {
+function serverCard(server, menuOpen, tunnels) {
   const card = h("article", { class: "card server-card" });
   card.append(
     h(
@@ -131,7 +128,7 @@ function serverCard(server, menuOpen) {
   const table = h("div", { class: "resource-table" });
   if (resources.length) {
     for (const resource of resources) {
-      table.append(resourceRow(server, resource, disabled));
+      table.append(resourceRow(server, resource, disabled, tunnels));
     }
   } else {
     table.append(h("p", { class: "muted", text: "No resources" }));
@@ -143,9 +140,9 @@ function serverCard(server, menuOpen) {
   return card;
 }
 
-export function serverCards(servers, openMenu) {
+export function serverCards(servers, openMenu, tunnels) {
   return (servers || []).map((server) =>
-    serverCard(server, server.server === openMenu),
+    serverCard(server, server.server === openMenu, tunnels),
   );
 }
 
@@ -182,6 +179,78 @@ export function tunnelRows(tunnels) {
   );
 }
 
+const SESSION_ACTIONS = {
+  open: "Open",
+  request: "Request",
+};
+
+function sessionTime(ts) {
+  const date = new Date(ts * 1000);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function sessionRow(session) {
+  const server = serverLabel(session.server);
+  const action = SESSION_ACTIONS[session.action] || SESSION_ACTIONS.open;
+  const date = new Date(session.startedAt * 1000);
+  const iso = Number.isNaN(date.getTime()) ? "" : date.toISOString();
+  return h(
+    "div",
+    { class: "session-row" },
+    h("span", { class: "row-icon", "aria-hidden": "true" }, icon("terminal")),
+    h(
+      "div",
+      { class: "session-main" },
+      h("span", {
+        class: "session-resource",
+        title: session.resource,
+        text: session.resource,
+      }),
+      h("span", { class: "session-server", title: server, text: server }),
+    ),
+    h("span", {
+      class: `badge session-action ${session.action || "open"}`,
+      text: action,
+    }),
+    h("time", {
+      class: "session-time",
+      datetime: iso,
+      title: iso,
+      text: sessionTime(session.startedAt),
+    }),
+    h(
+      "div",
+      { class: "session-actions" },
+      h(
+        "button",
+        {
+          type: "button",
+          class: "icon-btn",
+          "aria-label": `Close session ${session.resource}`,
+          title: "Close session",
+          dataset: {
+            action: "stop_session",
+            id: session.id,
+            key: `s|${session.id}|stop`,
+            nav: "",
+          },
+        },
+        icon("stop"),
+      ),
+    ),
+  );
+}
+
+export function sessionRows(sessions) {
+  return (sessions || []).map(sessionRow);
+}
+
 function logTime(ts) {
   const date = new Date(ts * 1000);
   if (Number.isNaN(date.getTime())) return "";
@@ -214,4 +283,93 @@ function logRow(entry) {
 
 export function logRows(entries) {
   return (entries || []).map(logRow);
+}
+
+const HISTORY_ACTIONS = {
+  open: { label: "Open", icon: "terminal" },
+  request: { label: "Request", icon: "terminal" },
+  tunnel: { label: "Tunnel", icon: "tunnels" },
+};
+
+const HISTORY_STATUSES = {
+  completed: "Completed",
+  stopped: "Stopped",
+  error: "Error",
+};
+
+function historyTime(ts) {
+  const date = new Date(ts * 1000);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+}
+
+function historyDate(ts) {
+  const date = new Date(ts * 1000);
+  return Number.isNaN(date.getTime()) ? "" : date.toISOString();
+}
+
+function historyTimeBlock(label, ts) {
+  return h(
+    "span",
+    { class: "history-time" },
+    h("span", { class: "history-time-label", text: label }),
+    h("time", {
+      datetime: historyDate(ts),
+      title: historyDate(ts),
+      text: historyTime(ts),
+    }),
+  );
+}
+
+function historyRow(entry) {
+  const action = HISTORY_ACTIONS[entry.action] ? entry.action : "open";
+  const status = HISTORY_STATUSES[entry.status] ? entry.status : "completed";
+  const server = serverLabel(entry.server || "");
+  return h(
+    "div",
+    { class: `history-row ${status}` },
+    h(
+      "span",
+      { class: "row-icon", "aria-hidden": "true" },
+      icon(HISTORY_ACTIONS[action].icon),
+    ),
+    h(
+      "div",
+      { class: "history-main" },
+      h("span", {
+        class: "history-resource",
+        title: entry.resource || "",
+        text: entry.resource || "",
+      }),
+      h("span", {
+        class: "history-server",
+        title: server,
+        text: server,
+      }),
+    ),
+    h("span", {
+      class: `badge history-action ${action}`,
+      text: HISTORY_ACTIONS[action].label,
+    }),
+    h(
+      "div",
+      { class: "history-times" },
+      historyTimeBlock("Start", entry.startedAt),
+      historyTimeBlock("End", entry.endedAt),
+    ),
+    h("span", {
+      class: `badge history-status ${status}`,
+      text: HISTORY_STATUSES[status],
+    }),
+  );
+}
+
+export function historyRows(entries) {
+  return (entries || []).map(historyRow);
 }

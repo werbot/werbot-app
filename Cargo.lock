@@ -3600,6 +3600,7 @@ dependencies = [
  "auto-launch",
  "dirs 7.0.0",
  "flate2",
+ "getrandom",
  "libc",
  "notify-rust",
  "open",

@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::Sender;
@@ -12,6 +13,7 @@ use crate::detect::DetectPlan;
 use crate::download::DownloadPlan;
 use crate::login;
 use crate::poll::{Event, PollCommand, PollUpdate, Snapshot};
+use crate::sessions::{SessionAction, SessionEvent, Sessions};
 use crate::setup::{Phase, Setup, SetupEvent};
 use crate::state::{self, Meta, UiState};
 use crate::tunnels::{TunnelEvent, Tunnels};
@@ -26,6 +28,7 @@ pub enum UserEvent {
     },
     Poll(PollUpdate),
     Tunnel(TunnelEvent),
+    Session(SessionEvent),
     Setup(SetupEvent),
     Update(UpdateEvent),
     Login {
@@ -46,6 +49,7 @@ pub enum Outcome {
     State,
     OpenMain(crate::action::Page),
     HidePanel,
+    StateAndHidePanel,
     Toast(String),
     Quit,
     Lightweight(bool),
@@ -67,6 +71,10 @@ pub struct App {
     update: Update,
     snap: Snapshot,
     tunnels: Tunnels,
+    sessions: Sessions,
+    history: crate::history::History,
+    pending_sessions: HashMap<u64, crate::history::Pending>,
+    pending_tunnels: HashMap<u64, crate::history::Pending>,
     commands: Sender<PollCommand>,
     send: EventSink,
     autostart: Option<AutoLaunch>,
@@ -86,11 +94,20 @@ impl App {
         setup: Setup,
         plan: DetectPlan,
         tunnels: Tunnels,
+        sessions: Sessions,
         commands: Sender<PollCommand>,
         send: EventSink,
         autostart: Option<AutoLaunch>,
     ) -> Self {
         let download = DownloadPlan::host(&dir);
+        let history_path = crate::history::path(&dir);
+        let history = match crate::history::History::load(history_path.clone()) {
+            Ok(history) => history,
+            Err(err) => {
+                crate::log::warn(format!("history: {err}"));
+                crate::history::History::empty(history_path)
+            }
+        };
         Self {
             dir,
             cfg,
@@ -100,6 +117,10 @@ impl App {
             update: Update::default(),
             snap: Snapshot::new(),
             tunnels,
+            sessions,
+            history,
+            pending_sessions: HashMap::new(),
+            pending_tunnels: HashMap::new(),
             commands,
             send,
             autostart,
@@ -183,6 +204,7 @@ impl App {
     }
 
     pub fn state(&self) -> UiState {
+        let (terminal, terminal_options) = self.terminal_state();
         let mut ui = state::build(
             Meta {
                 app_version: env!("CARGO_PKG_VERSION").to_string(),
@@ -190,19 +212,21 @@ impl App {
                 config_path: config::path(&self.dir).display().to_string(),
                 log_path: crate::log::path().map(|path| path.display().to_string()),
                 logs: crate::log::entries(),
+                history: self.history.entries().to_vec(),
                 poll_seconds: self.cfg.poll_seconds,
                 theme: self.cfg.theme,
-                terminal: self.cfg.terminal.clone(),
+                terminal,
+                terminal_options,
                 autostart: self.autostart_enabled(),
                 autostart_available: self.autostart.is_some(),
                 lightweight: self.cfg.lightweight,
                 logging: self.cfg.logging,
-                default_server: self.cfg.default_server.clone(),
                 auth: self.auth.clone(),
                 app_update: self.update.view(),
             },
             &self.snap,
             &self.tunnels.list(),
+            &self.sessions.list(),
         );
         ui.loading = self.loading;
         ui.refreshing = self.refreshing;
@@ -211,14 +235,22 @@ impl App {
     }
 
     pub fn dispatch(&mut self, action: Action) -> Result<Outcome, BridgeError> {
-        let action = bridge::authorize(action, &self.snap, &self.tunnels.list())?;
+        let action = bridge::authorize(
+            action,
+            &self.snap,
+            &self.tunnels.list(),
+            &self.sessions.list(),
+        )?;
         Ok(self.exec(action))
     }
 
-    pub fn poll(&mut self, update: PollUpdate) {
+    /// Applies a poll result and returns whether the rendered state changed.
+    pub fn poll(&mut self, update: PollUpdate) -> bool {
         if !self.ready() {
-            return;
+            return false;
         }
+        let was_loading = self.loading;
+        let was_refreshing = self.refreshing;
         self.loading = false;
         self.refreshing = false;
         let recovered = self.poll_error.is_some();
@@ -227,8 +259,9 @@ impl App {
                 if recovered {
                     crate::log::info("poll recovered");
                 }
+                let snapshot_changed = self.snap != snapshot;
                 self.snap = snapshot;
-                self.poll_error = None;
+                let error_changed = self.poll_error.take().is_some();
                 for event in &events {
                     let text = crate::notify::text(event);
                     crate::log::info(&text);
@@ -239,10 +272,12 @@ impl App {
                         _ => crate::notify::show(&text),
                     }
                 }
+                was_loading || was_refreshing || error_changed || snapshot_changed
             }
             Err(err) => {
                 crate::log::warn(format!("poll: {err}"));
                 self.poll_error = Some(err);
+                true
             }
         }
     }
@@ -255,12 +290,26 @@ impl App {
             }
             TunnelEvent::Closed { id, .. } => match closed {
                 Some((resource, last)) => {
+                    self.finish_tunnel_history(*id, crate::history::Status::Error);
                     let text = crate::notify::tunnel_closed(&resource, &last);
                     crate::log::warn(&text);
                     crate::notify::show(&text);
                 }
-                None => crate::log::info(format!("tunnel {id} stopped")),
+                None => {
+                    self.finish_tunnel_history(*id, crate::history::Status::Stopped);
+                    crate::log::info(format!("tunnel {id} stopped"));
+                }
             },
+        }
+    }
+
+    pub fn session(&mut self, event: SessionEvent) {
+        let ended = self.sessions.on_event(&event);
+        if let SessionEvent::Ended { id } = event
+            && ended.is_some()
+        {
+            self.finish_session_history(id, crate::history::Status::Completed);
+            crate::log::info(format!("session {id} ended"));
         }
     }
 
@@ -272,6 +321,7 @@ impl App {
     pub fn quit(&mut self) -> Outcome {
         crate::log::info("quit");
         self.tunnels.stop_all();
+        self.finish_pending_history();
         Outcome::Quit
     }
 
@@ -299,5 +349,6 @@ fn requests_url(server: &str) -> String {
 mod tests;
 
 mod exec;
+mod history;
 mod settings;
 mod signin;

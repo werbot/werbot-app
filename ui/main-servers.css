@@ -1,25 +1,33 @@
 .server-list {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
 }
 
 .server-card {
-  padding: 16px 18px;
+  padding: 10px 12px;
+  transition:
+    border-color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
+}
+
+.server-card:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-sm);
 }
 
 .server-head {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) minmax(0, 260px) 30px;
+  grid-template-columns: 32px minmax(0, 1fr) minmax(0, 260px) 28px;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
 }
 
 .server-avatar {
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  font-size: 16px;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  font-size: 13px;
 }
 
 .server-id {
@@ -29,13 +37,13 @@
 .server-title {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
 }
 
 .server-host {
-  font-size: 15px;
-  letter-spacing: -0.01em;
+  font-size: 14px;
+  line-height: 20px;
 }
 
 .server-org {
@@ -49,13 +57,14 @@
 .server-login {
   display: block;
   min-width: 0;
+  margin-top: 2px;
 }
 
 .server-status {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 7px;
+  gap: 6px;
   min-width: 0;
 }
 
@@ -77,33 +86,48 @@
 
 .menu {
   position: absolute;
-  top: 34px;
+  top: 32px;
   right: 0;
-  z-index: 10;
-  min-width: 170px;
+  z-index: 20;
+  min-width: 180px;
   padding: 4px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  box-shadow: var(--shadow);
+  border-radius: var(--radius-panel);
+  background: var(--bg-card);
+  box-shadow: var(--shadow-md);
 }
 
 .menu-item {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   width: 100%;
-  padding: 6px 9px;
-  border-radius: 6px;
-  font-size: 12px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: var(--radius-control);
+  color: var(--text-1);
+  font-size: 13px;
   text-align: left;
 }
 
 .menu-item:hover {
-  background: var(--selection-soft);
+  background: var(--bg-selected);
+}
+
+.add-menu .menu {
+  top: calc(100% + 4px);
+  right: auto;
+  left: 0;
+}
+
+.add-menu[data-menu="header"] .menu {
+  right: 0;
+  left: auto;
 }
 
 .resource-table {
-  margin-top: 13px;
-  padding-top: 6px;
+  margin-top: 8px;
+  padding-top: 4px;
   border-top: 1px solid var(--border);
 }
 
@@ -115,12 +139,10 @@
 
 .resource-row {
   display: grid;
-  grid-template-columns:
-    minmax(0, 90px) minmax(0, 1fr) minmax(0, 170px) auto
-    auto;
+  grid-template-columns: minmax(0, 90px) minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 12px;
-  padding: 10px 0;
+  padding: 8px 0;
 }
 
 .resource-type {
@@ -130,14 +152,7 @@
 
 .resource-name {
   font-size: 13px;
-}
-
-.resource-gateway {
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 20px;
 }
 
 .resource-actions {
@@ -147,39 +162,40 @@
 }
 
 .resource-actions .btn {
-  height: 28px;
-  padding: 0 10px;
-  font-size: 12px;
+  height: var(--h-control-sm);
+  padding: 0 12px;
+  font-size: 13px;
 }
 
 .approvals {
-  margin-top: 11px;
-  border-radius: var(--radius-sm);
-  background: var(--warn-soft);
-  color: var(--warn-text);
+  margin-top: 8px;
+  border-radius: var(--radius-panel);
+  background: var(--warning-soft);
+  color: var(--warning-text);
 }
 
 .approvals .btn {
   width: 100%;
-  height: 32px;
+  height: var(--h-control);
   justify-content: flex-start;
   padding: 0 12px;
   border-color: transparent;
+  border-radius: var(--radius-panel);
   background: transparent;
   color: inherit;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
 }
 
 .approvals .btn:hover:not(:disabled) {
   border-color: transparent;
-  background: var(--warn-soft);
+  background: color-mix(in srgb, var(--warning) 10%, transparent);
 }
 
 .skeleton-card .skeleton-avatar {
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
 }
 
 .skeleton-lines {
@@ -209,7 +225,7 @@
   justify-self: end;
   width: 24px;
   height: 24px;
-  border-radius: 8px;
+  border-radius: 6px;
 }
 
 .skeleton-resource {
@@ -222,12 +238,8 @@
 
 @media (max-width: 940px) {
   .server-head {
-    grid-template-columns: 40px minmax(0, 1fr) minmax(0, 200px) 30px;
+    grid-template-columns: 32px minmax(0, 1fr) minmax(0, 200px) 28px;
     gap: 10px;
-  }
-
-  .resource-gateway {
-    display: none;
   }
 
   .resource-row {

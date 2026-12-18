@@ -9,6 +9,7 @@ use crate::term;
 pub enum Page {
     Servers,
     Tunnels,
+    History,
     Logs,
     Settings,
 }
@@ -18,6 +19,7 @@ impl Page {
         match self {
             Self::Servers => "servers",
             Self::Tunnels => "tunnels",
+            Self::History => "history",
             Self::Logs => "logs",
             Self::Settings => "settings",
         }
@@ -56,11 +58,11 @@ pub fn resource_actions(resource: &Resource) -> Vec<ResourceAction> {
     match resource.access.as_str() {
         "yes" => {
             let mut actions = Vec::new();
-            if has_kind(resource, &["terminal", "exec", "stream"]) {
-                actions.push(ResourceAction::Terminal);
-            }
             if has_kind(resource, &["stream", "datagram"]) {
                 actions.push(ResourceAction::Connect);
+            }
+            if has_kind(resource, &["terminal", "exec", "stream"]) {
+                actions.push(ResourceAction::Terminal);
             }
             actions
         }
@@ -84,18 +86,20 @@ pub enum Action {
     RequestAccess { server: String, resource: String },
     CopyAddress { id: u64 },
     StopTunnel { id: u64 },
+    StopSession { id: u64 },
     CopyServerUrl { server: String },
     OpenRequests { server: String },
     Login { server: String },
     CancelLogin,
     OpenLoginUrl,
-    ResetDefaultServer,
     Relogin { server: String },
     Logout { server: String },
     CopyPath { which: CopyPath },
     CopyLogs,
     ClearLogs,
+    ClearHistory,
     AddServer,
+    AddServerCustom,
     DownloadWerbot,
     CheckAppUpdate,
     DownloadAppUpdate,
@@ -108,6 +112,7 @@ pub enum Action {
     SetLogging { enabled: bool },
     SetPollSeconds { value: u64 },
     SetTheme { value: Theme },
+    SetTerminal { value: String },
     OpenMain { page: Page },
 }
 

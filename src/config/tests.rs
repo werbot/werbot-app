@@ -19,7 +19,6 @@ fn base(dir: &Path) -> Config {
         theme: Theme::System,
         lightweight: false,
         logging: true,
-        default_server: crate::login::CLOUD.into(),
     }
 }
 
@@ -33,7 +32,6 @@ fn load_defaults_when_missing() {
     assert_eq!(cfg.theme, Theme::System);
     assert!(!cfg.lightweight);
     assert!(cfg.logging);
-    assert_eq!(cfg.default_server, crate::login::CLOUD);
 }
 
 #[test]
@@ -60,7 +58,6 @@ fn load_full_file() {
     assert_eq!(cfg.theme, Theme::Dark);
     assert!(cfg.lightweight);
     assert!(!cfg.logging);
-    assert_eq!(cfg.default_server, "https://self.example.com");
 }
 
 #[test]
@@ -83,23 +80,26 @@ fn save_keeps_explicit_werbot_path() {
 }
 
 #[test]
-fn normalizes_default_server() {
-    let dir = temp("default-server-normalized");
-    fs::write(
-        dir.join("config.json"),
-        r#"{"default_server":"werbot.net/"}"#,
-    )
-    .unwrap();
-    let cfg = load(&dir).unwrap();
-    assert_eq!(cfg.default_server, crate::login::CLOUD);
+fn accepts_legacy_default_server() {
+    for value in ["https://self.example.com", "ftp://x", "anything"] {
+        let dir = temp("legacy-default-server");
+        fs::write(
+            dir.join("config.json"),
+            format!(r#"{{"default_server":"{value}"}}"#),
+        )
+        .unwrap();
+        let cfg = load(&dir).unwrap();
+        assert_eq!(cfg.poll_seconds, 60);
+    }
 }
 
 #[test]
-fn rejects_invalid_default_server() {
-    let dir = temp("default-server-invalid");
-    fs::write(dir.join("config.json"), r#"{"default_server":"ftp://x"}"#).unwrap();
-    let err = load(&dir).unwrap_err();
-    assert!(err.starts_with("default_server: "), "{err}");
+fn save_drops_legacy_default_server() {
+    let dir = temp("drop-default-server");
+    let cfg = base(&dir);
+    save(&dir, &cfg).unwrap();
+    let text = fs::read_to_string(dir.join("config.json")).unwrap();
+    assert!(!text.contains("default_server"), "{text}");
 }
 
 #[test]
@@ -171,7 +171,6 @@ fn saves_full_file() {
     cfg.poll_seconds = 120;
     cfg.lightweight = true;
     cfg.logging = false;
-    cfg.default_server = "https://self.example.com".into();
     save(&dir, &cfg).unwrap();
     let loaded = load(&dir).unwrap();
     assert_eq!(loaded, cfg);

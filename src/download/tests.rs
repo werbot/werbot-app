@@ -13,7 +13,7 @@ use crate::archive;
 use crate::release::{self, asset_name, host_target, test_agent};
 use crate::test_http::{self, Server};
 
-const PAYLOAD: &[u8] = b"#!/bin/sh\necho werbot 1.1.1\n";
+const PAYLOAD: &[u8] = b"#!/bin/sh\necho werbot 1.2.0\n";
 const OLD: &[u8] = b"old binary";
 
 fn temp(name: &str) -> PathBuf {
@@ -88,7 +88,7 @@ fn release_json(base: &str, names: &[&str]) -> Vec<u8> {
         })
         .collect();
     serde_json::json!({
-        "tag_name": "v1.1.1",
+        "tag_name": "v1.2.0",
         "draft": false,
         "prerelease": false,
         "assets": assets,
@@ -127,7 +127,7 @@ fn standard_server(name: &str, archive: &[u8], checksums: &str) -> Server {
 }
 
 fn archive_name() -> String {
-    asset_name("v1.1.1", host_target().unwrap()).unwrap()
+    asset_name("v1.2.0", host_target().unwrap()).unwrap()
 }
 
 #[test]
@@ -155,7 +155,7 @@ fn download_installs_a_verified_binary() {
 
     let found = run(&plan, &test_agent(), |path| {
         assert_eq!(path, probe_path);
-        Ok("werbot 1.1.1 (commit x)".into())
+        Ok("werbot 1.2.0 (commit x)".into())
     })
     .unwrap();
 
@@ -163,7 +163,7 @@ fn download_installs_a_verified_binary() {
         found,
         Detected {
             path: final_path.clone(),
-            version: "werbot 1.1.1 (commit x)".into(),
+            version: "werbot 1.2.0 (commit x)".into(),
         }
     );
     assert_eq!(fs::read(&final_path).unwrap(), PAYLOAD);

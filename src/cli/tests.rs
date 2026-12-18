@@ -89,11 +89,11 @@ fn classify_last_line() {
 #[test]
 fn check_version_rules() {
     let min = MIN_WERBOT;
-    assert!(check_version("werbot 1.1.1 (commit x, built y)", min, false).is_ok());
+    assert!(check_version("werbot 1.2.0 (commit x, built y)", min, false).is_ok());
     assert!(check_version("werbot v1.3.1 (commit x)", min, false).is_ok());
-    assert!(check_version("werbot 1.1.1-rc.1 (commit x)", min, false).is_ok());
-    let err = check_version("werbot 1.1.0 (commit x)", min, false).unwrap_err();
-    assert!(err.contains("1.1.1"), "{err}");
+    assert!(check_version("werbot 1.2.0-rc.1 (commit x)", min, false).is_ok());
+    let err = check_version("werbot 1.1.1 (commit x)", min, false).unwrap_err();
+    assert!(err.contains("1.2.0"), "{err}");
     assert!(check_version("werbot dev (commit x)", min, true).is_ok());
     assert!(check_version("werbot dev (commit x)", min, false).is_err());
     assert!(check_version("garbage", min, false).is_err());
@@ -163,6 +163,17 @@ fn spawn_retries_a_busy_script() {
 #[test]
 fn auth_outlives_poll() {
     assert!(AUTH_TIMEOUT > CALL_TIMEOUT);
+}
+
+#[test]
+fn wait_backoff_grows_and_caps() {
+    let step = Duration::from_millis(25);
+    assert_eq!(next_wait(step, WAIT_MAX), Duration::from_millis(50));
+    assert_eq!(
+        next_wait(Duration::from_millis(200), WAIT_MAX),
+        Duration::from_millis(250)
+    );
+    assert_eq!(next_wait(WAIT_MAX, WAIT_MAX), WAIT_MAX);
 }
 
 #[test]

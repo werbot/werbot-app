@@ -3,6 +3,8 @@
 use std::time::Duration;
 
 use super::*;
+use crate::state::TerminalOptionView;
+use crate::term;
 
 impl App {
     pub fn lightweight(&self) -> bool {
@@ -88,6 +90,40 @@ impl App {
         Outcome::State
     }
 
+    pub(super) fn terminal_state(&self) -> (String, Vec<TerminalOptionView>) {
+        let choices = term::available_terminals();
+        let selected = term::selected_id(&choices, self.cfg.terminal.as_deref());
+        let mut options: Vec<TerminalOptionView> = choices
+            .iter()
+            .map(|choice| TerminalOptionView {
+                id: choice.id.clone(),
+                label: choice.label.clone(),
+            })
+            .collect();
+        if selected == "custom" {
+            let prefix = self.cfg.terminal.as_deref().unwrap_or_default().join(" ");
+            options.push(TerminalOptionView {
+                id: "custom".to_string(),
+                label: format!("Custom: {prefix}"),
+            });
+        }
+        (selected, options)
+    }
+
+    pub(super) fn set_terminal(&mut self, id: &str) -> Outcome {
+        let choices = term::available_terminals();
+        let Some(choice) = choices.iter().find(|choice| choice.id == id) else {
+            crate::log::warn(format!("unknown terminal: {id}"));
+            return Outcome::State;
+        };
+        let label = choice.label.clone();
+        let value = choice.config_value();
+        if self.update_config(|cfg| cfg.terminal = value) {
+            crate::log::info(format!("terminal set to {label}"));
+        }
+        Outcome::State
+    }
+
     pub(super) fn apply_autostart(&self, enabled: bool) {
         let Some(launcher) = self.autostart.as_ref() else {
             crate::notify::show("autostart is not available");
@@ -103,10 +139,5 @@ impl App {
             crate::log::error(format!("autostart: {err}"));
             crate::notify::show(&err.to_string());
         }
-    }
-
-    pub(super) fn reset_default_server(&mut self) -> Outcome {
-        self.update_config(|cfg| cfg.default_server = login::CLOUD.to_string());
-        Outcome::State
     }
 }

@@ -4,6 +4,7 @@ use super::*;
 use crate::cli::{Profile, Resource};
 use crate::config::Theme;
 use crate::poll::merge;
+use crate::sessions::{Session, SessionAction};
 use crate::setup::{Phase, WerbotView};
 use crate::tunnels::Tunnel;
 use crate::update::{UpdatePhase, UpdateView};
@@ -14,20 +15,24 @@ fn meta() -> Meta {
         werbot: WerbotView {
             state: Phase::Ready,
             path: Some("/opt/werbot".into()),
-            version: Some("werbot 1.1.1 (commit x)".into()),
+            version: Some("werbot 1.2.0 (commit x)".into()),
             message: None,
         },
         config_path: "/home/me/config.json".into(),
         log_path: Some("/home/me/werbot-tray.log".into()),
         logs: Vec::new(),
+        history: Vec::new(),
         poll_seconds: 60,
         theme: Theme::System,
-        terminal: None,
+        terminal: "default".into(),
+        terminal_options: vec![TerminalOptionView {
+            id: "default".into(),
+            label: "Terminal".into(),
+        }],
         autostart: true,
         autostart_available: true,
         lightweight: false,
         logging: true,
-        default_server: crate::login::CLOUD.into(),
         auth: None,
         app_update: UpdateView {
             state: UpdatePhase::Idle,
@@ -66,7 +71,16 @@ fn ok_server() -> ServerState {
 }
 
 fn state_json(meta: Meta, snap: Snapshot, tunnels: Vec<Tunnel>) -> Value {
-    serde_json::to_value(build(meta, &snap, &tunnels)).unwrap()
+    state_json_with_sessions(meta, snap, tunnels, Vec::new())
+}
+
+fn state_json_with_sessions(
+    meta: Meta,
+    snap: Snapshot,
+    tunnels: Vec<Tunnel>,
+    sessions: Vec<Session>,
+) -> Value {
+    serde_json::to_value(build(meta, &snap, &tunnels, &sessions)).unwrap()
 }
 
 #[test]
@@ -80,11 +94,11 @@ fn serializes_camel_case_keys() {
     assert_eq!(state["autostartAvailable"], json!(true));
     assert_eq!(state["lightweight"], json!(false));
     assert_eq!(state["logging"], json!(true));
-    assert_eq!(state["defaultServer"], json!(crate::login::CLOUD));
+    assert!(state.get("defaultServer").is_none());
     assert_eq!(state["auth"], Value::Null);
     assert_eq!(state["werbot"]["state"], json!("ready"));
     assert_eq!(state["werbot"]["path"], json!("/opt/werbot"));
-    assert_eq!(state["werbot"]["version"], json!("werbot 1.1.1 (commit x)"));
+    assert_eq!(state["werbot"]["version"], json!("werbot 1.2.0 (commit x)"));
     assert_eq!(state["werbot"]["message"], Value::Null);
     let server = &state["servers"][0];
     assert_eq!(server["tokenExpires"], json!("2026-12-04T12:00:00Z"));
@@ -97,7 +111,7 @@ fn serializes_camel_case_keys() {
     );
     assert_eq!(
         server["resources"][0]["actions"],
-        json!(["terminal", "connect"])
+        json!(["connect", "terminal"])
     );
 }
 
@@ -125,15 +139,27 @@ fn maps_server_states() {
 }
 
 #[test]
-fn terminal_is_a_display_prefix() {
+fn serializes_terminal_selection_and_options() {
     let mut base = meta();
-    base.terminal = Some(vec!["alacritty".into(), "-e".into()]);
+    base.terminal = "iterm2".into();
+    base.terminal_options = vec![
+        TerminalOptionView {
+            id: "default".into(),
+            label: "Terminal".into(),
+        },
+        TerminalOptionView {
+            id: "iterm2".into(),
+            label: "iTerm2".into(),
+        },
+    ];
     let state = state_json(base, Snapshot::new(), vec![]);
-    assert_eq!(state["terminal"], json!("alacritty -e"));
-
+    assert_eq!(state["terminal"], json!("iterm2"));
     assert_eq!(
-        state_json(meta(), Snapshot::new(), vec![])["terminal"],
-        Value::Null
+        state["terminalOptions"],
+        json!([
+            {"id": "default", "label": "Terminal"},
+            {"id": "iterm2", "label": "iTerm2"}
+        ])
     );
 }
 
@@ -211,8 +237,82 @@ fn empty_lists_serialize_as_arrays() {
     let state = state_json(meta(), Snapshot::new(), vec![]);
     assert_eq!(state["servers"], json!([]));
     assert_eq!(state["tunnels"], json!([]));
+    assert_eq!(state["sessions"], json!([]));
+    assert_eq!(state["history"], json!([]));
     assert_eq!(state["loading"], json!(false));
     assert_eq!(state["refreshing"], json!(false));
+}
+
+#[test]
+fn serializes_history_with_camel_case_times() {
+    let mut meta = meta();
+    meta.history = vec![
+        crate::history::Entry {
+            server: "https://w.example.com".into(),
+            resource: "web".into(),
+            action: crate::history::Action::Open,
+            started_at: 1_700_000_000,
+            ended_at: 1_700_000_030,
+            status: crate::history::Status::Completed,
+        },
+        crate::history::Entry {
+            server: "https://werbot.net".into(),
+            resource: "api".into(),
+            action: crate::history::Action::Tunnel,
+            started_at: 1_700_000_100,
+            ended_at: 1_700_000_090,
+            status: crate::history::Status::Error,
+        },
+    ];
+    let state = state_json(meta, Snapshot::new(), vec![]);
+    assert_eq!(
+        state["history"][0],
+        json!({
+            "server": "https://w.example.com",
+            "resource": "web",
+            "action": "open",
+            "startedAt": 1_700_000_000,
+            "endedAt": 1_700_000_030,
+            "status": "completed"
+        })
+    );
+    assert_eq!(state["history"][1]["action"], json!("tunnel"));
+    assert_eq!(state["history"][1]["status"], json!("error"));
+    assert_eq!(state["history"][1]["endedAt"], json!(1_700_000_090));
+}
+
+#[test]
+fn serializes_sessions_with_camel_case_start_time() {
+    let sessions = vec![
+        Session {
+            id: 1,
+            server: "https://w.example.com".into(),
+            resource: "web".into(),
+            action: SessionAction::Open,
+            started_at: 1_700_000_000,
+        },
+        Session {
+            id: 2,
+            server: "https://werbot.net".into(),
+            resource: "api".into(),
+            action: SessionAction::Request,
+            started_at: 1_700_000_060,
+        },
+    ];
+
+    let state = state_json_with_sessions(meta(), Snapshot::new(), vec![], sessions);
+    assert_eq!(
+        state["sessions"][0],
+        json!({
+            "id": 1,
+            "server": "https://w.example.com",
+            "resource": "web",
+            "action": "open",
+            "startedAt": 1_700_000_000
+        })
+    );
+    assert_eq!(state["sessions"][1]["action"], json!("request"));
+    assert_eq!(state["sessions"][1]["startedAt"], json!(1_700_000_060));
 }
 
 #[test]

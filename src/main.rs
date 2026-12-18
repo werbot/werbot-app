@@ -11,6 +11,7 @@ mod config;
 mod detect;
 mod download;
 mod handlers;
+mod history;
 mod icon;
 mod instance;
 mod jobs;
@@ -19,6 +20,7 @@ mod login;
 mod notify;
 mod poll;
 mod release;
+mod sessions;
 mod setup;
 mod state;
 mod term;
@@ -42,6 +44,7 @@ use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconEvent};
 use crate::app::{App, EventSink, UserEvent};
 use crate::detect::DetectPlan;
 use crate::handlers::{apply, handle_ipc, on_setup_changed, on_tray_click, render, start_polling};
+use crate::sessions::Sessions;
 use crate::setup::Setup;
 use crate::tunnels::Tunnels;
 use crate::ui::{Ui, View};
@@ -106,6 +109,12 @@ fn main() {
             let _ = proxy.send_event(UserEvent::Tunnel(event));
         }
     });
+    let sessions = Sessions::new(dir.join("sessions"), {
+        let proxy = proxy.clone();
+        move |event| {
+            let _ = proxy.send_event(UserEvent::Session(event));
+        }
+    });
     let send: EventSink = Arc::new({
         let proxy = proxy.clone();
         move |event| {
@@ -118,6 +127,7 @@ fn main() {
         Setup::detecting(),
         plan,
         tunnels,
+        sessions,
         commands,
         Arc::clone(&send),
         autostart,
@@ -142,14 +152,7 @@ fn main() {
                         return;
                     }
                 }
-                match Ui::new(target, proxy.clone(), app.lightweight()) {
-                    Ok(created) => ui = Some(created),
-                    Err(err) => {
-                        notify::error(&format!("ui: {err}"));
-                        *control_flow = ControlFlow::Exit;
-                        return;
-                    }
-                }
+                ui = Some(Ui::new(proxy.clone(), app.lightweight()));
                 jobs::detect(app.start_detection(), &send);
                 if app.start_update_check(false) {
                     jobs::check_update(&send);
@@ -191,18 +194,30 @@ fn main() {
                 render(&app, ui.as_ref());
             }
             Event::UserEvent(UserEvent::Poll(update)) => {
-                app.poll(update);
-                render(&app, ui.as_ref());
+                if app.poll(update) {
+                    render(&app, ui.as_ref());
+                }
             }
             Event::UserEvent(UserEvent::Tunnel(event)) => {
                 app.tunnel(event);
                 render(&app, ui.as_ref());
             }
+            Event::UserEvent(UserEvent::Session(event)) => {
+                app.session(event);
+                render(&app, ui.as_ref());
+            }
             Event::UserEvent(UserEvent::Login { seq, event }) => {
                 let outcome = app.login_event(seq, event);
                 if let (Some(outcome), Some(ui)) = (outcome, ui.as_mut()) {
-                    let state = app.state();
-                    apply(outcome, View::Main, ui, target, &state, control_flow, &send);
+                    apply(
+                        outcome,
+                        View::Main,
+                        ui,
+                        target,
+                        || app.state(),
+                        control_flow,
+                        &send,
+                    );
                 }
             }
             Event::UserEvent(UserEvent::Done(body)) => app.done(body),

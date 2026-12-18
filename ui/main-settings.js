@@ -15,16 +15,16 @@ const refreshButton = document.getElementById("refresh");
 const werbotPath = document.getElementById("werbot-path");
 const configPath = document.getElementById("config-path");
 const logPath = document.getElementById("log-path");
-const terminalValue = document.getElementById("terminal");
+const terminalSelect = document.getElementById("terminal-select");
 const settingsAppVersion = document.getElementById("settings-app-version");
 const updateStatus = document.getElementById("settings-update-status");
 const updateCheck = document.getElementById("settings-update-check");
 const updateDownload = document.getElementById("settings-update-download");
 const werbotVersion = document.getElementById("werbot-version");
-const defaultServer = document.getElementById("default-server");
 
 const IDLE = {
   theme: false,
+  terminal: false,
   autostart: false,
   poll: false,
   logging: false,
@@ -141,8 +141,6 @@ export function renderSettings() {
   werbotPath.textContent = state.werbot?.path || "";
   configPath.textContent = state.configPath || "";
   logPath.textContent = state.logPath || "Unavailable";
-  terminalValue.textContent = state.terminal || "System default";
-  defaultServer.textContent = state.defaultServer || "";
   renderUpdate();
 
   const theme = state.theme || "system";
@@ -150,6 +148,22 @@ export function renderSettings() {
     radio.checked = radio.value === theme;
     radio.disabled = pending.theme;
   }
+
+  const terminalOptions = state.terminalOptions || [];
+  const terminalOptionsKey = JSON.stringify(terminalOptions);
+  if (terminalSelect.dataset.options !== terminalOptionsKey) {
+    terminalSelect.replaceChildren(
+      ...terminalOptions.map((option) => {
+        const item = document.createElement("option");
+        item.value = option.id;
+        item.textContent = option.label;
+        return item;
+      }),
+    );
+    terminalSelect.dataset.options = terminalOptionsKey;
+  }
+  terminalSelect.value = state.terminal || "default";
+  terminalSelect.disabled = pending.terminal;
 
   autostartInput.checked = Boolean(state.autostart);
   autostartInput.disabled = pending.autostart || !state.autostartAvailable;
@@ -181,6 +195,13 @@ themeGroup.addEventListener("change", (event) => {
   pending.theme = true;
   for (const item of themeRadios) item.disabled = true;
   post({ type: "set_theme", value: radio.value });
+});
+
+terminalSelect.addEventListener("change", () => {
+  if (terminalSelect.disabled) return;
+  pending.terminal = true;
+  terminalSelect.disabled = true;
+  post({ type: "set_terminal", value: terminalSelect.value });
 });
 
 autostartInput.addEventListener("change", () => {

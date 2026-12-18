@@ -5,6 +5,7 @@ use serde_json::Value;
 
 use crate::action::{Action, ResourceAction, resource_actions};
 use crate::poll::Snapshot;
+use crate::sessions::Session;
 use crate::tunnels::Tunnel;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -27,11 +28,13 @@ pub enum Message {
     Action(Action),
     Ready,
     Resize { height: u32 },
+    DragWindow,
+    ToggleMaximize,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Ready {}
+struct Empty {}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -48,11 +51,15 @@ pub fn decode(body: &str) -> Result<Message, BridgeError> {
         .ok_or_else(|| BridgeError::new("message type is missing"))?
         .to_string();
     match tag.as_str() {
-        "ready" => {
+        "ready" | "drag_window" | "toggle_maximize" => {
             value.as_object_mut().expect("object").remove("type");
-            serde_json::from_value::<Ready>(value)
+            serde_json::from_value::<Empty>(value)
                 .map_err(|err| BridgeError::new(err.to_string()))?;
-            Ok(Message::Ready)
+            Ok(match tag.as_str() {
+                "ready" => Message::Ready,
+                "drag_window" => Message::DragWindow,
+                _ => Message::ToggleMaximize,
+            })
         }
         "resize" => {
             value.as_object_mut().expect("object").remove("type");
@@ -82,6 +89,7 @@ pub fn authorize(
     action: Action,
     snap: &Snapshot,
     tunnels: &[Tunnel],
+    sessions: &[Session],
 ) -> Result<Action, BridgeError> {
     match &action {
         Action::OpenTerminal { server, resource } => {
@@ -109,6 +117,11 @@ pub fn authorize(
         Action::StopTunnel { id } => {
             if !tunnels.iter().any(|tunnel| tunnel.id == *id) {
                 return Err(BridgeError::new("unknown tunnel"));
+            }
+        }
+        Action::StopSession { id } => {
+            if !sessions.iter().any(|session| session.id == *id) {
+                return Err(BridgeError::new("unknown session"));
             }
         }
         Action::SetPollSeconds { value } if !(10..=3600).contains(value) => {

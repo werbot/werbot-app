@@ -44,6 +44,10 @@ const ICONS = {
     ],
   ],
   stop: [["rect", { x: 6, y: 6, width: 12, height: 12, rx: 2 }]],
+  terminal: [
+    ["polyline", { points: "4 17 10 11 4 5" }],
+    ["line", { x1: 12, y1: 19, x2: 20, y2: 19 }],
+  ],
   servers: [
     ["rect", { x: 3, y: 4, width: 18, height: 6, rx: 2 }],
     ["rect", { x: 3, y: 14, width: 18, height: 6, rx: 2 }],
@@ -54,6 +58,11 @@ const ICONS = {
     ["circle", { cx: 6, cy: 19, r: 2 }],
     ["circle", { cx: 18, cy: 5, r: 2 }],
     ["path", { d: "M8 19h5a5 5 0 0 0 5-5V7" }],
+  ],
+  history: [
+    ["path", { d: "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" }],
+    ["path", { d: "M3 3v5h5" }],
+    ["path", { d: "M12 7v5l4 2" }],
   ],
   logs: [
     [
@@ -92,6 +101,28 @@ const ICONS = {
   clear: [
     ["line", { x1: 6, y1: 6, x2: 18, y2: 18 }],
     ["line", { x1: 18, y1: 6, x2: 6, y2: 18 }],
+  ],
+  feather: [
+    [
+      "path",
+      {
+        d: "M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z",
+      },
+    ],
+    ["path", { d: "M16 8 2 22" }],
+    ["path", { d: "M17.5 15H9" }],
+  ],
+  "external-link": [
+    ["path", { d: "M15 3h6v6" }],
+    ["path", { d: "M10 14 21 3" }],
+    [
+      "path",
+      { d: "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" },
+    ],
+  ],
+  power: [
+    ["path", { d: "M12 2v10" }],
+    ["path", { d: "M18.36 6.64a9 9 0 1 1-12.73 0" }],
   ],
 };
 

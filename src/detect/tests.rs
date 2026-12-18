@@ -39,7 +39,7 @@ fn executable(dir: &Path, name: &str) -> PathBuf {
 }
 
 fn version() -> Result<String, CliError> {
-    Ok("werbot 1.1.1 (commit x)".to_string())
+    Ok("werbot 1.2.0 (commit x)".to_string())
 }
 
 #[test]
@@ -215,7 +215,7 @@ fn first_valid_candidate_wins_without_probing_later_ones() {
         found,
         Detected {
             path: first,
-            version: "werbot 1.1.1 (commit x)".into(),
+            version: "werbot 1.2.0 (commit x)".into(),
         }
     );
     assert_eq!(probed.len(), 1);
@@ -402,7 +402,7 @@ fn a_probe_that_finishes_after_the_deadline_is_still_accepted() {
         found,
         Detected {
             path,
-            version: "werbot 1.1.1 (commit x)".into(),
+            version: "werbot 1.2.0 (commit x)".into(),
         }
     );
 }

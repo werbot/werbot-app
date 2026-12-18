@@ -316,6 +316,113 @@ fn main_setup_screen_covers_every_phase() {
 }
 
 #[test]
+fn styles_use_cc_switch_v7_tokens() {
+    let theme = std::str::from_utf8(THEME_CSS).unwrap();
+    for needle in [
+        "--bg-app: #ffffff",
+        "--bg-sidebar: #f5f5f7",
+        "--bg-subtle: #efeff2",
+        "--bg-selected: #e4e4ea",
+        "--bg-card: #ffffff",
+        "--border: #e4e4e9",
+        "--border-strong: #cfcfd6",
+        "--text-1: #18181b",
+        "--action-bg: #f97316",
+        "--action-fg: #ffffff",
+        "--action-hover: #ea620a",
+        "--action-text: #c2410c",
+        "--action-soft: #fff1e6",
+        "--ring: #f97316",
+        "--inverse-bg: #18181b",
+        "--control-off: #888890",
+        "--success-soft: #e8f7ee",
+        "--warning-soft: #fef3c7",
+        "--danger-soft: #fee2e2",
+        "--shadow-sm:",
+        "--shadow-md:",
+        "--shadow-lg:",
+        "--radius-control: 6px",
+        "--radius-panel: 10px",
+        "--radius-dialog: 14px",
+        "--h-control: 32px",
+        "--h-control-sm: 28px",
+        "--h-nav-row: 28px",
+    ] {
+        assert!(theme.contains(needle), "theme.css is missing {needle}");
+    }
+    for needle in [
+        ":root[data-theme=\"dark\"]",
+        ":root[data-theme=\"system\"]",
+        "--bg-app: #1c1c1e",
+        "--bg-sidebar: #161618",
+        "--bg-card: #2e2e33",
+        "--action-bg: #ea580c",
+        "--action-text: #fb923c",
+        "--ring: #d77a3c",
+    ] {
+        assert!(theme.contains(needle), "theme.css is missing {needle}");
+    }
+    for legacy in ["--error-soft", "--error-text", "--surface-3"] {
+        assert!(
+            !theme.contains(legacy),
+            "theme.css must not keep legacy token {legacy}"
+        );
+    }
+
+    let base = std::str::from_utf8(BASE_CSS).unwrap();
+    for needle in [
+        "height: var(--h-control)",
+        "border-radius: var(--radius-control)",
+        "scale: 0.96",
+        "background: var(--action-bg)",
+        "background: var(--action-hover)",
+        "background: var(--inverse-bg)",
+    ] {
+        assert!(base.contains(needle), "base.css is missing {needle}");
+    }
+    let components = std::str::from_utf8(COMPONENTS_CSS).unwrap();
+    for needle in [
+        "width: 30px",
+        "height: 18px",
+        "border-radius: var(--radius-panel)",
+    ] {
+        assert!(
+            components.contains(needle),
+            "components.css is missing {needle}"
+        );
+    }
+}
+
+#[test]
+fn menu_items_darken_on_hover() {
+    let main = normalize_newlines(std::str::from_utf8(MAIN_CSS).unwrap());
+    let servers = normalize_newlines(std::str::from_utf8(MAIN_SERVERS_CSS).unwrap());
+    let panel = normalize_newlines(std::str::from_utf8(PANEL_CSS).unwrap());
+    for (name, css, block) in [
+        (
+            "main.css",
+            main,
+            ".nav-item:hover {\n  background: var(--bg-selected);",
+        ),
+        (
+            "main-servers.css",
+            servers,
+            ".menu-item:hover {\n  background: var(--bg-selected);",
+        ),
+        (
+            "panel.css",
+            panel,
+            ".panel-row:hover:not(:disabled) {\n  background: var(--bg-selected);",
+        ),
+    ] {
+        assert!(
+            css.contains(block),
+            "{name} hover must use the darker background"
+        );
+    }
+}
+
+#[test]
 fn main_setup_styles_use_existing_tokens() {
     let css = std::str::from_utf8(MAIN_SETUP_CSS).unwrap();
     for needle in [
@@ -326,9 +433,9 @@ fn main_setup_styles_use_existing_tokens() {
         ".setup-actions",
         ".setup-status-text",
         ".callout",
-        "var(--error-soft)",
-        "var(--error-text)",
-        "var(--surface-3)",
+        "var(--danger-soft)",
+        "var(--danger-text)",
+        "var(--bg-subtle)",
     ] {
         assert!(css.contains(needle), "main-setup.css is missing {needle}");
     }
@@ -756,6 +863,46 @@ fn settings_update_row_covers_every_phase() {
 }
 
 #[test]
+fn settings_terminal_select_uses_detected_options() {
+    let html = std::str::from_utf8(MAIN_HTML).unwrap();
+    let settings = std::str::from_utf8(MAIN_SETTINGS_JS).unwrap();
+    let css = std::str::from_utf8(MAIN_SETTINGS_CSS).unwrap();
+    let readme = include_str!("../../README.md");
+
+    for needle in [r#"id="terminal-select""#, r#"class="terminal-select""#] {
+        assert!(html.contains(needle), "main.html is missing {needle}");
+    }
+    for needle in [
+        r#"getElementById("terminal-select")"#,
+        "state.terminalOptions",
+        "state.terminal",
+        "terminalSelect.dataset.options",
+        "terminalSelect.replaceChildren",
+        r#"document.createElement("option")"#,
+        "terminalSelect.disabled = pending.terminal",
+        "pending.terminal = true",
+        "terminalSelect.disabled = true",
+        r#"post({ type: "set_terminal", value: terminalSelect.value })"#,
+        "pending.terminal",
+    ] {
+        assert!(
+            settings.contains(needle),
+            "main-settings.js is missing {needle}"
+        );
+    }
+    assert!(
+        css.contains(".terminal-select"),
+        "main-settings.css is missing .terminal-select"
+    );
+    let terminal_help = readme
+        .lines()
+        .find(|line| line.contains("`Terminal`"))
+        .expect("README.md must describe the Terminal setting");
+    assert!(terminal_help.contains("Settings"));
+    assert!(terminal_help.contains("iTerm2"));
+}
+
+#[test]
 fn inline_guards_reject_variants() {
     assert!(has_inline_script("<script type=\"module\">x()</script>"));
     assert!(!has_inline_script(
@@ -788,4 +935,468 @@ fn panel_exposes_servers_and_tunnels_tabs() {
     ] {
         assert!(html.contains(needle), "panel.html is missing {needle}");
     }
+}
+
+#[test]
+fn sidebar_puts_logs_before_settings() {
+    let html = std::str::from_utf8(MAIN_HTML).unwrap();
+    let nav = html
+        .split_once(r#"<nav class="nav""#)
+        .and_then(|(_, rest)| rest.split_once("</nav>"))
+        .map(|(nav, _)| nav)
+        .expect("main.html has no nav");
+    assert!(nav.contains(r#"data-page="servers""#));
+    assert!(nav.contains(r#"data-page="tunnels""#));
+    assert!(!nav.contains(r#"data-page="logs""#));
+
+    let footer = html
+        .split_once(r#"<div class="sidebar-footer">"#)
+        .and_then(|(_, rest)| rest.split_once("</div>"))
+        .map(|(footer, _)| footer)
+        .expect("main.html has no sidebar footer");
+    let logs = footer
+        .find(r#"data-page="logs""#)
+        .expect("footer has no Logs");
+    let settings = footer
+        .find(r#"data-page="settings""#)
+        .expect("footer has no Settings");
+    assert!(logs < settings, "Logs must come before Settings");
+}
+
+#[test]
+fn logs_menu_item_hides_when_logging_is_off() {
+    let html = std::str::from_utf8(MAIN_HTML).unwrap();
+    let js = std::str::from_utf8(MAIN_JS).unwrap();
+    assert!(
+        html.contains(r#"id="logs-nav""#),
+        "main.html must identify the Logs menu item"
+    );
+    for needle in [
+        r#"document.getElementById("logs-nav")"#,
+        "logsNav.hidden = !state.logging",
+        r#"if (!state.logging && page === "logs") page = "servers";"#,
+    ] {
+        assert!(js.contains(needle), "main.js is missing {needle}");
+    }
+}
+
+#[test]
+fn sessions_page_lists_local_sessions_with_a_close_button() {
+    let html = std::str::from_utf8(MAIN_HTML).unwrap();
+    let js = std::str::from_utf8(MAIN_JS).unwrap();
+    let view = std::str::from_utf8(MAIN_VIEW_JS).unwrap();
+    let lib = std::str::from_utf8(LIB_JS).unwrap();
+    let css = std::str::from_utf8(MAIN_LISTS_CSS).unwrap();
+    let icons = std::str::from_utf8(ICONS_JS).unwrap();
+    let readme = include_str!("../../README.md");
+
+    let nav = html
+        .split_once(r#"<nav class="nav""#)
+        .and_then(|(_, rest)| rest.split_once("</nav>"))
+        .map(|(nav, _)| nav)
+        .expect("main.html has no nav");
+    let servers = nav.find(r#"data-page="servers""#).expect("servers nav");
+    let sessions = nav.find(r#"data-page="sessions""#).expect("sessions nav");
+    let tunnels = nav.find(r#"data-page="tunnels""#).expect("tunnels nav");
+    assert!(
+        servers < sessions && sessions < tunnels,
+        "Sessions must sit between Servers and Tunnels"
+    );
+    for needle in [
+        r#"id="session-count""#,
+        r#"id="session-list""#,
+        r#"id="sessions-empty""#,
+        r#"id="sessions-subtitle""#,
+        r#"data-icon="terminal""#,
+        "No active sessions",
+        "Open a resource to start a terminal session.",
+    ] {
+        assert!(html.contains(needle), "main.html is missing {needle}");
+    }
+    for needle in [
+        r#"const PAGES = ["servers", "sessions", "tunnels", "history", "logs", "settings"];"#,
+        "sessionRows",
+        "state.sessions",
+        "renderSessions",
+    ] {
+        assert!(js.contains(needle), "main.js is missing {needle}");
+    }
+    for needle in [
+        "sessionRows",
+        "Close session",
+        "stop_session",
+        "serverLabel",
+        "terminal",
+    ] {
+        assert!(view.contains(needle), "main-view.js is missing {needle}");
+    }
+    assert!(
+        lib.contains(r#"case "stop_session":"#),
+        "lib.js must send stop_session actions"
+    );
+    for needle in [".session-list", ".session-row"] {
+        assert!(css.contains(needle), "main-lists.css is missing {needle}");
+    }
+    assert!(
+        icons.contains("terminal:"),
+        "icons.js is missing the terminal icon"
+    );
+    assert!(
+        readme.contains("**Sessions:**") && readme.contains("close button"),
+        "README.md must describe the Sessions page and close button"
+    );
+}
+
+#[test]
+fn history_page_lists_local_actions_with_search_filters_and_clear() {
+    let html = std::str::from_utf8(MAIN_HTML).unwrap();
+    let js = std::str::from_utf8(MAIN_JS).unwrap();
+    let view = std::str::from_utf8(MAIN_VIEW_JS).unwrap();
+    let css = std::str::from_utf8(MAIN_LISTS_CSS).unwrap();
+    let icons = std::str::from_utf8(ICONS_JS).unwrap();
+    let readme = include_str!("../../README.md");
+
+    let nav = html
+        .split_once(r#"<nav class="nav""#)
+        .and_then(|(_, rest)| rest.split_once("</nav>"))
+        .map(|(nav, _)| nav)
+        .expect("main.html has no nav");
+    let tunnels = nav.find(r#"data-page="tunnels""#).expect("tunnels nav");
+    let history = nav.find(r#"data-page="history""#).expect("history nav");
+    assert!(
+        tunnels < history,
+        "History must follow Tunnels in the sidebar"
+    );
+
+    for needle in [
+        r#"data-page="history""#,
+        r#"id="history-list""#,
+        r#"id="history-empty""#,
+        r#"id="history-empty-title""#,
+        r#"id="history-empty-text""#,
+        r#"id="history-subtitle""#,
+        r#"id="history-search""#,
+        r#"id="history-action""#,
+        r#"id="history-status""#,
+        r#"id="history-clear""#,
+        r#"data-action="clear_history""#,
+        r#"data-icon="history""#,
+        "Clear",
+        "No history yet",
+    ] {
+        assert!(html.contains(needle), "main.html is missing {needle}");
+    }
+    for needle in [
+        "historyRows",
+        "renderHistory",
+        "state.history",
+        "clear_history",
+        "history-search",
+        "history-action",
+        "history-status",
+    ] {
+        assert!(js.contains(needle), "main.js is missing {needle}");
+    }
+    for needle in [
+        "historyRows",
+        "historyRow",
+        "history-status",
+        "Start",
+        "End",
+    ] {
+        assert!(view.contains(needle), "main-view.js is missing {needle}");
+    }
+    for needle in [
+        ".history-list",
+        ".history-row",
+        ".history-toolbar",
+        ".history-filter",
+        ".history-status.completed",
+        ".history-action.tunnel",
+    ] {
+        assert!(css.contains(needle), "main-lists.css is missing {needle}");
+    }
+    assert!(
+        icons.contains("history:"),
+        "icons.js is missing the history icon"
+    );
+    assert!(
+        readme.contains("**History:**") && readme.contains("history.json"),
+        "README.md must describe the History page and history.json"
+    );
+}
+
+#[test]
+fn resource_rows_hide_the_gateway() {
+    let view = std::str::from_utf8(MAIN_VIEW_JS).unwrap();
+    assert!(view.contains(r#"class: "resource-name""#));
+    for needle in ["resource-gateway", "resource.gateway"] {
+        assert!(
+            !view.contains(needle),
+            "main-view.js must not show {needle}"
+        );
+    }
+    let css = std::str::from_utf8(MAIN_SERVERS_CSS).unwrap();
+    assert!(
+        !css.contains("resource-gateway"),
+        "main-servers.css must not keep gateway styles"
+    );
+}
+
+#[test]
+fn panel_footer_rows_round_hover_and_match_cc_switch_toggle() {
+    let html = std::str::from_utf8(PANEL_HTML).unwrap();
+    for needle in [
+        r#"class="panel-row panel-switch""#,
+        r#"id="lightweight-toggle""#,
+        r#"role="switch""#,
+        r#"class="panel-switch-track""#,
+        r#"class="panel-switch-thumb""#,
+        r#"data-icon="feather""#,
+        r#"data-icon="external-link""#,
+        r#"data-icon="power""#,
+    ] {
+        assert!(html.contains(needle), "panel.html is missing {needle}");
+    }
+    let css = std::str::from_utf8(PANEL_CSS).unwrap();
+    for needle in [
+        ".panel-row {",
+        "border-radius: 8px;",
+        "width: 32px;",
+        "height: 18px;",
+        "background: var(--switch-off);",
+        "left: 16px;",
+    ] {
+        assert!(css.contains(needle), "panel.css is missing {needle}");
+    }
+    let theme = std::str::from_utf8(THEME_CSS).unwrap();
+    for needle in [
+        "--switch-off: rgba(0, 0, 0, 0.15);",
+        "--switch-off: rgba(255, 255, 255, 0.2);",
+    ] {
+        assert!(theme.contains(needle), "theme.css is missing {needle}");
+    }
+    let icons = std::str::from_utf8(ICONS_JS).unwrap();
+    for needle in ["feather:", "\"external-link\":", "power:"] {
+        assert!(icons.contains(needle), "icons.js is missing {needle}");
+    }
+}
+
+#[test]
+fn panel_tab_indicator_slides() {
+    let html = std::str::from_utf8(PANEL_HTML).unwrap();
+    for needle in ["class=\"tab-thumb\"", "data-active=\"servers\""] {
+        assert!(html.contains(needle), "panel.html is missing {needle}");
+    }
+    let js = std::str::from_utf8(PANEL_JS).unwrap();
+    assert!(
+        js.contains("tabsElement.dataset.active = tab"),
+        "panel.js must update the active tab for the indicator"
+    );
+    let css = std::str::from_utf8(PANEL_CSS).unwrap();
+    for needle in [".tab-thumb", ".tabs[data-active=\"tunnels\"]", "translateX"] {
+        assert!(css.contains(needle), "panel.css is missing {needle}");
+    }
+}
+
+#[test]
+fn connected_resources_disconnect_inline() {
+    let view = std::str::from_utf8(VIEW_JS).unwrap();
+    for needle in [
+        "Disconnect",
+        "btn-disconnect",
+        "stop_tunnel",
+        "resource.connected",
+    ] {
+        assert!(view.contains(needle), "view.js is missing {needle}");
+    }
+    for (name, source) in [
+        ("panel-view.js", PANEL_VIEW_JS),
+        ("main-view.js", MAIN_VIEW_JS),
+    ] {
+        let source = std::str::from_utf8(source).unwrap();
+        assert!(
+            source.contains("actionButtons(resource, server.server, disabled, tunnels)"),
+            "{name} must pass tunnels to actionButtons"
+        );
+    }
+    let main = std::str::from_utf8(MAIN_JS).unwrap();
+    assert!(
+        main.contains("state.tunnels"),
+        "main.js must pass tunnels to serverCards"
+    );
+    let base = std::str::from_utf8(BASE_CSS).unwrap();
+    for needle in [
+        ".btn-disconnect",
+        "var(--danger-soft)",
+        "var(--danger-text)",
+    ] {
+        assert!(base.contains(needle), "base.css is missing {needle}");
+    }
+    let lib = std::str::from_utf8(LIB_JS).unwrap();
+    assert!(
+        lib.contains("case \"stop_tunnel\":"),
+        "lib.js must send stop_tunnel actions"
+    );
+}
+
+#[test]
+fn connect_action_is_labeled_tunnel() {
+    let view = std::str::from_utf8(VIEW_JS).unwrap();
+    assert!(
+        view.contains(r#"connect: "Tunnel""#),
+        "view.js must label the connect action as Tunnel"
+    );
+    assert!(
+        !view.contains(r#"connect: "Connect""#),
+        "view.js must not label the connect action as Connect"
+    );
+}
+
+#[test]
+fn cloud_server_shows_the_saas_label() {
+    let lib = std::str::from_utf8(LIB_JS).unwrap();
+    for needle in [
+        r#"const CLOUD_LABEL = "SaaS werbot";"#,
+        r#"CLOUD_HOSTS.has(host.toLowerCase()) ? CLOUD_LABEL : host"#,
+    ] {
+        assert!(lib.contains(needle), "lib.js is missing {needle}");
+    }
+    let html = std::str::from_utf8(MAIN_HTML).unwrap();
+    assert!(
+        !html.contains("werbot.net"),
+        "main.html must not show the cloud domain"
+    );
+}
+
+#[test]
+fn add_server_menu_offers_cloud_and_custom() {
+    let html = std::str::from_utf8(MAIN_HTML).unwrap();
+    let js = std::str::from_utf8(MAIN_JS).unwrap();
+    let settings_js = std::str::from_utf8(MAIN_SETTINGS_JS).unwrap();
+    let servers_css = std::str::from_utf8(MAIN_SERVERS_CSS).unwrap();
+
+    for needle in [
+        r#"data-menu="header""#,
+        r#"data-menu="empty""#,
+        r#"aria-controls="add-menu-header""#,
+        r#"aria-controls="add-menu-empty""#,
+        r#"aria-haspopup="menu""#,
+        "SaaS werbot",
+        "Custom server",
+    ] {
+        assert!(html.contains(needle), "main.html is missing {needle}");
+    }
+    for needle in [
+        r#"data-action="toggle_add_menu""#,
+        r#"data-action="add_server""#,
+        r#"data-action="add_server_custom""#,
+    ] {
+        assert_eq!(
+            html.matches(needle).count(),
+            2,
+            "main.html must contain {needle} once per Add server button"
+        );
+    }
+    assert!(html.contains(r#"<div class="menu" id="add-menu-header" role="menu" hidden>"#));
+    assert!(html.contains(r#"<div class="menu" id="add-menu-empty" role="menu" hidden>"#));
+
+    for needle in [
+        "setAddMenu",
+        r#"case "add_server":"#,
+        r#"case "add_server_custom":"#,
+    ] {
+        assert!(js.contains(needle), "main.js is missing {needle}");
+    }
+    assert!(servers_css.contains(".add-menu .menu"));
+
+    for (name, source) in [
+        ("main.html", html),
+        ("main.js", js),
+        ("main-settings.js", settings_js),
+    ] {
+        for needle in ["defaultServer", "default_server", "reset_default_server"] {
+            assert!(!source.contains(needle), "{name} still references {needle}");
+        }
+    }
+}
+
+#[test]
+fn main_window_uses_mac_titlebar_overlay_and_drag_regions() {
+    let window = include_str!("../ui/main_window.rs");
+    for needle in [
+        r#"#[cfg(target_os = "macos")]"#,
+        ".with_titlebar_transparent(true)",
+        ".with_title_hidden(true)",
+        ".with_fullsize_content_view(true)",
+        ".with_traffic_light_inset(LogicalPosition::new(14.0, 16.0))",
+    ] {
+        assert!(
+            window.contains(needle),
+            "main_window.rs is missing {needle}"
+        );
+    }
+    assert!(window.contains(".with_title(\"werbot\")"));
+
+    let html = std::str::from_utf8(MAIN_HTML).unwrap();
+    for needle in [
+        r#"class="sidebar-titlebar""#,
+        r#"class="page-header" data-drag-region"#,
+        r#"class="modal-drag-strip""#,
+    ] {
+        assert!(html.contains(needle), "main.html is missing {needle}");
+    }
+    assert_eq!(
+        html.matches(r#"class="page-header" data-drag-region"#)
+            .count(),
+        7,
+        "every page header must be a drag region"
+    );
+    assert!(html.contains("data-no-drag"));
+
+    let js = std::str::from_utf8(MAIN_JS).unwrap();
+    for needle in [
+        "is-mac",
+        "dragRegion",
+        r#"post({ type: "drag_window" })"#,
+        r#"post({ type: "toggle_maximize" })"#,
+    ] {
+        assert!(js.contains(needle), "main.js is missing {needle}");
+    }
+
+    let css = std::str::from_utf8(MAIN_CSS).unwrap();
+    for needle in [
+        ".sidebar-titlebar",
+        ".is-mac .sidebar",
+        ".is-mac .sidebar-titlebar",
+        ".is-mac .sidebar-brand",
+        "-webkit-app-region: drag",
+        "height: 52px",
+        "border-bottom: 1px solid var(--border)",
+    ] {
+        assert!(css.contains(needle), "main.css is missing {needle}");
+    }
+}
+
+#[test]
+fn switching_tabs_and_pages_animates() {
+    let base = std::str::from_utf8(BASE_CSS).unwrap();
+    assert!(
+        base.contains("@keyframes view-enter"),
+        "base.css is missing the view-enter animation"
+    );
+    let panel = std::str::from_utf8(PANEL_CSS).unwrap();
+    assert!(
+        panel.contains(".tab-panel") && panel.contains("animation: view-enter"),
+        "panel.css must animate tab panels"
+    );
+    let main = std::str::from_utf8(MAIN_CSS).unwrap();
+    assert!(
+        main.contains(".page:not([hidden])") && main.contains("animation: view-enter"),
+        "main.css must animate pages"
+    );
+    assert!(
+        base.contains("prefers-reduced-motion"),
+        "base.css must respect reduced motion"
+    );
 }

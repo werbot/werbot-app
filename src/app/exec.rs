@@ -1,6 +1,5 @@
 use super::*;
 use crate::action::{Action, CopyPath};
-use crate::term;
 
 impl App {
     pub(super) fn exec(&mut self, action: Action) -> Outcome {
@@ -9,23 +8,29 @@ impl App {
                 let Some(cli) = self.require_cli() else {
                     return Outcome::State;
                 };
-                self.open_terminal(&cli, &server, &["ssh", &resource]);
-                Outcome::HidePanel
+                self.open_session(&cli, &server, &resource, SessionAction::Open);
+                Outcome::StateAndHidePanel
             }
             Action::RequestAccess { server, resource } => {
                 let Some(cli) = self.require_cli() else {
                     return Outcome::State;
                 };
-                self.open_terminal(&cli, &server, &["request", &resource]);
-                Outcome::HidePanel
+                self.open_session(&cli, &server, &resource, SessionAction::Request);
+                Outcome::StateAndHidePanel
             }
             Action::Connect { server, resource } => {
                 let Some(cli) = self.require_cli() else {
                     return Outcome::State;
                 };
-                if let Err(err) = self.tunnels.start(&cli, &server, &resource) {
-                    crate::log::error(format!("tunnel {resource}: {err}"));
-                    crate::notify::show(&err);
+                let pending =
+                    Self::pending_history(&server, &resource, crate::history::Action::Tunnel);
+                match self.tunnels.start(&cli, &server, &resource) {
+                    Ok(id) => self.start_tunnel_history(id, pending),
+                    Err(err) => {
+                        self.record_history_error(pending);
+                        crate::log::error(format!("tunnel {resource}: {err}"));
+                        crate::notify::show(&err);
+                    }
                 }
                 Outcome::State
             }
@@ -44,6 +49,14 @@ impl App {
             Action::StopTunnel { id } => {
                 crate::log::info(format!("stopping tunnel {id}"));
                 self.tunnels.stop(id);
+                self.finish_tunnel_history(id, crate::history::Status::Stopped);
+                Outcome::State
+            }
+            Action::StopSession { id } => {
+                crate::log::info(format!("stopping session {id}"));
+                if self.sessions.stop(id).is_some() {
+                    self.finish_session_history(id, crate::history::Status::Stopped);
+                }
                 Outcome::State
             }
             Action::CopyServerUrl { server } => self.copy(&server, "Server URL copied"),
@@ -98,7 +111,15 @@ impl App {
                 }
                 Outcome::State
             }
-            Action::AddServer => self.open_login(),
+            Action::ClearHistory => self.clear_history(),
+            Action::AddServer => {
+                let Some(cli) = self.require_cli() else {
+                    return Outcome::State;
+                };
+                self.start_login(&cli, crate::login::CLOUD);
+                Outcome::OpenMain(crate::action::Page::Servers)
+            }
+            Action::AddServerCustom => self.open_login(""),
             Action::DownloadWerbot => self.start_download(),
             Action::CheckAppUpdate => {
                 if self.start_update_check(true) {
@@ -128,7 +149,6 @@ impl App {
                 }
                 Outcome::None
             }
-            Action::ResetDefaultServer => self.reset_default_server(),
             Action::Refresh => {
                 if !self.ready() {
                     return match self.retry_detection() {
@@ -155,6 +175,7 @@ impl App {
             }
             Action::SetPollSeconds { value } => self.set_poll_seconds(value),
             Action::SetTheme { value } => self.set_theme(value),
+            Action::SetTerminal { value } => self.set_terminal(&value),
             Action::OpenMain { page } => {
                 self.leave_lightweight();
                 Outcome::OpenMain(page)
@@ -177,9 +198,27 @@ impl App {
         }
     }
 
-    fn open_terminal(&self, cli: &Cli, server: &str, args: &[&str]) {
-        if let Err(err) = term::open(self.cfg.terminal.as_deref(), cli.path(), Some(server), args) {
-            crate::notify::error(&err);
+    fn open_session(&mut self, cli: &Cli, server: &str, resource: &str, action: SessionAction) {
+        let history_action = match action {
+            SessionAction::Open => crate::history::Action::Open,
+            SessionAction::Request => crate::history::Action::Request,
+        };
+        let pending = Self::pending_history(server, resource, history_action);
+        match self
+            .sessions
+            .start(self.cfg.terminal.as_deref(), cli, server, resource, action)
+        {
+            Ok(id) => {
+                self.start_session_history(id, pending);
+                crate::log::info(format!(
+                    "session {id} started: {} {resource}",
+                    action.as_str()
+                ));
+            }
+            Err(err) => {
+                self.record_history_error(pending);
+                crate::notify::error(&err);
+            }
         }
     }
 

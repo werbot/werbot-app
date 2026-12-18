@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
-pub const MIN_WERBOT: (u32, u32, u32) = (1, 1, 1);
+pub const MIN_WERBOT: (u32, u32, u32) = (1, 2, 0);
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(60);
 // `status --all` bounds each server to 15 s, so the total grows with the
@@ -14,10 +14,15 @@ const CALL_TIMEOUT: Duration = Duration::from_secs(60);
 const STATUS_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 const AUTH_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 const WAIT_STEP: Duration = Duration::from_millis(25);
+const WAIT_MAX: Duration = Duration::from_millis(250);
 // A script being rewritten can be briefly busy; another thread's fork may
 // also inherit the write handle, so retry instead of surfacing ETXTBSY.
 const BUSY_RETRIES: u32 = 20;
 const BUSY_STEP: Duration = Duration::from_millis(10);
+
+pub(crate) fn next_wait(step: Duration, max: Duration) -> Duration {
+    step.saturating_mul(2).min(max)
+}
 
 #[derive(Deserialize, Clone, Debug, PartialEq)]
 pub struct Profile {
@@ -205,16 +210,21 @@ impl Cli {
         let stdout = child.stdout.take().map(read_all);
         let stderr = child.stderr.take().map(read_all);
         let deadline = Instant::now() + timeout;
+        let mut step = WAIT_STEP;
         let status = loop {
             match child.try_wait() {
                 Ok(Some(status)) => break status,
-                Ok(None) if Instant::now() >= deadline => {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    // Do not join the readers: a grandchild may hold the pipes open.
-                    return Err(CliError::Failed("timed out".to_string()));
+                Ok(None) => {
+                    let now = Instant::now();
+                    if now >= deadline {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        // Do not join the readers: a grandchild may hold the pipes open.
+                        return Err(CliError::Failed("timed out".to_string()));
+                    }
+                    std::thread::sleep(step.min(deadline - now));
+                    step = next_wait(step, WAIT_MAX);
                 }
-                Ok(None) => std::thread::sleep(WAIT_STEP),
                 Err(err) => {
                     let _ = child.kill();
                     let _ = child.wait();

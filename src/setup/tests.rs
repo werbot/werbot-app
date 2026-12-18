@@ -5,7 +5,7 @@ use super::*;
 fn detected() -> Detected {
     Detected {
         path: PathBuf::from("/opt/werbot"),
-        version: "werbot 1.1.1 (commit x)".into(),
+        version: "werbot 1.2.0 (commit x)".into(),
     }
 }
 
@@ -24,7 +24,7 @@ fn view_reports_the_detected_cli() {
         WerbotView {
             state: Phase::Ready,
             path: Some("/opt/werbot".into()),
-            version: Some("werbot 1.1.1 (commit x)".into()),
+            version: Some("werbot 1.2.0 (commit x)".into()),
             message: None,
         }
     );
@@ -62,7 +62,7 @@ fn set_detection_ok_makes_it_ready() {
         WerbotView {
             state: Phase::Ready,
             path: Some("/opt/werbot".into()),
-            version: Some("werbot 1.1.1 (commit x)".into()),
+            version: Some("werbot 1.2.0 (commit x)".into()),
             message: None,
         }
     );
@@ -230,7 +230,7 @@ fn finish_download_ok_becomes_ready() {
         WerbotView {
             state: Phase::Ready,
             path: Some("/opt/werbot".into()),
-            version: Some("werbot 1.1.1 (commit x)".into()),
+            version: Some("werbot 1.2.0 (commit x)".into()),
             message: None,
         }
     );

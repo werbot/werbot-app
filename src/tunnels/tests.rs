@@ -1,11 +1,53 @@
+use std::collections::HashSet;
 #[cfg(unix)]
 use std::path::PathBuf;
 #[cfg(unix)]
 use std::sync::mpsc::{Receiver, channel};
 #[cfg(unix)]
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::*;
+
+#[test]
+fn pick_port_maps_values_into_the_configured_range() {
+    let used = HashSet::from([PORT_MIN]);
+    let mut values = [0_u32, 1, 2].into_iter();
+    let port = pick_port(
+        &used,
+        || Ok(values.next().unwrap()),
+        |port| port != PORT_MIN + 1,
+    )
+    .unwrap();
+    assert_eq!(port, PORT_MIN + 2);
+
+    let mut values = [899_u32].into_iter();
+    let port = pick_port(&HashSet::new(), || Ok(values.next().unwrap()), |_| true).unwrap();
+    assert_eq!(port, PORT_MAX);
+}
+
+#[test]
+fn pick_port_skips_out_of_range_random_values() {
+    let mut values = [u32::MAX, 0].into_iter();
+    let port = pick_port(&HashSet::new(), || Ok(values.next().unwrap()), |_| true).unwrap();
+    assert_eq!(port, PORT_MIN);
+}
+
+#[test]
+fn pick_port_fails_when_all_ports_are_used() {
+    let used: HashSet<u16> = (PORT_MIN..=PORT_MAX).collect();
+    let err = pick_port(&used, || Ok(0), |_| true).unwrap_err();
+    assert!(
+        err.contains("no free local port"),
+        "unexpected error: {err}"
+    );
+}
+
+#[test]
+fn local_port_available_rejects_a_bound_port() {
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    assert!(!local_port_available(port));
+}
 
 #[test]
 fn parse_ready_tcp() {
@@ -56,6 +98,59 @@ fn recv(events: &Receiver<TunnelEvent>) -> TunnelEvent {
 #[cfg(unix)]
 fn cli(name: &str, body: &str) -> Cli {
     Cli::new(script(name, body))
+}
+
+#[cfg(unix)]
+fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !done() {
+        assert!(Instant::now() < deadline, "timed out waiting for {what}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn starts_tunnels_on_random_ports_in_range() {
+    let log = std::env::temp_dir().join(format!(
+        "werbot-tray-tunnel-ports-{}.log",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_file(&log);
+    let cli = cli(
+        "ports",
+        &format!(
+            "#!/bin/sh\necho \"$2\" >> '{}'\ntrap 'exit 0' INT\nwhile true; do sleep 0.1; done\n",
+            log.display()
+        ),
+    );
+    let (sender, _events) = channel();
+    let mut tunnels = Tunnels::new(move |event| sender.send(event).unwrap());
+
+    tunnels.start(&cli, "https://a.example.com", "pg").unwrap();
+    tunnels.start(&cli, "https://b.example.com", "web").unwrap();
+    wait_until("cli args", || {
+        std::fs::read_to_string(&log).is_ok_and(|text| text.lines().count() == 2)
+    });
+    let text = std::fs::read_to_string(&log).unwrap();
+    let mut ports = Vec::new();
+    let mut resources = Vec::new();
+    for line in text.lines() {
+        let (port, resource) = line.split_once(':').expect("local_port:resource target");
+        let port: u16 = port.parse().expect("numeric local port");
+        assert!(
+            (PORT_MIN..=PORT_MAX).contains(&port),
+            "port out of range: {port}"
+        );
+        ports.push(port);
+        resources.push(resource.to_string());
+    }
+    tunnels.stop_all();
+    let _ = std::fs::remove_file(&log);
+
+    resources.sort();
+    assert_eq!(resources, ["pg", "web"]);
+    assert_ne!(ports[0], ports[1]);
 }
 
 #[cfg(unix)]

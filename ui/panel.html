@@ -61,7 +61,14 @@
         </div>
       </div>
 
-      <div class="tabs" id="tabs" role="tablist" aria-label="Quick access">
+      <div
+        class="tabs"
+        id="tabs"
+        role="tablist"
+        aria-label="Quick access"
+        data-active="servers"
+      >
+        <span class="tab-thumb" aria-hidden="true"></span>
         <button
           type="button"
           class="tab"
@@ -148,11 +155,10 @@
         </section>
       </div>
 
-      <div class="panel-switch">
-        <span class="panel-switch-label">Lightweight mode</span>
+      <footer class="panel-footer">
         <button
           type="button"
-          class="switch"
+          class="panel-row panel-switch"
           id="lightweight-toggle"
           role="switch"
           aria-checked="false"
@@ -160,24 +166,39 @@
           title="Close the main window and unload the tray panel; polling and tunnels continue"
           data-action="set_lightweight"
         >
-          <span class="switch-thumb"></span>
+          <span class="panel-row-icon" aria-hidden="true">
+            <span data-icon="feather"></span>
+          </span>
+          <span class="panel-row-label">Lightweight mode</span>
+          <span class="panel-switch-track" aria-hidden="true">
+            <span class="panel-switch-thumb"></span>
+          </span>
         </button>
-      </div>
-
-      <footer class="panel-footer">
-        <span class="spacer"></span>
-        <button
-          type="button"
-          class="btn btn-ghost"
-          data-action="open_main"
-          data-page="servers"
-          data-nav
-        >
-          Open werbot
-        </button>
-        <button type="button" class="btn btn-ghost" data-action="quit" data-nav>
-          Quit
-        </button>
+        <div class="panel-footer-actions">
+          <button
+            type="button"
+            class="panel-row"
+            data-action="open_main"
+            data-page="servers"
+            data-nav
+          >
+            <span class="panel-row-icon" aria-hidden="true">
+              <span data-icon="external-link"></span>
+            </span>
+            <span class="panel-row-label">Open werbot</span>
+          </button>
+          <button
+            type="button"
+            class="panel-row"
+            data-action="quit"
+            data-nav
+          >
+            <span class="panel-row-icon" aria-hidden="true">
+              <span data-icon="power"></span>
+            </span>
+            <span class="panel-row-label">Quit</span>
+          </button>
+        </div>
       </footer>
 
       <div class="toast" id="toast" role="status" aria-live="polite"></div>
