@@ -235,6 +235,23 @@ fn panel_measures_its_content_without_a_viewport_cap() {
 }
 
 #[test]
+fn panel_compact_height_keeps_lightweight_switch_visible() {
+    let css = normalize_newlines(std::str::from_utf8(PANEL_CSS).unwrap());
+    let compact = css
+        .split_once("@media (max-height: 280px)")
+        .map(|(_, rest)| rest)
+        .expect("panel.css has no compact height layout");
+    let hides_switch = compact
+        .match_indices(".panel-switch")
+        .filter_map(|(index, _)| compact[index..].split_once('}').map(|(rule, _)| rule))
+        .any(|rule| rule.contains("display: none"));
+    assert!(
+        !hides_switch,
+        "compact panel layout must keep the lightweight switch visible"
+    );
+}
+
+#[test]
 fn brand_is_lowercase_and_the_version_lives_in_settings() {
     for (name, text) in [
         ("ui/main.html", std::str::from_utf8(MAIN_HTML).unwrap()),
