@@ -42,6 +42,7 @@ fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
     }
 }
 
+#[cfg(unix)]
 fn session_stem(root: &Path) -> String {
     let mut markers = std::fs::read_dir(root)
         .unwrap()
