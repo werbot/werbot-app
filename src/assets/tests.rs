@@ -834,6 +834,46 @@ fn settings_update_row_covers_every_phase() {
 }
 
 #[test]
+fn settings_terminal_select_uses_detected_options() {
+    let html = std::str::from_utf8(MAIN_HTML).unwrap();
+    let settings = std::str::from_utf8(MAIN_SETTINGS_JS).unwrap();
+    let css = std::str::from_utf8(MAIN_SETTINGS_CSS).unwrap();
+    let readme = include_str!("../../README.md");
+
+    for needle in [r#"id="terminal-select""#, r#"class="terminal-select""#] {
+        assert!(html.contains(needle), "main.html is missing {needle}");
+    }
+    for needle in [
+        r#"getElementById("terminal-select")"#,
+        "state.terminalOptions",
+        "state.terminal",
+        "terminalSelect.dataset.options",
+        "terminalSelect.replaceChildren",
+        r#"document.createElement("option")"#,
+        "terminalSelect.disabled = pending.terminal",
+        "pending.terminal = true",
+        "terminalSelect.disabled = true",
+        r#"post({ type: "set_terminal", value: terminalSelect.value })"#,
+        "pending.terminal",
+    ] {
+        assert!(
+            settings.contains(needle),
+            "main-settings.js is missing {needle}"
+        );
+    }
+    assert!(
+        css.contains(".terminal-select"),
+        "main-settings.css is missing .terminal-select"
+    );
+    let terminal_help = readme
+        .lines()
+        .find(|line| line.contains("`Terminal`"))
+        .expect("README.md must describe the Terminal setting");
+    assert!(terminal_help.contains("Settings"));
+    assert!(terminal_help.contains("iTerm2"));
+}
+
+#[test]
 fn inline_guards_reject_variants() {
     assert!(has_inline_script("<script type=\"module\">x()</script>"));
     assert!(!has_inline_script(

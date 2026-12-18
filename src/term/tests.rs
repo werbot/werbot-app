@@ -208,6 +208,9 @@ fn choices_on_linux_and_windows_use_detected_commands() {
     );
     let ids: Vec<&str> = list.iter().map(|choice| choice.id.as_str()).collect();
     assert_eq!(ids, vec!["default", "alacritty", "xterm"]);
+    let list = choices(Os::Linux, Some("xterm"), |cmd| cmd == "xterm", |_| false);
+    let ids: Vec<&str> = list.iter().map(|choice| choice.id.as_str()).collect();
+    assert_eq!(ids, vec!["default", "xterm"]);
     let list = choices(Os::Linux, Some(""), |_| false, |_| false);
     assert_eq!(list.len(), 1);
     assert_eq!(list[0].id, "default");
@@ -237,6 +240,25 @@ fn selected_id_matches_prefix_or_custom() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn executable_check_rejects_non_executable_files() {
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = std::env::temp_dir().join(format!("werbot-tray-term-exec-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("kitty");
+    fs::write(&file, b"#!/bin/sh\n").unwrap();
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).unwrap();
+    assert!(!crate::detect::is_executable(&file));
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(crate::detect::is_executable(&file));
+    assert!(!crate::detect::is_executable(&dir));
+    let _ = fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn argv_mac_iterm_uses_applescript() {
     let argv = argv(
@@ -253,9 +275,26 @@ fn argv_mac_iterm_uses_applescript() {
     for needle in [
         "tell application \"iTerm\"",
         "activate",
-        "create window with default profile",
+        "set newWindow to (create window with default profile)",
+        "tell current session of newWindow",
         "write text \"'/opt/w bin/werbot'\"",
     ] {
         assert!(argv[2].contains(needle), "missing {needle:?}: {}", argv[2]);
     }
+    assert!(!argv[2].contains("current window"), "{}", argv[2]);
+}
+
+#[test]
+fn argv_mac_iterm_quotes_path_server_and_args() {
+    let argv = argv(
+        Os::Mac,
+        &["iterm2".to_string()],
+        Path::new("/opt/w's \"bin\"\\werbot"),
+        Some("https://w.example.com"),
+        &["ssh", "pg"],
+    )
+    .unwrap();
+    let script = &argv[2];
+    let expected = "write text \"env WERBOT_SERVER='https://w.example.com' '/opt/w'\\\\''s \\\"bin\\\"\\\\werbot' ssh pg\"";
+    assert!(script.contains(expected), "missing {expected:?}: {script}");
 }

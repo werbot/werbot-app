@@ -239,6 +239,8 @@ fn terminal_save_failure_keeps_old_choice() {
         "terminal-save-failure",
         vec!["custom-terminal".into(), "-e".into()],
     );
+    config::save(&dir, &app.cfg).unwrap();
+    let before = std::fs::read_to_string(dir.join("config.json")).unwrap();
     std::fs::create_dir_all(dir.join("config.json.tmp")).unwrap();
     assert_eq!(
         app.dispatch(Action::SetTerminal {
@@ -248,6 +250,10 @@ fn terminal_save_failure_keeps_old_choice() {
         Outcome::State
     );
     assert_eq!(app.state().terminal, "custom");
+    assert_eq!(
+        std::fs::read_to_string(dir.join("config.json")).unwrap(),
+        before
+    );
 }
 
 #[test]

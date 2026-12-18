@@ -83,6 +83,22 @@
   line-height: 18px;
 }
 
+.terminal-select {
+  justify-self: start;
+  min-width: 180px;
+  max-width: 320px;
+  height: var(--h-control);
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--bg-card);
+  color: var(--text-1);
+}
+
+.terminal-select:disabled {
+  opacity: 0.45;
+}
+
 /* Segmented control: 36px track, 3px inset, 7px thumb. */
 .segmented {
   position: relative;

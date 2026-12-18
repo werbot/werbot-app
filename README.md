@@ -15,7 +15,7 @@ A tray app for macOS, Windows and Linux that wraps the `werbot` CLI, so you can 
 - **Tray panel (macOS and Windows):** servers and tunnels one click away, with search.
 - **Server management:** sign in to werbot Cloud or a self-hosted server, re-login, log out and copy the server URL.
 - **CLI setup:** detects an installed `werbot`, or downloads the latest release and verifies its SHA-256.
-- **Settings:** system, light or dark theme, poll interval, start at login, logging, lightweight mode, and the local paths.
+- **Settings:** system, light or dark theme, terminal for `Open` and `Request`, poll interval, start at login, logging, lightweight mode, and the local paths.
 - **Logs:** a recent activity journal that you can copy or clear.
 - **Updates:** checks for a newer app release and downloads a checksum-verified installer.
 
@@ -69,6 +69,8 @@ On Linux, clicking the tray icon opens the main window directly; press Ctrl+Q to
 
 The `Sessions` page sits between `Servers` and `Tunnels` in the sidebar. It lists terminal sessions started from this tray run with `Open` or `Request`, showing the resource, server, action and start time; the close button stops the session. Terminals opened outside the tray are not tracked.
 
+The terminal for new `Open` and `Request` sessions is chosen in Settings under `Terminal` from the installed terminals: macOS lists Terminal.app and `iTerm2` when installed plus `kitty`, `Alacritty` and `WezTerm` when in `PATH`; Linux and Windows list their detected terminals, and a manual prefix appears as `Custom`. Running sessions keep the terminal they started with.
+
 Closing the main window hides it to the tray. Quit from the panel footer, with Cmd+Q on macOS, Ctrl+Q on Windows and Linux, or from the macOS app menu. Quitting stops every tunnel; terminal sessions stay open.
 
 ## Updates
@@ -117,7 +119,7 @@ All fields are optional:
 ```
 
 - `werbot_path`: optional absolute path to the `werbot` binary. When set, it is tried first. When unset, the app detects the CLI in this order: next to the tray executable, every `PATH` directory, the usual platform install locations, and the app's config directory. Downloading the CLI records its path here.
-- `terminal`: terminal command prefix for `Open` and `Request`. Defaults: Terminal.app on macOS; `cmd.exe`, inside `wt.exe` when installed, on Windows; `$TERMINAL` or the first installed of `x-terminal-emulator`, `gnome-terminal`, `konsole` and `xterm` on Linux.
+- `terminal`: terminal command prefix for `Open` and `Request` (or `["iterm2"]` on macOS); change it in Settings under `Terminal`. Defaults: Terminal.app on macOS; `cmd.exe`, inside `wt.exe` when installed, on Windows; `$TERMINAL` or the first installed of `x-terminal-emulator`, `gnome-terminal`, `konsole` and `xterm` on Linux. A manual prefix is kept as `Custom` in Settings.
 - `poll_seconds`: polling interval in seconds, from 10 to 3600. Defaults to 60.
 - `theme`: `system`, `light` or `dark`. Defaults to `system`.
 - `lightweight`: closes the main window and drops the tray panel WebView when the panel closes; polling continues. Opening the main window disables it. Toggle it from the panel or Settings. Defaults to `false`.
@@ -125,7 +127,7 @@ All fields are optional:
 
 Older config files may still contain `default_server`; it is ignored and dropped on the next save.
 
-Theme, poll interval, autostart, logging and lightweight mode can also be changed in the main window Settings page. Changes to theme, autostart, logging and lightweight mode apply immediately; the poll interval applies when saved. The server is chosen in the Add server menu each time a server is added.
+Theme, terminal, poll interval, autostart, logging and lightweight mode can also be changed in the main window Settings page. Changes to theme, autostart, logging, lightweight mode and terminal apply immediately (terminal changes affect new sessions only); the poll interval applies when saved. The server is chosen in the Add server menu each time a server is added.
 
 ## Build
 

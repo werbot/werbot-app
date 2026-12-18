@@ -269,7 +269,7 @@ pub fn argv(
     match os {
         Os::Mac if prefix.len() == 1 && prefix[0] == "iterm2" => {
             let script = format!(
-                "tell application \"iTerm\"\n  activate\n  create window with default profile\n  tell current session of current window\n    write text {}\n  end tell\nend tell",
+                "tell application \"iTerm\"\n  activate\n  set newWindow to (create window with default profile)\n  tell current session of newWindow\n    write text {}\n  end tell\nend tell",
                 applescript_quote(&mac_command(Path::new(&*werbot), server, args))
             );
             Some(vec!["osascript".to_string(), "-e".to_string(), script])
@@ -336,8 +336,9 @@ pub fn open(
 }
 
 fn command_exists(command: &str) -> bool {
-    std::env::var_os("PATH")
-        .is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join(command).is_file()))
+    std::env::var_os("PATH").is_some_and(|path| {
+        std::env::split_paths(&path).any(|dir| crate::detect::is_executable(&dir.join(command)))
+    })
 }
 
 #[cfg(not(windows))]
