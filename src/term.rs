@@ -209,7 +209,10 @@ pub enum TerminalLaunch {
     Default,
     Prefix(Vec<String>),
     Iterm2,
-    MacScript { bundle_id: String },
+    #[cfg(target_os = "macos")]
+    MacScript {
+        bundle_id: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -225,6 +228,7 @@ impl TerminalChoice {
             TerminalLaunch::Default => None,
             TerminalLaunch::Prefix(prefix) => Some(prefix.clone()),
             TerminalLaunch::Iterm2 => Some(vec!["iterm2".to_string()]),
+            #[cfg(target_os = "macos")]
             TerminalLaunch::MacScript { bundle_id } => Some(vec![format!("mac:{bundle_id}")]),
         }
     }
@@ -371,13 +375,24 @@ fn linux_choices(
 }
 
 pub fn available_terminals() -> Vec<TerminalChoice> {
-    let mut list = choices(
+    let list = choices(
         OS,
         std::env::var("TERMINAL").ok().as_deref(),
         find_command,
         mac_app_lookup,
     );
     #[cfg(target_os = "macos")]
+    {
+        with_discovered(list)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        list
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn with_discovered(mut list: Vec<TerminalChoice>) -> Vec<TerminalChoice> {
     for choice in mac::discovered() {
         let exists = list
             .iter()
