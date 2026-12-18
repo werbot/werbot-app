@@ -1,10 +1,15 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader};
+use std::net::{TcpListener, UdpSocket};
 use std::process::{Child, Stdio};
 use std::sync::Arc;
 
 use crate::cli::Cli;
 use crate::term;
+
+const PORT_MIN: u16 = 46100;
+const PORT_MAX: u16 = 46999;
+const PORT_ATTEMPTS: usize = 64;
 
 pub fn parse_ready(line: &str) -> Option<(String, String)> {
     let (resource, rest) = line.trim().split_once(" → ")?;
@@ -37,6 +42,7 @@ struct Entry {
     tunnel: Tunnel,
     child: Child,
     stopping: bool,
+    port: u16,
 }
 
 pub struct Tunnels {
@@ -68,7 +74,10 @@ impl Tunnels {
         {
             return Err(format!("tunnel {resource} is already running"));
         }
-        let mut command = cli.command(Some(server), &["connect", resource]);
+        let used: HashSet<u16> = self.tunnels.values().map(|entry| entry.port).collect();
+        let port = pick_port(&used, random_port, local_port_available)?;
+        let target = format!("{port}:{resource}");
+        let mut command = cli.command(Some(server), &["connect", &target]);
         command.stdout(Stdio::piped()).stderr(Stdio::piped());
         let mut child = command.spawn().map_err(|err| err.to_string())?;
         let stdout = child.stdout.take();
@@ -86,6 +95,7 @@ impl Tunnels {
                 },
                 child,
                 stopping: false,
+                port,
             },
         );
 
@@ -167,6 +177,37 @@ impl Tunnels {
         tunnels.sort_by_key(|tunnel| tunnel.id);
         tunnels
     }
+}
+
+fn random_port() -> Result<u32, String> {
+    getrandom::u32().map_err(|err| format!("random port: {err}"))
+}
+
+fn pick_port(
+    used: &HashSet<u16>,
+    mut random: impl FnMut() -> Result<u32, String>,
+    mut available: impl FnMut(u16) -> bool,
+) -> Result<u16, String> {
+    let span = u64::from(PORT_MAX - PORT_MIN) + 1;
+    let zone = (u64::from(u32::MAX) + 1) / span * span;
+    for _ in 0..PORT_ATTEMPTS {
+        let value = u64::from(random()?);
+        if value >= zone {
+            continue;
+        }
+        let port = PORT_MIN + (value % span) as u16;
+        if used.contains(&port) || !available(port) {
+            continue;
+        }
+        return Ok(port);
+    }
+    Err(format!("no free local port in {PORT_MIN}-{PORT_MAX}"))
+}
+
+fn local_port_available(port: u16) -> bool {
+    let tcp = TcpListener::bind(("127.0.0.1", port));
+    let udp = UdpSocket::bind(("127.0.0.1", port));
+    tcp.is_ok() && udp.is_ok()
 }
 
 #[cfg(test)]
