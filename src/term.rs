@@ -1,3 +1,5 @@
+#[cfg(any(windows, test))]
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -75,30 +77,132 @@ pub fn detect(os: Os, env_terminal: Option<&str>, exists: impl Fn(&str) -> bool)
     match os {
         Os::Mac => Vec::new(),
         Os::Windows => {
-            if exists("wt.exe") {
-                vec!["wt.exe".to_string()]
-            } else {
-                Vec::new()
+            for spec in WINDOWS_TERMINALS {
+                if exists(spec.command) {
+                    return prefix_for(spec.command, spec.args);
+                }
             }
+            Vec::new()
         }
         Os::Linux => {
             if let Some(terminal) = env_terminal.filter(|terminal| !terminal.is_empty()) {
+                if let Some(spec) = linux_spec(terminal) {
+                    return prefix_for(terminal, spec.args);
+                }
                 return vec![terminal.to_string(), "-e".to_string()];
             }
-            for (command, flag) in [
-                ("x-terminal-emulator", "-e"),
-                ("gnome-terminal", "--"),
-                ("konsole", "-e"),
-                ("xterm", "-e"),
-            ] {
-                if exists(command) {
-                    return vec![command.to_string(), flag.to_string()];
+            for spec in LINUX_TERMINALS {
+                if exists(spec.command) {
+                    return prefix_for(spec.command, spec.args);
                 }
             }
             Vec::new()
         }
     }
 }
+
+struct TerminalSpec {
+    id: &'static str,
+    label: &'static str,
+    command: &'static str,
+    args: &'static [&'static str],
+}
+
+const LINUX_TERMINALS: &[TerminalSpec] = &[
+    TerminalSpec {
+        id: "x-terminal-emulator",
+        label: "x-terminal-emulator",
+        command: "x-terminal-emulator",
+        args: &["-e"],
+    },
+    TerminalSpec {
+        id: "gnome-terminal",
+        label: "GNOME Terminal",
+        command: "gnome-terminal",
+        args: &["--"],
+    },
+    TerminalSpec {
+        id: "konsole",
+        label: "Konsole",
+        command: "konsole",
+        args: &["-e"],
+    },
+    TerminalSpec {
+        id: "xterm",
+        label: "XTerm",
+        command: "xterm",
+        args: &["-e"],
+    },
+    TerminalSpec {
+        id: "kitty",
+        label: "kitty",
+        command: "kitty",
+        args: &[],
+    },
+    TerminalSpec {
+        id: "alacritty",
+        label: "Alacritty",
+        command: "alacritty",
+        args: &["-e"],
+    },
+    TerminalSpec {
+        id: "wezterm",
+        label: "WezTerm",
+        command: "wezterm",
+        args: &["start", "--"],
+    },
+    TerminalSpec {
+        id: "foot",
+        label: "foot",
+        command: "foot",
+        args: &["--"],
+    },
+    TerminalSpec {
+        id: "ghostty",
+        label: "Ghostty",
+        command: "ghostty",
+        args: &["-e"],
+    },
+    TerminalSpec {
+        id: "xfce4-terminal",
+        label: "Xfce Terminal",
+        command: "xfce4-terminal",
+        args: &["-x"],
+    },
+    TerminalSpec {
+        id: "terminator",
+        label: "Terminator",
+        command: "terminator",
+        args: &["-x"],
+    },
+];
+
+const WINDOWS_TERMINALS: &[TerminalSpec] = &[
+    TerminalSpec {
+        id: "windows-terminal",
+        label: "Windows Terminal",
+        command: "wt.exe",
+        args: &[],
+    },
+    TerminalSpec {
+        id: "alacritty",
+        label: "Alacritty",
+        command: "alacritty.exe",
+        args: &["-e"],
+    },
+    TerminalSpec {
+        id: "wezterm",
+        label: "WezTerm",
+        command: "wezterm.exe",
+        args: &["start", "--"],
+    },
+    TerminalSpec {
+        id: "mintty",
+        label: "Mintty",
+        command: "mintty.exe",
+        args: &["-h", "always", "-e"],
+    },
+];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TerminalLaunch {
@@ -126,106 +230,152 @@ impl TerminalChoice {
     }
 }
 
-fn prefixed(id: &str, label: &str, prefix: &[&str]) -> TerminalChoice {
+fn prefix_for(program: &str, args: &[&str]) -> Vec<String> {
+    let mut prefix = vec![program.to_string()];
+    prefix.extend(args.iter().map(|arg| arg.to_string()));
+    prefix
+}
+
+fn prefixed(id: &str, label: &str, prefix: Vec<String>) -> TerminalChoice {
     TerminalChoice {
         id: id.to_string(),
         label: label.to_string(),
-        launch: TerminalLaunch::Prefix(prefix.iter().map(|arg| arg.to_string()).collect()),
+        launch: TerminalLaunch::Prefix(prefix),
     }
+}
+
+fn command_basename(command: &str) -> &str {
+    let name = command.rsplit(['/', '\\']).next().unwrap_or(command);
+    if name.is_empty() { command } else { name }
+}
+
+fn linux_spec(command: &str) -> Option<&'static TerminalSpec> {
+    let name = command_basename(command);
+    LINUX_TERMINALS.iter().find(|spec| spec.command == name)
 }
 
 pub fn choices(
     os: Os,
     env_terminal: Option<&str>,
-    command_exists: impl Fn(&str) -> bool,
-    app_exists: impl Fn(&str) -> bool,
+    find_command: impl Fn(&str) -> Option<String>,
+    find_app: impl Fn(&str) -> Option<String>,
 ) -> Vec<TerminalChoice> {
     match os {
-        Os::Mac => {
-            let mut list = vec![TerminalChoice {
-                id: "default".to_string(),
-                label: "Terminal".to_string(),
-                launch: TerminalLaunch::Default,
-            }];
-            if app_exists("iTerm") {
-                list.push(TerminalChoice {
-                    id: "iterm2".to_string(),
-                    label: "iTerm2".to_string(),
-                    launch: TerminalLaunch::Iterm2,
-                });
-            }
-            for (id, label, command, prefix) in [
-                ("kitty", "kitty", "kitty", &["kitty"][..]),
-                (
-                    "alacritty",
-                    "Alacritty",
-                    "alacritty",
-                    &["alacritty", "-e"][..],
-                ),
-                (
-                    "wezterm",
-                    "WezTerm",
-                    "wezterm",
-                    &["wezterm", "start", "--"][..],
-                ),
-            ] {
-                if command_exists(command) {
-                    list.push(prefixed(id, label, prefix));
-                }
-            }
-            list
-        }
-        Os::Windows => {
-            let mut list = vec![TerminalChoice {
-                id: "default".to_string(),
-                label: "System default".to_string(),
-                launch: TerminalLaunch::Default,
-            }];
-            if command_exists("wt.exe") {
-                list.push(prefixed(
-                    "windows-terminal",
-                    "Windows Terminal",
-                    &["wt.exe"],
-                ));
-            }
-            list
-        }
-        Os::Linux => {
-            let mut list = vec![TerminalChoice {
-                id: "default".to_string(),
-                label: "System default".to_string(),
-                launch: TerminalLaunch::Default,
-            }];
-            let mut seen = std::collections::HashSet::new();
-            let mut add = |command: &str, flag: &str| {
-                if seen.insert(command.to_string()) {
-                    list.push(prefixed(command, command, &[command, flag]));
-                }
-            };
-            if let Some(terminal) = env_terminal.filter(|terminal| !terminal.is_empty()) {
-                add(terminal, "-e");
-            }
-            for (command, flag) in [
-                ("x-terminal-emulator", "-e"),
-                ("gnome-terminal", "--"),
-                ("konsole", "-e"),
-                ("xterm", "-e"),
-            ] {
-                if command_exists(command) {
-                    add(command, flag);
-                }
-            }
-            list
+        Os::Mac => mac_choices(find_command, find_app),
+        Os::Windows => windows_choices(find_command),
+        Os::Linux => linux_choices(env_terminal, find_command),
+    }
+}
+
+fn default_choice(label: &str) -> TerminalChoice {
+    TerminalChoice {
+        id: "default".to_string(),
+        label: label.to_string(),
+        launch: TerminalLaunch::Default,
+    }
+}
+
+fn mac_choices(
+    find_command: impl Fn(&str) -> Option<String>,
+    find_app: impl Fn(&str) -> Option<String>,
+) -> Vec<TerminalChoice> {
+    let mut list = vec![default_choice("Terminal")];
+    if find_app("iTerm").is_some() {
+        list.push(TerminalChoice {
+            id: "iterm2".to_string(),
+            label: "iTerm2".to_string(),
+            launch: TerminalLaunch::Iterm2,
+        });
+    }
+    for (id, label, command, app_name, binary, args) in [
+        ("kitty", "kitty", "kitty", "kitty", "kitty", &[][..]),
+        (
+            "alacritty",
+            "Alacritty",
+            "alacritty",
+            "Alacritty",
+            "alacritty",
+            &["-e"][..],
+        ),
+        (
+            "wezterm",
+            "WezTerm",
+            "wezterm",
+            "WezTerm",
+            "wezterm",
+            &["start", "--"][..],
+        ),
+    ] {
+        if let Some(found) = find_command(command) {
+            list.push(prefixed(id, label, prefix_for(&found, args)));
+        } else if let Some(app) = find_app(app_name) {
+            let program = Path::new(&app)
+                .join("Contents")
+                .join("MacOS")
+                .join(binary)
+                .to_string_lossy()
+                .into_owned();
+            list.push(prefixed(id, label, prefix_for(&program, args)));
         }
     }
+    if find_app("Ghostty").is_some() {
+        list.push(prefixed(
+            "ghostty",
+            "Ghostty",
+            prefix_for("open", &["-na", "Ghostty.app", "--args", "-e"]),
+        ));
+    }
+    list
+}
+
+fn windows_choices(find_command: impl Fn(&str) -> Option<String>) -> Vec<TerminalChoice> {
+    let mut list = vec![default_choice("System default")];
+    for spec in WINDOWS_TERMINALS {
+        if let Some(found) = find_command(spec.command) {
+            list.push(prefixed(spec.id, spec.label, prefix_for(&found, spec.args)));
+        }
+    }
+    list
+}
+
+fn linux_choices(
+    env_terminal: Option<&str>,
+    find_command: impl Fn(&str) -> Option<String>,
+) -> Vec<TerminalChoice> {
+    let mut list = vec![default_choice("System default")];
+    let mut seen = std::collections::HashSet::new();
+    if let Some(terminal) = env_terminal.filter(|terminal| !terminal.is_empty()) {
+        if let Some(spec) = linux_spec(terminal) {
+            if seen.insert(spec.command.to_string()) {
+                list.push(prefixed(
+                    spec.id,
+                    spec.label,
+                    prefix_for(terminal, spec.args),
+                ));
+            }
+        } else if seen.insert(terminal.to_string()) {
+            list.push(prefixed(terminal, terminal, prefix_for(terminal, &["-e"])));
+        }
+    }
+    for spec in LINUX_TERMINALS {
+        if seen.contains(spec.command) {
+            continue;
+        }
+        if let Some(found) = find_command(spec.command)
+            && seen.insert(spec.command.to_string())
+        {
+            list.push(prefixed(spec.id, spec.label, prefix_for(&found, spec.args)));
+        }
+    }
+    list
 }
 
 pub fn available_terminals() -> Vec<TerminalChoice> {
     let mut list = choices(
         OS,
         std::env::var("TERMINAL").ok().as_deref(),
-        command_exists,
-        mac_app_exists,
+        find_command,
+        mac_app_lookup,
     );
     #[cfg(target_os = "macos")]
     for choice in mac::discovered() {
@@ -251,9 +401,13 @@ fn mac_app_dirs() -> Vec<PathBuf> {
     dirs
 }
 
-fn mac_app_exists(app: &str) -> bool {
+fn mac_app_lookup(app: &str) -> Option<String> {
     let bundle = format!("{app}.app");
-    mac_app_dirs().iter().any(|dir| dir.join(&bundle).exists())
+    mac_app_dirs()
+        .into_iter()
+        .map(|dir| dir.join(&bundle))
+        .find(|path| path.is_dir())
+        .map(|path| path.to_string_lossy().into_owned())
 }
 
 pub fn selected_id(choices: &[TerminalChoice], configured: Option<&[String]>) -> String {
@@ -262,9 +416,33 @@ pub fn selected_id(choices: &[TerminalChoice], configured: Option<&[String]>) ->
     };
     choices
         .iter()
-        .find(|choice| choice.config_value().as_deref() == Some(configured))
+        .find(|choice| matches_config(choice, configured))
         .map(|choice| choice.id.clone())
         .unwrap_or_else(|| "custom".to_string())
+}
+
+fn matches_config(choice: &TerminalChoice, configured: &[String]) -> bool {
+    if choice.config_value().as_deref() == Some(configured) {
+        return true;
+    }
+    match &choice.launch {
+        TerminalLaunch::Prefix(prefix) => same_prefix(prefix, configured),
+        _ => false,
+    }
+}
+
+fn same_prefix(choice: &[String], configured: &[String]) -> bool {
+    !choice.is_empty()
+        && choice.len() == configured.len()
+        && command_name(&choice[0]) == command_name(&configured[0])
+        && choice.get(1..) == configured.get(1..)
+}
+
+fn command_name(program: &str) -> String {
+    let base = command_basename(program).to_ascii_lowercase();
+    base.strip_suffix(".exe")
+        .map(str::to_string)
+        .unwrap_or(base)
 }
 
 fn mac_command(werbot: &Path, server: Option<&str>, args: &[&str]) -> String {
@@ -363,7 +541,15 @@ pub fn open(
     let terminal = std::env::var("TERMINAL").ok();
     let prefix = match cfg {
         Some(prefix) => prefix.to_vec(),
-        None => detect(OS, terminal.as_deref(), command_exists),
+        None => {
+            let mut prefix = detect(OS, terminal.as_deref(), command_exists);
+            if let Some(first) = prefix.first_mut()
+                && let Some(found) = find_command(first)
+            {
+                *first = found;
+            }
+            prefix
+        }
     };
     if OS == Os::Linux && prefix.is_empty() {
         return Err("no terminal found; set \"terminal\" in config.json".to_string());
@@ -381,10 +567,86 @@ fn valid_bundle_id(bundle_id: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
 }
 
+fn find_command(command: &str) -> Option<String> {
+    let path = std::env::var_os("PATH");
+    let mut dirs: Vec<PathBuf> = path
+        .as_deref()
+        .map(std::env::split_paths)
+        .into_iter()
+        .flatten()
+        .collect();
+    #[cfg(target_os = "macos")]
+    dirs.extend(mac_command_dirs());
+    #[cfg(target_os = "linux")]
+    dirs.extend(linux_command_dirs());
+    #[cfg(windows)]
+    dirs.extend(windows_install_dirs(|key| std::env::var_os(key)));
+    find_in_dirs(&dirs, command)
+}
+
+fn find_in_dirs(dirs: &[PathBuf], command: &str) -> Option<String> {
+    dirs.iter()
+        .map(|dir| dir.join(command))
+        .find(|path| crate::detect::is_executable(path))
+        .map(|path| path.to_string_lossy().into_owned())
+}
+
 fn command_exists(command: &str) -> bool {
-    std::env::var_os("PATH").is_some_and(|path| {
-        std::env::split_paths(&path).any(|dir| crate::detect::is_executable(&dir.join(command)))
-    })
+    find_command(command).is_some()
+}
+
+#[cfg(target_os = "macos")]
+fn mac_command_dirs() -> Vec<PathBuf> {
+    let mut dirs = vec![
+        PathBuf::from("/opt/homebrew/bin"),
+        PathBuf::from("/usr/local/bin"),
+        PathBuf::from("/opt/local/bin"),
+    ];
+    if let Some(home) = dirs::home_dir() {
+        dirs.push(home.join(".local").join("bin"));
+    }
+    dirs
+}
+
+#[cfg(target_os = "linux")]
+fn linux_command_dirs() -> Vec<PathBuf> {
+    let mut dirs = vec![
+        PathBuf::from("/usr/local/bin"),
+        PathBuf::from("/usr/bin"),
+        PathBuf::from("/snap/bin"),
+    ];
+    if let Some(home) = dirs::home_dir() {
+        dirs.push(home.join(".local").join("bin"));
+    }
+    dirs
+}
+
+#[cfg(any(windows, test))]
+fn windows_install_dirs(env: impl Fn(&str) -> Option<OsString>) -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    if let Some(local) = env("LOCALAPPDATA") {
+        let local = PathBuf::from(local);
+        dirs.push(local.join("Microsoft").join("WindowsApps"));
+        dirs.push(local.join("Programs").join("Alacritty"));
+        dirs.push(local.join("Programs").join("WezTerm"));
+        dirs.push(local.join("Programs").join("Git").join("usr").join("bin"));
+    }
+    if let Some(program_files) = env("ProgramFiles") {
+        let program_files = PathBuf::from(program_files);
+        dirs.push(program_files.join("WezTerm"));
+        dirs.push(program_files.join("Alacritty"));
+        dirs.push(program_files.join("Git").join("usr").join("bin"));
+    }
+    if let Some(program_files) = env("ProgramFiles(x86)") {
+        dirs.push(
+            PathBuf::from(program_files)
+                .join("Git")
+                .join("usr")
+                .join("bin"),
+        );
+    }
+    dirs.push(PathBuf::from(r"C:\msys64\usr\bin"));
+    dirs
 }
 
 #[cfg(not(windows))]

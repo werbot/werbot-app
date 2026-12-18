@@ -7,7 +7,11 @@ use serde_json::Value;
 
 use super::{TerminalChoice, TerminalLaunch, mac_app_dirs, valid_bundle_id};
 
-const KNOWN_BUNDLE_IDS: &[&str] = &["com.apple.Terminal", "com.googlecode.iterm2"];
+const KNOWN_BUNDLE_IDS: &[&str] = &[
+    "com.apple.Terminal",
+    "com.googlecode.iterm2",
+    "com.mitchellh.ghostty",
+];
 
 pub(super) fn discovered() -> Vec<TerminalChoice> {
     static DISCOVERED: OnceLock<Vec<TerminalChoice>> = OnceLock::new();
