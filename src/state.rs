@@ -15,6 +15,7 @@ pub struct Meta {
     pub config_path: String,
     pub log_path: Option<String>,
     pub logs: Vec<crate::log::Entry>,
+    pub history: Vec<crate::history::Entry>,
     pub poll_seconds: u64,
     pub theme: Theme,
     pub terminal: String,
@@ -51,6 +52,18 @@ pub struct UiState {
     pub servers: Vec<ServerView>,
     pub tunnels: Vec<TunnelView>,
     pub sessions: Vec<SessionView>,
+    pub history: Vec<HistoryEntryView>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryEntryView {
+    pub server: String,
+    pub resource: String,
+    pub action: &'static str,
+    pub started_at: u64,
+    pub ended_at: u64,
+    pub status: &'static str,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -157,6 +170,18 @@ pub fn build(meta: Meta, snap: &Snapshot, tunnels: &[Tunnel], sessions: &[Sessio
                 resource: session.resource.clone(),
                 action: session.action.as_str(),
                 started_at: session.started_at,
+            })
+            .collect(),
+        history: meta
+            .history
+            .into_iter()
+            .map(|entry| HistoryEntryView {
+                server: entry.server,
+                resource: entry.resource,
+                action: entry.action.as_str(),
+                started_at: entry.started_at,
+                ended_at: entry.ended_at,
+                status: entry.status.as_str(),
             })
             .collect(),
     }

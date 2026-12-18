@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::Sender;
@@ -71,6 +72,9 @@ pub struct App {
     snap: Snapshot,
     tunnels: Tunnels,
     sessions: Sessions,
+    history: crate::history::History,
+    pending_sessions: HashMap<u64, crate::history::Pending>,
+    pending_tunnels: HashMap<u64, crate::history::Pending>,
     commands: Sender<PollCommand>,
     send: EventSink,
     autostart: Option<AutoLaunch>,
@@ -96,6 +100,14 @@ impl App {
         autostart: Option<AutoLaunch>,
     ) -> Self {
         let download = DownloadPlan::host(&dir);
+        let history_path = crate::history::path(&dir);
+        let history = match crate::history::History::load(history_path.clone()) {
+            Ok(history) => history,
+            Err(err) => {
+                crate::log::warn(format!("history: {err}"));
+                crate::history::History::empty(history_path)
+            }
+        };
         Self {
             dir,
             cfg,
@@ -106,6 +118,9 @@ impl App {
             snap: Snapshot::new(),
             tunnels,
             sessions,
+            history,
+            pending_sessions: HashMap::new(),
+            pending_tunnels: HashMap::new(),
             commands,
             send,
             autostart,
@@ -197,6 +212,7 @@ impl App {
                 config_path: config::path(&self.dir).display().to_string(),
                 log_path: crate::log::path().map(|path| path.display().to_string()),
                 logs: crate::log::entries(),
+                history: self.history.entries().to_vec(),
                 poll_seconds: self.cfg.poll_seconds,
                 theme: self.cfg.theme,
                 terminal,
@@ -274,11 +290,15 @@ impl App {
             }
             TunnelEvent::Closed { id, .. } => match closed {
                 Some((resource, last)) => {
+                    self.finish_tunnel_history(*id, crate::history::Status::Error);
                     let text = crate::notify::tunnel_closed(&resource, &last);
                     crate::log::warn(&text);
                     crate::notify::show(&text);
                 }
-                None => crate::log::info(format!("tunnel {id} stopped")),
+                None => {
+                    self.finish_tunnel_history(*id, crate::history::Status::Stopped);
+                    crate::log::info(format!("tunnel {id} stopped"));
+                }
             },
         }
     }
@@ -288,6 +308,7 @@ impl App {
         if let SessionEvent::Ended { id } = event
             && ended.is_some()
         {
+            self.finish_session_history(id, crate::history::Status::Completed);
             crate::log::info(format!("session {id} ended"));
         }
     }
@@ -300,6 +321,7 @@ impl App {
     pub fn quit(&mut self) -> Outcome {
         crate::log::info("quit");
         self.tunnels.stop_all();
+        self.finish_pending_history();
         Outcome::Quit
     }
 
@@ -327,5 +349,6 @@ fn requests_url(server: &str) -> String {
 mod tests;
 
 mod exec;
+mod history;
 mod settings;
 mod signin;

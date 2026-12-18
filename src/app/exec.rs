@@ -22,9 +22,15 @@ impl App {
                 let Some(cli) = self.require_cli() else {
                     return Outcome::State;
                 };
-                if let Err(err) = self.tunnels.start(&cli, &server, &resource) {
-                    crate::log::error(format!("tunnel {resource}: {err}"));
-                    crate::notify::show(&err);
+                let pending =
+                    Self::pending_history(&server, &resource, crate::history::Action::Tunnel);
+                match self.tunnels.start(&cli, &server, &resource) {
+                    Ok(id) => self.start_tunnel_history(id, pending),
+                    Err(err) => {
+                        self.record_history_error(pending);
+                        crate::log::error(format!("tunnel {resource}: {err}"));
+                        crate::notify::show(&err);
+                    }
                 }
                 Outcome::State
             }
@@ -43,11 +49,14 @@ impl App {
             Action::StopTunnel { id } => {
                 crate::log::info(format!("stopping tunnel {id}"));
                 self.tunnels.stop(id);
+                self.finish_tunnel_history(id, crate::history::Status::Stopped);
                 Outcome::State
             }
             Action::StopSession { id } => {
                 crate::log::info(format!("stopping session {id}"));
-                self.sessions.stop(id);
+                if self.sessions.stop(id).is_some() {
+                    self.finish_session_history(id, crate::history::Status::Stopped);
+                }
                 Outcome::State
             }
             Action::CopyServerUrl { server } => self.copy(&server, "Server URL copied"),
@@ -102,6 +111,7 @@ impl App {
                 }
                 Outcome::State
             }
+            Action::ClearHistory => self.clear_history(),
             Action::AddServer => {
                 let Some(cli) = self.require_cli() else {
                     return Outcome::State;
@@ -189,15 +199,26 @@ impl App {
     }
 
     fn open_session(&mut self, cli: &Cli, server: &str, resource: &str, action: SessionAction) {
+        let history_action = match action {
+            SessionAction::Open => crate::history::Action::Open,
+            SessionAction::Request => crate::history::Action::Request,
+        };
+        let pending = Self::pending_history(server, resource, history_action);
         match self
             .sessions
             .start(self.cfg.terminal.as_deref(), cli, server, resource, action)
         {
-            Ok(id) => crate::log::info(format!(
-                "session {id} started: {} {resource}",
-                action.as_str()
-            )),
-            Err(err) => crate::notify::error(&err),
+            Ok(id) => {
+                self.start_session_history(id, pending);
+                crate::log::info(format!(
+                    "session {id} started: {} {resource}",
+                    action.as_str()
+                ));
+            }
+            Err(err) => {
+                self.record_history_error(pending);
+                crate::notify::error(&err);
+            }
         }
     }
 

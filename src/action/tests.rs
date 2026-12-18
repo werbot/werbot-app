@@ -103,8 +103,31 @@ fn action_names_are_stable() {
     assert_eq!(ResourceAction::Request.as_str(), "request");
     assert_eq!(Page::Servers.as_str(), "servers");
     assert_eq!(Page::Tunnels.as_str(), "tunnels");
+    assert_eq!(Page::History.as_str(), "history");
     assert_eq!(Page::Logs.as_str(), "logs");
     assert_eq!(Page::Settings.as_str(), "settings");
+}
+
+#[test]
+fn clear_history_action_decodes_and_authorizes() {
+    let body = r#"{"type":"clear_history"}"#;
+    assert_eq!(
+        serde_json::from_str::<Action>(body).unwrap(),
+        Action::ClearHistory
+    );
+    assert_eq!(
+        serde_json::to_value(Action::ClearHistory).unwrap(),
+        serde_json::json!({"type": "clear_history"})
+    );
+    assert!(
+        crate::bridge::authorize(
+            Action::ClearHistory,
+            &crate::poll::Snapshot::new(),
+            &[],
+            &[]
+        )
+        .is_ok()
+    );
 }
 
 #[test]

@@ -9,6 +9,7 @@ use crate::term;
 pub enum Page {
     Servers,
     Tunnels,
+    History,
     Logs,
     Settings,
 }
@@ -18,6 +19,7 @@ impl Page {
         match self {
             Self::Servers => "servers",
             Self::Tunnels => "tunnels",
+            Self::History => "history",
             Self::Logs => "logs",
             Self::Settings => "settings",
         }
@@ -95,6 +97,7 @@ pub enum Action {
     CopyPath { which: CopyPath },
     CopyLogs,
     ClearLogs,
+    ClearHistory,
     AddServer,
     AddServerCustom,
     DownloadWerbot,

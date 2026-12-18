@@ -21,6 +21,7 @@ fn meta() -> Meta {
         config_path: "/home/me/config.json".into(),
         log_path: Some("/home/me/werbot-tray.log".into()),
         logs: Vec::new(),
+        history: Vec::new(),
         poll_seconds: 60,
         theme: Theme::System,
         terminal: "default".into(),
@@ -237,8 +238,47 @@ fn empty_lists_serialize_as_arrays() {
     assert_eq!(state["servers"], json!([]));
     assert_eq!(state["tunnels"], json!([]));
     assert_eq!(state["sessions"], json!([]));
+    assert_eq!(state["history"], json!([]));
     assert_eq!(state["loading"], json!(false));
     assert_eq!(state["refreshing"], json!(false));
+}
+
+#[test]
+fn serializes_history_with_camel_case_times() {
+    let mut meta = meta();
+    meta.history = vec![
+        crate::history::Entry {
+            server: "https://w.example.com".into(),
+            resource: "web".into(),
+            action: crate::history::Action::Open,
+            started_at: 1_700_000_000,
+            ended_at: 1_700_000_030,
+            status: crate::history::Status::Completed,
+        },
+        crate::history::Entry {
+            server: "https://werbot.net".into(),
+            resource: "api".into(),
+            action: crate::history::Action::Tunnel,
+            started_at: 1_700_000_100,
+            ended_at: 1_700_000_090,
+            status: crate::history::Status::Error,
+        },
+    ];
+    let state = state_json(meta, Snapshot::new(), vec![]);
+    assert_eq!(
+        state["history"][0],
+        json!({
+            "server": "https://w.example.com",
+            "resource": "web",
+            "action": "open",
+            "startedAt": 1_700_000_000,
+            "endedAt": 1_700_000_030,
+            "status": "completed"
+        })
+    );
+    assert_eq!(state["history"][1]["action"], json!("tunnel"));
+    assert_eq!(state["history"][1]["status"], json!("error"));
+    assert_eq!(state["history"][1]["endedAt"], json!(1_700_000_090));
 }
 
 #[test]

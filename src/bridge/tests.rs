@@ -142,6 +142,7 @@ fn decodes_every_action() {
         ),
         (json!({"type":"copy_logs"}), Action::CopyLogs),
         (json!({"type":"clear_logs"}), Action::ClearLogs),
+        (json!({"type":"clear_history"}), Action::ClearHistory),
         (json!({"type":"add_server"}), Action::AddServer),
         (json!({"type":"add_server_custom"}), Action::AddServerCustom),
         (
@@ -293,6 +294,7 @@ fn accepts_tunnels_and_resources_that_exist() {
         Action::CopyAddress { id: 1 },
         Action::StopTunnel { id: 2 },
         Action::StopSession { id: 1 },
+        Action::ClearHistory,
     ] {
         assert_eq!(
             authorize(action.clone(), &snap, &tunnels, &sessions).unwrap(),

@@ -11,6 +11,7 @@ mod config;
 mod detect;
 mod download;
 mod handlers;
+mod history;
 mod icon;
 mod instance;
 mod jobs;

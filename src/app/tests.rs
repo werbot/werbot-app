@@ -657,7 +657,7 @@ fn resource_snapshot() -> Snapshot {
         expired: false,
         error: None,
         resources: vec![
-            resource("web", &["terminal"], "yes", false),
+            resource("web", &["terminal", "stream"], "yes", false),
             resource("api", &[], "request", true),
         ],
         to_approve: vec![],
@@ -744,6 +744,224 @@ fn quitting_keeps_sessions_running() {
 
     assert_eq!(app.dispatch(Action::Quit).unwrap(), Outcome::Quit);
     assert_eq!(app.state().sessions.len(), 1);
+}
+
+#[test]
+fn failed_terminal_launch_records_error_history() {
+    let (mut app, _, _) = app_with_terminal(
+        "history-session-error",
+        vec!["/nonexistent/werbot-tray-terminal".into()],
+    );
+
+    app.exec(Action::OpenTerminal {
+        server: "https://w.example.com".into(),
+        resource: "web".into(),
+    });
+
+    let history = app.state().history;
+    assert_eq!(history.len(), 1);
+    assert_eq!(history[0].server, "https://w.example.com");
+    assert_eq!(history[0].resource, "web");
+    assert_eq!(history[0].action, "open");
+    assert_eq!(history[0].status, "error");
+    assert!(history[0].started_at > 0);
+    assert!(history[0].ended_at >= history[0].started_at);
+}
+
+#[test]
+fn failed_tunnel_start_records_error_history() {
+    let (mut app, _, _) = app("history-tunnel-error");
+
+    app.exec(Action::Connect {
+        server: "https://w.example.com".into(),
+        resource: "web".into(),
+    });
+
+    let history = app.state().history;
+    assert_eq!(history.len(), 1);
+    assert_eq!(history[0].server, "https://w.example.com");
+    assert_eq!(history[0].resource, "web");
+    assert_eq!(history[0].action, "tunnel");
+    assert_eq!(history[0].status, "error");
+    assert!(history[0].ended_at >= history[0].started_at);
+}
+
+#[cfg(unix)]
+#[test]
+fn session_stop_and_end_record_history_once() {
+    let (mut app, _, _) = ready_with_sessions("history-sessions");
+    app.dispatch(Action::OpenTerminal {
+        server: "https://w.example.com".into(),
+        resource: "web".into(),
+    })
+    .unwrap();
+    app.dispatch(Action::RequestAccess {
+        server: "https://w.example.com".into(),
+        resource: "api".into(),
+    })
+    .unwrap();
+    let state = app.state();
+    let open_id = state.sessions[0].id;
+    let request_id = state.sessions[1].id;
+    assert!(state.history.is_empty(), "active runs are not recorded yet");
+
+    app.dispatch(Action::StopSession { id: open_id }).unwrap();
+    let state = app.state();
+    assert_eq!(state.history.len(), 1);
+    assert_eq!(state.history[0].resource, "web");
+    assert_eq!(state.history[0].action, "open");
+    assert_eq!(state.history[0].status, "stopped");
+    assert_eq!(state.sessions.len(), 1);
+
+    app.exec(Action::StopSession { id: open_id });
+    app.session(SessionEvent::Ended { id: open_id });
+    assert_eq!(app.state().history.len(), 1, "stop is recorded once");
+
+    app.session(SessionEvent::Ended { id: request_id });
+    app.session(SessionEvent::Ended { id: request_id });
+    let state = app.state();
+    assert_eq!(state.history.len(), 2);
+    assert_eq!(state.history[0].resource, "api");
+    assert_eq!(state.history[0].action, "request");
+    assert_eq!(state.history[0].status, "completed");
+    assert_eq!(state.history[1].action, "open");
+    assert_eq!(state.history[1].status, "stopped");
+}
+
+#[cfg(unix)]
+fn ready_with_werbot(name: &str, body: &str) -> (App, Receiver<PollCommand>, PathBuf) {
+    use std::os::unix::fs::PermissionsExt;
+
+    let (mut app, rx, dir) = app_with_terminal(name, vec!["/usr/bin/true".into()]);
+    let path = dir.join("werbot");
+    std::fs::write(&path, body).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    app.poll(Ok((resource_snapshot(), Vec::new())));
+    (app, rx, dir)
+}
+
+#[cfg(unix)]
+const TUNNEL_STAYS: &str = "#!/bin/sh\ntrap 'exit 0' INT\nwhile true; do sleep 0.1; done\n";
+
+#[cfg(unix)]
+#[test]
+fn tunnel_stop_records_stopped_history_once() {
+    let (mut app, _, _) = ready_with_werbot("history-tunnel-stop", TUNNEL_STAYS);
+    app.dispatch(Action::Connect {
+        server: "https://w.example.com".into(),
+        resource: "web".into(),
+    })
+    .unwrap();
+    let state = app.state();
+    assert_eq!(state.tunnels.len(), 1);
+    assert!(state.history.is_empty(), "active runs are not recorded yet");
+    let id = state.tunnels[0].id;
+
+    app.dispatch(Action::StopTunnel { id }).unwrap();
+    let state = app.state();
+    assert_eq!(state.history.len(), 1);
+    assert_eq!(state.history[0].resource, "web");
+    assert_eq!(state.history[0].action, "tunnel");
+    assert_eq!(state.history[0].status, "stopped");
+
+    app.tunnel(TunnelEvent::Closed {
+        id,
+        last_stderr: String::new(),
+    });
+    assert_eq!(app.state().history.len(), 1, "stop is recorded once");
+    assert!(app.state().tunnels.is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn unexpected_tunnel_close_records_error() {
+    let (mut app, _, _) = ready_with_werbot("history-tunnel-close", "#!/bin/sh\nexit 1\n");
+    app.dispatch(Action::Connect {
+        server: "https://w.example.com".into(),
+        resource: "web".into(),
+    })
+    .unwrap();
+    let id = app.state().tunnels[0].id;
+
+    app.tunnel(TunnelEvent::Closed {
+        id,
+        last_stderr: "boom".into(),
+    });
+    let state = app.state();
+    assert_eq!(state.history.len(), 1);
+    assert_eq!(state.history[0].action, "tunnel");
+    assert_eq!(state.history[0].status, "error");
+    assert!(state.tunnels.is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn quit_records_active_session_and_tunnel_as_stopped() {
+    let (mut app, _, _) = ready_with_werbot("history-quit", TUNNEL_STAYS);
+    app.dispatch(Action::OpenTerminal {
+        server: "https://w.example.com".into(),
+        resource: "web".into(),
+    })
+    .unwrap();
+    app.dispatch(Action::Connect {
+        server: "https://w.example.com".into(),
+        resource: "web".into(),
+    })
+    .unwrap();
+    assert!(app.state().history.is_empty());
+
+    assert_eq!(app.dispatch(Action::Quit).unwrap(), Outcome::Quit);
+    let state = app.state();
+    assert_eq!(state.history.len(), 2);
+    assert!(state.history.iter().all(|entry| entry.status == "stopped"));
+    assert!(state.history.iter().any(|entry| entry.action == "open"));
+    assert!(state.history.iter().any(|entry| entry.action == "tunnel"));
+    assert_eq!(state.sessions.len(), 1, "sessions stay open on quit");
+}
+
+#[test]
+fn history_survives_restart() {
+    let terminal = vec!["/nonexistent/werbot-tray-terminal".to_string()];
+    let (mut app, _, dir) = app_with_terminal("history-restart", terminal.clone());
+    app.exec(Action::OpenTerminal {
+        server: "https://w.example.com".into(),
+        resource: "web".into(),
+    });
+    let before = app.state().history;
+    assert_eq!(before.len(), 1);
+    assert!(dir.join("history.json").exists());
+
+    let setup = Setup::found(Detected {
+        path: dir.join("werbot"),
+        version: "werbot 1.2.0 (commit x)".into(),
+    });
+    let (reopened, _, _) = build_with_terminal(dir, setup, Some(terminal));
+    assert_eq!(reopened.state().history, before);
+}
+
+#[test]
+fn clear_history_empties_state_and_file() {
+    let terminal = vec!["/nonexistent/werbot-tray-terminal".to_string()];
+    let (mut app, _, dir) = app_with_terminal("history-clear", terminal);
+    app.exec(Action::OpenTerminal {
+        server: "https://w.example.com".into(),
+        resource: "web".into(),
+    });
+    assert_eq!(app.state().history.len(), 1);
+
+    assert_eq!(app.dispatch(Action::ClearHistory).unwrap(), Outcome::State);
+    assert!(app.state().history.is_empty());
+    assert_eq!(
+        std::fs::read_to_string(dir.join("history.json")).unwrap(),
+        "[]"
+    );
+
+    let setup = Setup::found(Detected {
+        path: dir.join("werbot"),
+        version: "werbot 1.2.0 (commit x)".into(),
+    });
+    let (reopened, _, _) = build(dir, setup);
+    assert!(reopened.state().history.is_empty());
 }
 
 #[test]
