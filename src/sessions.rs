@@ -349,7 +349,8 @@ trap 'cleanup; exit 143' TERM\n\
 trap 'cleanup; exit 130' INT\n\
 trap 'cleanup; exit 129' HUP\n\
 trap cleanup EXIT\n\
-env WERBOT_SERVER={server} {cli}{args} <&0 &\n\
+exec 3<&0\n\
+env WERBOT_SERVER={server} {cli}{args} <&3 3<&- &\n\
 child=$!\n\
 wait \"$child\"\n"
     )

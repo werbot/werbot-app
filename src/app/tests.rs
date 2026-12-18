@@ -638,7 +638,6 @@ fn failed_terminal_launch_does_not_track_a_session() {
     assert_eq!(leftovers, 0, "failed launch left session files behind");
 }
 
-#[cfg(unix)]
 fn resource_snapshot() -> Snapshot {
     let resource =
         |name: &str, kinds: &[&str], access: &str, requestable: bool| crate::cli::Resource {

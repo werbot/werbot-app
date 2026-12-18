@@ -1,5 +1,7 @@
 use std::path::{Path, PathBuf};
+#[cfg(unix)]
 use std::sync::mpsc::{self, Receiver};
+#[cfg(unix)]
 use std::time::{Duration, Instant};
 
 use super::*;
@@ -83,7 +85,8 @@ fn unix_script_quotes_and_traps() {
         "rm -f \"$marker\" \"$pidfile\"",
         "trap 'cleanup; exit 143' TERM",
         "trap cleanup EXIT",
-        "env WERBOT_SERVER='https://w.example.com' '/opt/w bin/werbot' 'ssh' 'pg' <&0 &",
+        "exec 3<&0",
+        "env WERBOT_SERVER='https://w.example.com' '/opt/w bin/werbot' 'ssh' 'pg' <&3 3<&- &",
         "child=$!",
         "wait \"$child\"",
     ] {
