@@ -48,6 +48,7 @@ pub enum Outcome {
     State,
     OpenMain(crate::action::Page),
     HidePanel,
+    StateAndHidePanel,
     Toast(String),
     Quit,
     Lightweight(bool),

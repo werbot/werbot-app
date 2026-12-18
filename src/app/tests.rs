@@ -605,7 +605,7 @@ fn failed_terminal_launch_does_not_track_a_session() {
             server: "https://w.example.com".into(),
             resource: "web".into(),
         }),
-        Outcome::HidePanel
+        Outcome::StateAndHidePanel
     );
     assert!(app.state().sessions.is_empty());
     let leftovers = std::fs::read_dir(dir.join("sessions"))
@@ -659,7 +659,7 @@ fn open_and_request_track_sessions_and_stop_closes_one() {
             resource: "web".into(),
         })
         .unwrap(),
-        Outcome::HidePanel
+        Outcome::StateAndHidePanel
     );
     let state = app.state();
     assert_eq!(state.sessions.len(), 1);
@@ -675,7 +675,7 @@ fn open_and_request_track_sessions_and_stop_closes_one() {
             resource: "api".into(),
         })
         .unwrap(),
-        Outcome::HidePanel
+        Outcome::StateAndHidePanel
     );
     let state = app.state();
     assert_eq!(state.sessions.len(), 2);

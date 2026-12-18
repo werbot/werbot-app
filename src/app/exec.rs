@@ -9,14 +9,14 @@ impl App {
                     return Outcome::State;
                 };
                 self.open_session(&cli, &server, &resource, SessionAction::Open);
-                Outcome::HidePanel
+                Outcome::StateAndHidePanel
             }
             Action::RequestAccess { server, resource } => {
                 let Some(cli) = self.require_cli() else {
                     return Outcome::State;
                 };
                 self.open_session(&cli, &server, &resource, SessionAction::Request);
-                Outcome::HidePanel
+                Outcome::StateAndHidePanel
             }
             Action::Connect { server, resource } => {
                 let Some(cli) = self.require_cli() else {

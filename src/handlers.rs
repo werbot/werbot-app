@@ -130,6 +130,10 @@ pub fn apply(
             }
         }
         Outcome::HidePanel => ui.hide_panel(),
+        Outcome::StateAndHidePanel => {
+            ui.render(state);
+            ui.hide_panel();
+        }
         Outcome::Toast(message) => {
             ui.render(state);
             ui.toast(view, &message);
