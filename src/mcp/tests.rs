@@ -1,15 +1,22 @@
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::path::{Path, PathBuf};
+#[cfg(unix)]
+use std::path::Path;
+use std::path::PathBuf;
+#[cfg(unix)]
+use std::sync::Barrier;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Barrier, Mutex};
-use std::time::{Duration, Instant};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+#[cfg(unix)]
+use std::time::Instant;
 
 use serde_json::{Value, json};
 
 use super::handler::{self, Shared};
 use super::http::{self, MAX_BODY_BYTES, MAX_HEADER_BYTES, ReadError, Request, Response};
+#[cfg(unix)]
 use super::session::{self, RequestError};
 use super::{McpServer, url};
 use crate::cli::Cli;
@@ -191,6 +198,7 @@ fn json_post(body: &Value, session: Option<&str>) -> Request {
     }
 }
 
+#[cfg(unix)]
 fn delete_request(session: &str) -> Request {
     Request {
         method: "DELETE".into(),
@@ -229,6 +237,7 @@ fn response_json(response: &Response) -> Value {
     })
 }
 
+#[cfg(unix)]
 fn initialize_body() -> Value {
     json!({
         "jsonrpc": "2.0",
