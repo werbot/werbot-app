@@ -1,6 +1,6 @@
 # werbot-tray
 
-A tray app for macOS, Windows and Linux that wraps the `werbot` CLI, so you can reach the resources of every server you are logged in to without typing commands.
+A tray app for macOS, Windows and Linux that wraps the `werbot` CLI, so you can reach the resources of every server you are logged in to without typing commands. It also serves a local MCP endpoint for AI agents through `werbot mcp`.
 
 ![The Servers page of the werbot main window in the light theme](docs/screenshots/servers-light.png)
 
@@ -39,9 +39,13 @@ A tray app for macOS, Windows and Linux that wraps the `werbot` CLI, so you can 
 
 *Logs: recent application activity.*
 
-<p><img src="docs/screenshots/settings.png" alt="Settings page with theme, lightweight mode, behavior, terminal selection and local paths" width="80%"></p>
+<p><img src="docs/screenshots/settings.png" alt="Settings page with theme, lightweight mode, behavior, MCP mode, terminal selection and local paths" width="80%"></p>
 
-*Settings: appearance, behavior, terminal and local paths.*
+*Settings: appearance, behavior, MCP and local paths.*
+
+<p><img src="docs/screenshots/mcp.png" alt="MCP mode in Settings with enabled switch, local endpoint URL, port, Running status and Claude client command" width="80%"></p>
+
+*MCP mode: local endpoint, port, status and client command in Settings.*
 
 <p><img src="docs/screenshots/login.png" alt="Add server dialog with a server URL field" width="80%"></p>
 
@@ -79,7 +83,7 @@ The `History` page follows `Tunnels` in the sidebar. It lists every `Tunnel`, `O
 
 The terminal for new `Open` and `Request` sessions is chosen in Settings under `Terminal` from the installed terminals. On macOS the default is Terminal.app; `iTerm2` is listed when installed; `kitty`, `Alacritty` and `WezTerm` are detected in `PATH` or the usual app folders; `Ghostty` is listed when installed; and any other installed app that provides an AppleScript `do script` command (for example Otty) is detected automatically. On Windows the default uses the first detected of `wt.exe`, `alacritty.exe`, `wezterm.exe` and `mintty.exe`, falling back to `cmd.exe`; the same terminals are listed in the picker when found in `PATH` or common install folders. On Linux the default uses `$TERMINAL` when set and otherwise the first installed terminal; the list covers `x-terminal-emulator`, GNOME Terminal, Konsole, XTerm, `kitty`, `Alacritty`, `WezTerm`, `foot`, `Ghostty`, Xfce Terminal and Terminator. A manual prefix in `config.json` that matches no installed terminal appears as `Custom`. Running sessions keep the terminal they started with.
 
-The `MCP mode` switch in Settings starts a local Streamable HTTP MCP endpoint at `http://127.0.0.1:43188/mcp`. The port is editable from 1024 to 65535; the section shows the endpoint URL with a copy button and the status (`Off`, `Running` or the bind error). The server binds only to `127.0.0.1` and rejects a non-loopback `Origin` header. Each MCP client session gets its own `werbot mcp` child process, so each client has its own agent run and agent name from its client name, using the CLI's current profile. MCP mode keeps serving while the main window is hidden and in lightweight mode, and stops when the switch is turned off, the port changes or the app quits. For Claude Code, add the endpoint with `claude mcp add --transport http werbot http://127.0.0.1:43188/mcp`. The endpoint supports only `POST` and `DELETE`: `GET` and SSE streams are not supported, and responses are JSON.
+The `MCP mode` switch in Settings starts a local Streamable HTTP MCP endpoint at `http://127.0.0.1:43188/mcp`. The port is editable from 1024 to 65535; the section shows the endpoint URL with a copy button, the status (`Off`, `Running` or the bind error), and a ready-to-copy `claude mcp add` command for the current URL. The server binds only to `127.0.0.1` and rejects a non-loopback `Origin` header. Each MCP client session gets its own `werbot mcp` child process, so each client has its own agent run and agent name from its client name, using the CLI's current profile. MCP mode keeps serving while the main window is hidden and in lightweight mode, and stops when the switch is turned off, the port changes or the app quits. For Claude Code, add the endpoint with `claude mcp add --transport http werbot http://127.0.0.1:43188/mcp`. The endpoint supports only `POST` and `DELETE`: `GET` and SSE streams are not supported, and responses are JSON.
 
 Closing the main window hides it to the tray. Quit from the panel footer, with Cmd+Q on macOS, Ctrl+Q on Windows and Linux, or from the macOS app menu. Quitting stops every tunnel; terminal sessions stay open.
 
