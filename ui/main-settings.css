@@ -83,6 +83,10 @@
   line-height: 18px;
 }
 
+.setting-value.error {
+  color: var(--danger-text);
+}
+
 .terminal-select {
   justify-self: start;
   min-width: 180px;

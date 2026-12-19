@@ -11,7 +11,12 @@ import {
   showToast,
 } from "./lib.js";
 import { authIsOpen, renderAuth, submitLogin } from "./main-auth.js";
-import { renderSettings, savePoll, syncSettings } from "./main-settings.js";
+import {
+  renderSettings,
+  saveMcpPort,
+  savePoll,
+  syncSettings,
+} from "./main-settings.js";
 import { renderSetup, setupPhase } from "./main-setup.js";
 import {
   historyRows,
@@ -336,6 +341,9 @@ document.addEventListener("click", (event) => {
     }
     case "save_poll":
       savePoll();
+      return;
+    case "save_mcp_port":
+      saveMcpPort();
       return;
     case "toggle_history_search":
       setHistorySearch(!historySearchOpen);

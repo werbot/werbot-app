@@ -176,7 +176,7 @@ impl Cli {
         cmd
     }
 
-    fn spawn(cmd: &mut Command) -> Result<Child, CliError> {
+    pub(crate) fn spawn(cmd: &mut Command) -> Result<Child, CliError> {
         for _ in 0..BUSY_RETRIES {
             match cmd.spawn() {
                 Err(err) if err.kind() == ErrorKind::ExecutableFileBusy => {

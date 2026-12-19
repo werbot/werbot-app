@@ -85,6 +85,32 @@ impl App {
         Outcome::State
     }
 
+    pub(super) fn set_mcp_enabled(&mut self, enabled: bool) -> Outcome {
+        let previous = self.cfg.mcp_enabled;
+        if self.update_config(|cfg| cfg.mcp_enabled = enabled) {
+            if enabled != previous {
+                crate::log::info(if enabled {
+                    "mcp mode on"
+                } else {
+                    "mcp mode off"
+                });
+            }
+            self.sync_mcp();
+        }
+        Outcome::State
+    }
+
+    pub(super) fn set_mcp_port(&mut self, value: u16) -> Outcome {
+        let previous = self.cfg.mcp_port;
+        if self.update_config(|cfg| cfg.mcp_port = value) {
+            if value != previous {
+                crate::log::info(format!("mcp port set to {value}"));
+            }
+            self.sync_mcp();
+        }
+        Outcome::State
+    }
+
     pub(super) fn set_theme(&mut self, value: crate::config::Theme) -> Outcome {
         self.update_config(|cfg| cfg.theme = value);
         Outcome::State

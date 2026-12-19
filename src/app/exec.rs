@@ -94,6 +94,9 @@ impl App {
                             return Outcome::None;
                         }
                     },
+                    CopyPath::Mcp => {
+                        return self.copy(&crate::mcp::url(self.cfg.mcp_port), "MCP URL copied");
+                    }
                 };
                 self.copy(&path, "Path copied")
             }
@@ -173,6 +176,8 @@ impl App {
                 self.set_logging(enabled);
                 Outcome::State
             }
+            Action::SetMcpEnabled { enabled } => self.set_mcp_enabled(enabled),
+            Action::SetMcpPort { value } => self.set_mcp_port(value),
             Action::SetPollSeconds { value } => self.set_poll_seconds(value),
             Action::SetTheme { value } => self.set_theme(value),
             Action::SetTerminal { value } => self.set_terminal(&value),

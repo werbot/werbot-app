@@ -24,6 +24,7 @@ pub struct Meta {
     pub autostart_available: bool,
     pub lightweight: bool,
     pub logging: bool,
+    pub mcp: McpView,
     pub auth: Option<crate::login::Auth>,
     pub app_update: UpdateView,
 }
@@ -47,6 +48,7 @@ pub struct UiState {
     pub autostart_available: bool,
     pub lightweight: bool,
     pub logging: bool,
+    pub mcp: McpView,
     pub auth: Option<crate::login::Auth>,
     pub app_update: UpdateView,
     pub servers: Vec<ServerView>,
@@ -64,6 +66,24 @@ pub struct HistoryEntryView {
     pub started_at: u64,
     pub ended_at: u64,
     pub status: &'static str,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum McpState {
+    Off,
+    Running,
+    Error,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpView {
+    pub enabled: bool,
+    pub port: u16,
+    pub url: String,
+    pub state: McpState,
+    pub error: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -147,6 +167,7 @@ pub fn build(meta: Meta, snap: &Snapshot, tunnels: &[Tunnel], sessions: &[Sessio
         autostart_available: meta.autostart_available,
         lightweight: meta.lightweight,
         logging: meta.logging,
+        mcp: meta.mcp,
         auth: meta.auth,
         app_update: meta.app_update,
         servers: snap

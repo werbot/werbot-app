@@ -17,6 +17,7 @@ mod instance;
 mod jobs;
 mod log;
 mod login;
+mod mcp;
 mod notify;
 mod poll;
 mod release;

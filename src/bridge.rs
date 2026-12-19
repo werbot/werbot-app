@@ -4,6 +4,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::action::{Action, ResourceAction, resource_actions};
+use crate::config::{MAX_MCP_PORT, MIN_MCP_PORT};
 use crate::poll::Snapshot;
 use crate::sessions::Session;
 use crate::tunnels::Tunnel;
@@ -126,6 +127,9 @@ pub fn authorize(
         }
         Action::SetPollSeconds { value } if !(10..=3600).contains(value) => {
             return Err(BridgeError::new("poll seconds must be between 10 and 3600"));
+        }
+        Action::SetMcpPort { value } if !(MIN_MCP_PORT..=MAX_MCP_PORT).contains(value) => {
+            return Err(BridgeError::new("mcp port must be between 1024 and 65535"));
         }
         _ => {}
     }

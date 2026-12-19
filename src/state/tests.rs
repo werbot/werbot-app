@@ -33,6 +33,13 @@ fn meta() -> Meta {
         autostart_available: true,
         lightweight: false,
         logging: true,
+        mcp: McpView {
+            enabled: false,
+            port: crate::config::DEFAULT_MCP_PORT,
+            url: crate::mcp::url(crate::config::DEFAULT_MCP_PORT),
+            state: McpState::Off,
+            error: None,
+        },
         auth: None,
         app_update: UpdateView {
             state: UpdatePhase::Idle,
@@ -94,6 +101,16 @@ fn serializes_camel_case_keys() {
     assert_eq!(state["autostartAvailable"], json!(true));
     assert_eq!(state["lightweight"], json!(false));
     assert_eq!(state["logging"], json!(true));
+    assert_eq!(
+        state["mcp"],
+        json!({
+            "enabled": false,
+            "port": 43188,
+            "url": "http://127.0.0.1:43188/mcp",
+            "state": "off",
+            "error": null
+        })
+    );
     assert!(state.get("defaultServer").is_none());
     assert_eq!(state["auth"], Value::Null);
     assert_eq!(state["werbot"]["state"], json!("ready"));
@@ -341,6 +358,33 @@ fn serializes_logs() {
         state["logs"][0],
         json!({"ts": 1_700_000_000, "level": "warn", "message": "poll failed"})
     );
+}
+
+#[test]
+fn serializes_mcp_states() {
+    for (mcp_state, label) in [
+        (McpState::Off, "off"),
+        (McpState::Running, "running"),
+        (McpState::Error, "error"),
+    ] {
+        let mut meta = meta();
+        meta.mcp.enabled = true;
+        meta.mcp.state = mcp_state;
+        meta.mcp.error = (mcp_state == McpState::Error).then(|| "boom".into());
+        let state = state_json(meta, Snapshot::new(), vec![]);
+        assert_eq!(state["mcp"]["state"], json!(label));
+        assert_eq!(state["mcp"]["enabled"], json!(true));
+        assert_eq!(state["mcp"]["port"], json!(43188));
+        assert_eq!(state["mcp"]["url"], json!("http://127.0.0.1:43188/mcp"));
+        assert_eq!(
+            state["mcp"]["error"],
+            if mcp_state == McpState::Error {
+                json!("boom")
+            } else {
+                Value::Null
+            }
+        );
+    }
 }
 
 #[test]

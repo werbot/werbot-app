@@ -329,7 +329,7 @@
               </span>
               <h1 data-drag-region>Settings</h1>
               <p class="page-subtitle" data-no-drag>
-                Theme, behavior and local paths
+                Theme, behavior, MCP and local paths
               </p>
             </div>
             <button
@@ -462,6 +462,85 @@
                     <span class="switch-track" aria-hidden="true"></span>
                   </label>
                 </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="settings-group">
+            <h2 class="settings-group-title">MCP</h2>
+            <div class="card settings-card">
+              <div class="setting-row">
+                <div class="setting-label">
+                  <span>MCP mode</span>
+                  <span class="muted">Serve an MCP endpoint on localhost</span>
+                </div>
+                <div class="setting-control">
+                  <label class="switch">
+                    <input
+                      type="checkbox"
+                      id="mcp-enabled"
+                      role="switch"
+                      aria-label="MCP mode"
+                    />
+                    <span class="switch-track" aria-hidden="true"></span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <span class="setting-label">Endpoint</span>
+                <code class="path" id="mcp-url"></code>
+                <button
+                  type="button"
+                  class="icon-btn path-copy"
+                  data-action="copy_path"
+                  data-which="mcp"
+                  aria-label="Copy MCP URL"
+                  title="Copy MCP URL"
+                >
+                  <span data-icon="copy"></span>
+                </button>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-label">
+                  <span>Port</span>
+                  <span class="muted">1024–65535</span>
+                </div>
+                <div class="setting-control">
+                  <input
+                    type="number"
+                    class="input"
+                    id="mcp-port"
+                    min="1024"
+                    max="65535"
+                    step="1"
+                    aria-label="MCP port"
+                  />
+                  <button
+                    type="button"
+                    class="btn"
+                    id="mcp-port-save"
+                    data-action="save_mcp_port"
+                  >
+                    Save
+                  </button>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <span class="setting-label">Status</span>
+                <span
+                  class="setting-value"
+                  id="mcp-status"
+                  role="status"
+                  aria-live="polite"
+                ></span>
+              </div>
+
+              <div class="setting-row">
+                <span class="setting-label">Client</span>
+                <code class="path" id="mcp-client"></code>
               </div>
             </div>
           </section>

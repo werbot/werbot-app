@@ -12,6 +12,7 @@ use crate::config::{self, Config};
 use crate::detect::DetectPlan;
 use crate::download::DownloadPlan;
 use crate::login;
+use crate::mcp::McpServer;
 use crate::poll::{Event, PollCommand, PollUpdate, Snapshot};
 use crate::sessions::{SessionAction, SessionEvent, Sessions};
 use crate::setup::{Phase, Setup, SetupEvent};
@@ -72,6 +73,7 @@ pub struct App {
     snap: Snapshot,
     tunnels: Tunnels,
     sessions: Sessions,
+    mcp: McpServer,
     history: crate::history::History,
     pending_sessions: HashMap<u64, crate::history::Pending>,
     pending_tunnels: HashMap<u64, crate::history::Pending>,
@@ -108,7 +110,7 @@ impl App {
                 crate::history::History::empty(history_path)
             }
         };
-        Self {
+        let mut app = Self {
             dir,
             cfg,
             setup,
@@ -118,6 +120,7 @@ impl App {
             snap: Snapshot::new(),
             tunnels,
             sessions,
+            mcp: McpServer::new(),
             history,
             pending_sessions: HashMap::new(),
             pending_tunnels: HashMap::new(),
@@ -130,7 +133,9 @@ impl App {
             auth: None,
             auth_job: None,
             auth_seq: 0,
-        }
+        };
+        app.sync_mcp();
+        app
     }
 
     pub fn start_detection(&mut self) -> DetectPlan {
@@ -166,7 +171,7 @@ impl App {
     }
 
     pub fn setup_event(&mut self, event: SetupEvent) -> bool {
-        match event {
+        let ready = match event {
             SetupEvent::Detected(result) => {
                 if let Ok(found) = &result {
                     crate::log::info(format!(
@@ -176,27 +181,30 @@ impl App {
                     ));
                 }
                 self.setup.set_detection(result);
+                self.ready()
             }
             SetupEvent::Downloaded(Ok(found)) => {
                 if !self.setup.finish_download(Ok(found.clone())) {
-                    return self.ready();
+                    self.ready()
+                } else {
+                    self.cfg.werbot_path = Some(found.path.clone());
+                    self.persist_config();
+                    crate::log::info(format!(
+                        "installed werbot {} at {}",
+                        found.version.trim(),
+                        found.path.display()
+                    ));
+                    true
                 }
-                self.cfg.werbot_path = Some(found.path.clone());
-                self.persist_config();
-                crate::log::info(format!(
-                    "installed werbot {} at {}",
-                    found.version.trim(),
-                    found.path.display()
-                ));
-                return true;
             }
             SetupEvent::Downloaded(Err(message)) => {
                 self.setup.finish_download(Err(message.clone()));
                 crate::log::warn(format!("werbot download: {message}"));
-                return false;
+                false
             }
-        }
-        self.ready()
+        };
+        self.sync_mcp();
+        ready
     }
 
     pub fn ready(&self) -> bool {
@@ -221,6 +229,7 @@ impl App {
                 autostart_available: self.autostart.is_some(),
                 lightweight: self.cfg.lightweight,
                 logging: self.cfg.logging,
+                mcp: self.mcp.view(self.cfg.mcp_enabled, self.cfg.mcp_port),
                 auth: self.auth.clone(),
                 app_update: self.update.view(),
             },
@@ -321,8 +330,32 @@ impl App {
     pub fn quit(&mut self) -> Outcome {
         crate::log::info("quit");
         self.tunnels.stop_all();
+        self.mcp.stop();
         self.finish_pending_history();
         Outcome::Quit
+    }
+
+    pub(super) fn sync_mcp(&mut self) {
+        if !self.cfg.mcp_enabled {
+            self.mcp.stop();
+            return;
+        }
+        let Some(cli) = self.cli() else {
+            self.mcp.fail("werbot is not available");
+            return;
+        };
+        if !self.mcp.is_running(&cli, self.cfg.mcp_port) {
+            match self.mcp.start(&cli, self.cfg.mcp_port) {
+                Ok(port) => {
+                    crate::log::info(format!(
+                        "mcp server listening on http://127.0.0.1:{port}/mcp"
+                    ));
+                }
+                Err(err) => {
+                    crate::log::error(format!("mcp server: {err}"));
+                }
+            }
+        }
     }
 
     pub(super) fn config(&self) -> &Config {
