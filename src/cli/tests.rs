@@ -89,11 +89,13 @@ fn classify_last_line() {
 #[test]
 fn check_version_rules() {
     let min = MIN_WERBOT;
-    assert!(check_version("werbot 1.2.0 (commit x, built y)", min, false).is_ok());
+    assert!(check_version("werbot 1.3.0 (commit x, built y)", min, false).is_ok());
     assert!(check_version("werbot v1.3.1 (commit x)", min, false).is_ok());
-    assert!(check_version("werbot 1.2.0-rc.1 (commit x)", min, false).is_ok());
+    assert!(check_version("werbot 1.3.0-rc.1 (commit x)", min, false).is_ok());
+    let err = check_version("werbot 1.2.0 (commit x)", min, false).unwrap_err();
+    assert!(err.contains("1.3.0"), "{err}");
     let err = check_version("werbot 1.1.1 (commit x)", min, false).unwrap_err();
-    assert!(err.contains("1.2.0"), "{err}");
+    assert!(err.contains("1.3.0"), "{err}");
     assert!(check_version("werbot dev (commit x)", min, true).is_ok());
     assert!(check_version("werbot dev (commit x)", min, false).is_err());
     assert!(check_version("garbage", min, false).is_err());
