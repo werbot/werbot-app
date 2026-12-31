@@ -159,6 +159,16 @@ fn decodes_every_action() {
         ),
         (json!({"type":"cancel_login"}), Action::CancelLogin),
         (json!({"type":"open_login_url"}), Action::OpenLoginUrl),
+        (
+            json!({"type":"open_organizations","server":"https://w.example.com"}),
+            Action::OpenOrganizations {
+                server: "https://w.example.com".into(),
+            },
+        ),
+        (
+            json!({"type":"close_organizations"}),
+            Action::CloseOrganizations,
+        ),
         (json!({"type":"refresh"}), Action::Refresh),
         (json!({"type":"hide_panel"}), Action::HidePanel),
         (json!({"type":"quit"}), Action::Quit),
@@ -318,6 +328,10 @@ fn accepts_tunnels_and_resources_that_exist() {
         Action::OpenRequests {
             server: "https://w.example.com".into(),
         },
+        Action::OpenOrganizations {
+            server: "https://w.example.com".into(),
+        },
+        Action::CloseOrganizations,
         Action::CopyAddress { id: 1 },
         Action::StopTunnel { id: 2 },
         Action::StopSession { id: 1 },
@@ -394,6 +408,9 @@ fn rejects_unknown_targets() {
             resource: "missing".into(),
         },
         Action::CopyServerUrl {
+            server: "https://other.example.com".into(),
+        },
+        Action::OpenOrganizations {
             server: "https://other.example.com".into(),
         },
         Action::StopTunnel { id: 9 },

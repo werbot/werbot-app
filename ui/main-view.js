@@ -31,6 +31,7 @@ function serverMenu(server) {
     "div",
     { class: "menu", role: "menu" },
     menuItem("Copy server URL", "copy_server_url", server),
+    menuItem("Organizations…", "open_organizations", server),
     menuItem("Re-login", "relogin", server),
     menuItem("Log out", "logout", server),
   );

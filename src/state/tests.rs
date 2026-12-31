@@ -41,6 +41,7 @@ fn meta() -> Meta {
             error: None,
         },
         auth: None,
+        orgs: None,
         app_update: UpdateView {
             state: UpdatePhase::Idle,
             version: None,
@@ -113,6 +114,7 @@ fn serializes_camel_case_keys() {
     );
     assert!(state.get("defaultServer").is_none());
     assert_eq!(state["auth"], Value::Null);
+    assert_eq!(state["orgs"], Value::Null);
     assert_eq!(state["werbot"]["state"], json!("ready"));
     assert_eq!(state["werbot"]["path"], json!("/opt/werbot"));
     assert_eq!(state["werbot"]["version"], json!("werbot 1.2.0 (commit x)"));
@@ -129,6 +131,37 @@ fn serializes_camel_case_keys() {
     assert_eq!(
         server["resources"][0]["actions"],
         json!(["connect", "terminal"])
+    );
+}
+
+#[test]
+fn orgs_state_serializes_camel_case() {
+    let mut base = meta();
+    base.orgs = Some(crate::orgs::OrgsView::loaded(
+        "https://w.example.com",
+        crate::cli::Organizations {
+            organizations: vec![crate::cli::Organization {
+                id: "org-1".into(),
+                name: "Acme".into(),
+                role: "owner".into(),
+                state: "active".into(),
+                current: true,
+            }],
+            restricted: true,
+        },
+    ));
+    let state = state_json(base, Snapshot::new(), vec![]);
+    assert_eq!(
+        state["orgs"],
+        json!({
+            "server": "https://w.example.com",
+            "loading": false,
+            "restricted": true,
+            "error": null,
+            "organizations": [
+                {"id": "org-1", "name": "Acme", "role": "owner", "current": true}
+            ]
+        })
     );
 }
 

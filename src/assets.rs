@@ -21,6 +21,7 @@ const MAIN_VIEW_JS: &[u8] = include_bytes!("../ui/main-view.js");
 const MAIN_SETTINGS_JS: &[u8] = include_bytes!("../ui/main-settings.js");
 const MAIN_SETUP_JS: &[u8] = include_bytes!("../ui/main-setup.js");
 const MAIN_AUTH_JS: &[u8] = include_bytes!("../ui/main-auth.js");
+const MAIN_ORGS_JS: &[u8] = include_bytes!("../ui/main-orgs.js");
 const THEME_CSS: &[u8] = include_bytes!("../ui/theme.css");
 const BASE_CSS: &[u8] = include_bytes!("../ui/base.css");
 const COMPONENTS_CSS: &[u8] = include_bytes!("../ui/components.css");
@@ -89,6 +90,7 @@ fn asset(path: &str) -> Option<(&'static [u8], &'static str)> {
         "main-settings.js" => (MAIN_SETTINGS_JS, JS),
         "main-setup.js" => (MAIN_SETUP_JS, JS),
         "main-auth.js" => (MAIN_AUTH_JS, JS),
+        "main-orgs.js" => (MAIN_ORGS_JS, JS),
         "theme.css" => (THEME_CSS, CSS),
         "base.css" => (BASE_CSS, CSS),
         "components.css" => (COMPONENTS_CSS, CSS),

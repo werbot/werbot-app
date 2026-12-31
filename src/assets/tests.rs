@@ -1348,6 +1348,74 @@ fn connect_action_is_labeled_tunnel() {
 }
 
 #[test]
+fn organizations_dialog_lists_and_switches() {
+    let html = std::str::from_utf8(MAIN_HTML).unwrap();
+    for needle in [
+        r#"id="orgs-backdrop""#,
+        r#"id="orgs-title""#,
+        r#"id="orgs-server""#,
+        r#"id="orgs-wait""#,
+        r#"id="orgs-error""#,
+        r#"id="orgs-note""#,
+        r#"id="orgs-list""#,
+        r#"id="orgs-close""#,
+        r#"aria-labelledby="orgs-title""#,
+        r#"data-action="close_organizations""#,
+    ] {
+        assert!(html.contains(needle), "main.html is missing {needle}");
+    }
+
+    let orgs_js =
+        std::fs::read_to_string(ui_dir().join("main-orgs.js")).expect("ui/main-orgs.js must exist");
+    for needle in [
+        "export function orgsIsOpen()",
+        "export function renderOrgs(",
+        "switch_org",
+        "org-row",
+        "org-main",
+        "org-name",
+        "org-meta",
+        "org-current",
+        "orgs-list",
+        "serverLabel",
+        "restricted",
+    ] {
+        assert!(orgs_js.contains(needle), "main-orgs.js is missing {needle}");
+    }
+
+    let view_js = std::str::from_utf8(MAIN_VIEW_JS).unwrap();
+    for needle in ["Organizations…", "open_organizations"] {
+        assert!(view_js.contains(needle), "main-view.js is missing {needle}");
+    }
+
+    let main_js = std::str::from_utf8(MAIN_JS).unwrap();
+    for needle in [
+        r#"from "./main-orgs.js""#,
+        "renderOrgs(state.orgs)",
+        r#"case "open_organizations":"#,
+        r#"post({ type: "open_organizations", server });"#,
+        r#"case "close_organizations":"#,
+        r#"post({ type: "close_organizations" });"#,
+        "orgsIsOpen()",
+    ] {
+        assert!(main_js.contains(needle), "main.js is missing {needle}");
+    }
+
+    let css = std::str::from_utf8(MAIN_LOGIN_CSS).unwrap();
+    for needle in [
+        ".orgs-list",
+        ".org-row",
+        ".org-main",
+        ".org-name",
+        ".org-meta",
+        ".org-current",
+        ".orgs-note",
+    ] {
+        assert!(css.contains(needle), "main-login.css is missing {needle}");
+    }
+}
+
+#[test]
 fn cloud_server_shows_the_saas_label() {
     let lib = std::str::from_utf8(LIB_JS).unwrap();
     for needle in [

@@ -450,6 +450,109 @@ fn invalid_login_shows_an_error_in_the_dialog() {
     assert!(auth.error.is_some());
 }
 
+fn organizations() -> crate::cli::Organizations {
+    crate::cli::Organizations {
+        organizations: vec![crate::cli::Organization {
+            id: "org-1".into(),
+            name: "Acme".into(),
+            role: "owner".into(),
+            state: "active".into(),
+            current: true,
+        }],
+        restricted: false,
+    }
+}
+
+#[test]
+fn organizations_event_updates_view() {
+    let (mut app, _, _) = app("orgs-loaded");
+    app.orgs = Some(crate::orgs::OrgsView::loading("https://w.example.com"));
+    app.orgs_seq = 3;
+
+    assert_eq!(
+        app.organizations_event(3, "https://w.example.com".into(), Ok(organizations())),
+        Some(Outcome::State)
+    );
+    let view = app.state().orgs.unwrap();
+    assert!(!view.loading);
+    assert_eq!(view.server, "https://w.example.com");
+    assert_eq!(
+        view.organizations,
+        vec![crate::orgs::OrgView {
+            id: "org-1".into(),
+            name: "Acme".into(),
+            role: "owner".into(),
+            current: true,
+        }]
+    );
+    assert!(!view.restricted);
+}
+
+#[test]
+fn organizations_event_failure_shows_error() {
+    let (mut app, _, _) = app("orgs-error");
+    app.orgs = Some(crate::orgs::OrgsView::loading("https://w.example.com"));
+    app.orgs_seq = 2;
+
+    assert_eq!(
+        app.organizations_event(2, "https://w.example.com".into(), Err("denied".into())),
+        Some(Outcome::State)
+    );
+    let view = app.state().orgs.unwrap();
+    assert!(!view.loading);
+    assert_eq!(view.error.as_deref(), Some("denied"));
+    assert!(view.organizations.is_empty());
+}
+
+#[test]
+fn stale_or_foreign_organizations_events_are_ignored() {
+    let (mut app, _, _) = app("orgs-stale");
+    app.orgs = Some(crate::orgs::OrgsView::loading("https://w.example.com"));
+    app.orgs_seq = 5;
+
+    assert_eq!(
+        app.organizations_event(4, "https://w.example.com".into(), Ok(organizations())),
+        None
+    );
+    assert_eq!(
+        app.organizations_event(5, "https://other.example.com".into(), Ok(organizations())),
+        None
+    );
+    assert!(app.state().orgs.unwrap().loading);
+}
+
+#[test]
+fn open_organizations_shows_loading_and_closes_login() {
+    let (mut app, _, _) = app("orgs-open");
+    app.auth = Some(crate::login::Auth::waiting("https://w.example.com".into()));
+    app.auth_seq = 2;
+    let before = app.orgs_seq;
+
+    assert_eq!(
+        app.exec(Action::OpenOrganizations {
+            server: "https://w.example.com".into(),
+        }),
+        Outcome::State
+    );
+    let view = app.state().orgs.unwrap();
+    assert_eq!(view.server, "https://w.example.com");
+    assert!(view.loading);
+    assert!(view.organizations.is_empty());
+    assert!(app.auth.is_none());
+    assert!(app.orgs_seq > before);
+}
+
+#[test]
+fn close_organizations_clears_view() {
+    let (mut app, _, _) = app("orgs-close");
+    app.orgs = Some(crate::orgs::OrgsView::loading("https://w.example.com"));
+    app.orgs_seq = 1;
+
+    assert_eq!(app.exec(Action::CloseOrganizations), Outcome::State);
+    assert!(app.state().orgs.is_none());
+    assert!(app.orgs_seq > 1);
+}
+
 #[test]
 fn cancel_login_clears_the_dialog() {
     let (mut app, _, _) = app("cancel-login");
@@ -620,6 +723,9 @@ fn cli_actions_are_blocked_until_ready() {
             server: "https://w.example.com".into(),
         },
         Action::Login {
+            server: "https://w.example.com".into(),
+        },
+        Action::OpenOrganizations {
             server: "https://w.example.com".into(),
         },
     ];

@@ -11,6 +11,7 @@ import {
   showToast,
 } from "./lib.js";
 import { authIsOpen, renderAuth, submitLogin } from "./main-auth.js";
+import { orgsIsOpen, renderOrgs } from "./main-orgs.js";
 import {
   renderSettings,
   saveMcpPort,
@@ -258,6 +259,7 @@ function render() {
   renderLogs();
   renderSettings();
   renderAuth(state.auth);
+  renderOrgs(state.orgs);
   restoreFocus(key);
 }
 
@@ -357,6 +359,15 @@ document.addEventListener("click", (event) => {
       post({ type: action, server: element.dataset.server });
       closeMenu(element.dataset.server);
       return;
+    case "open_organizations": {
+      const server = element.dataset.server;
+      post({ type: "open_organizations", server });
+      closeMenu(server);
+      return;
+    }
+    case "close_organizations":
+      post({ type: "close_organizations" });
+      return;
     case "login":
       submitLogin();
       return;
@@ -388,6 +399,12 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && authIsOpen()) {
     event.preventDefault();
     post({ type: "cancel_login" });
+    return;
+  }
+
+  if (event.key === "Escape" && orgsIsOpen()) {
+    event.preventDefault();
+    post({ type: "close_organizations" });
     return;
   }
 

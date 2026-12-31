@@ -104,6 +104,8 @@ pub enum Action {
     StopSession { id: u64 },
     CopyServerUrl { server: String },
     OpenRequests { server: String },
+    OpenOrganizations { server: String },
+    CloseOrganizations,
     Login { server: String },
     CancelLogin,
     OpenLoginUrl,

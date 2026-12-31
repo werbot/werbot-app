@@ -104,6 +104,7 @@ pub fn authorize(
         }
         Action::CopyServerUrl { server }
         | Action::OpenRequests { server }
+        | Action::OpenOrganizations { server }
         | Action::Relogin { server }
         | Action::Logout { server } => check_server(snap, server)?,
         Action::CopyAddress { id } => {

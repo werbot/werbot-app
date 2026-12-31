@@ -26,6 +26,7 @@ pub struct Meta {
     pub logging: bool,
     pub mcp: McpView,
     pub auth: Option<crate::login::Auth>,
+    pub orgs: Option<crate::orgs::OrgsView>,
     pub app_update: UpdateView,
 }
 
@@ -50,6 +51,7 @@ pub struct UiState {
     pub logging: bool,
     pub mcp: McpView,
     pub auth: Option<crate::login::Auth>,
+    pub orgs: Option<crate::orgs::OrgsView>,
     pub app_update: UpdateView,
     pub servers: Vec<ServerView>,
     pub tunnels: Vec<TunnelView>,
@@ -169,6 +171,7 @@ pub fn build(meta: Meta, snap: &Snapshot, tunnels: &[Tunnel], sessions: &[Sessio
         logging: meta.logging,
         mcp: meta.mcp,
         auth: meta.auth,
+        orgs: meta.orgs,
         app_update: meta.app_update,
         servers: snap
             .iter()

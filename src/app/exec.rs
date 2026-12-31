@@ -64,6 +64,13 @@ impl App {
                 self.open_url(requests_url(&server));
                 Outcome::None
             }
+            Action::OpenOrganizations { server } => {
+                let Some(cli) = self.require_cli() else {
+                    return Outcome::State;
+                };
+                self.open_organizations(&cli, &server)
+            }
+            Action::CloseOrganizations => self.close_organizations(),
             Action::Relogin { server } => {
                 let Some(cli) = self.require_cli() else {
                     return Outcome::State;
