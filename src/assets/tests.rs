@@ -1416,6 +1416,48 @@ fn organizations_dialog_lists_and_switches() {
 }
 
 #[test]
+fn login_modal_supports_org_and_modes() {
+    let html = std::str::from_utf8(MAIN_HTML).unwrap();
+    for needle in [
+        r#"id="login-title""#,
+        r#"id="login-description""#,
+        r#"id="login-org""#,
+        r#"id="login-org-field""#,
+        r#"id="login-wait-text""#,
+        "Organization (optional)",
+    ] {
+        assert!(html.contains(needle), "main.html is missing {needle}");
+    }
+
+    let auth_js =
+        std::fs::read_to_string(ui_dir().join("main-auth.js")).expect("ui/main-auth.js must exist");
+    for needle in [
+        "loginTitle",
+        "loginDescription",
+        "loginOrg",
+        "loginOrgField",
+        "loginWaitText",
+        "Add server",
+        "Re-login",
+        "Switch organization",
+        "switch_organization",
+        r#"auth.mode || "add""#,
+        r#"auth?.mode === "switch""#,
+        "loginOrg.value",
+    ] {
+        assert!(auth_js.contains(needle), "main-auth.js is missing {needle}");
+    }
+
+    let main_js = std::str::from_utf8(MAIN_JS).unwrap();
+    for needle in ["switch_org", "switch_organization"] {
+        assert!(main_js.contains(needle), "main.js is missing {needle}");
+    }
+
+    let css = std::str::from_utf8(MAIN_LOGIN_CSS).unwrap();
+    assert!(css.contains(".modal-field + .modal-field"));
+}
+
+#[test]
 fn cloud_server_shows_the_saas_label() {
     let lib = std::str::from_utf8(LIB_JS).unwrap();
     for needle in [

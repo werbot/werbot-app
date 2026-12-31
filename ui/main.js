@@ -368,6 +368,13 @@ document.addEventListener("click", (event) => {
     case "close_organizations":
       post({ type: "close_organizations" });
       return;
+    case "switch_org":
+      post({
+        type: "switch_organization",
+        server: element.dataset.server,
+        org: element.dataset.org,
+      });
+      return;
     case "login":
       submitLogin();
       return;

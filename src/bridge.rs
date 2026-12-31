@@ -107,6 +107,12 @@ pub fn authorize(
         | Action::OpenOrganizations { server }
         | Action::Relogin { server }
         | Action::Logout { server } => check_server(snap, server)?,
+        Action::SwitchOrganization { server, org } => {
+            check_server(snap, server)?;
+            if org.trim().is_empty() {
+                return Err(BridgeError::new("invalid organization"));
+            }
+        }
         Action::CopyAddress { id } => {
             let tunnel = tunnels
                 .iter()

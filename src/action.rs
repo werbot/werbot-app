@@ -96,22 +96,57 @@ fn has_kind(resource: &Resource, kinds: &[&str]) -> bool {
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Action {
-    OpenTerminal { server: String, resource: String },
-    Connect { server: String, resource: String },
-    RequestAccess { server: String, resource: String },
-    CopyAddress { id: u64 },
-    StopTunnel { id: u64 },
-    StopSession { id: u64 },
-    CopyServerUrl { server: String },
-    OpenRequests { server: String },
-    OpenOrganizations { server: String },
+    OpenTerminal {
+        server: String,
+        resource: String,
+    },
+    Connect {
+        server: String,
+        resource: String,
+    },
+    RequestAccess {
+        server: String,
+        resource: String,
+    },
+    CopyAddress {
+        id: u64,
+    },
+    StopTunnel {
+        id: u64,
+    },
+    StopSession {
+        id: u64,
+    },
+    CopyServerUrl {
+        server: String,
+    },
+    OpenRequests {
+        server: String,
+    },
+    OpenOrganizations {
+        server: String,
+    },
     CloseOrganizations,
-    Login { server: String },
+    Login {
+        server: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        org: Option<String>,
+    },
+    SwitchOrganization {
+        server: String,
+        org: String,
+    },
     CancelLogin,
     OpenLoginUrl,
-    Relogin { server: String },
-    Logout { server: String },
-    CopyPath { which: CopyPath },
+    Relogin {
+        server: String,
+    },
+    Logout {
+        server: String,
+    },
+    CopyPath {
+        which: CopyPath,
+    },
     CopyLogs,
     ClearLogs,
     ClearHistory,
@@ -124,15 +159,33 @@ pub enum Action {
     Refresh,
     HidePanel,
     Quit,
-    SetAutostart { enabled: bool },
-    SetLightweight { enabled: bool },
-    SetLogging { enabled: bool },
-    SetMcpEnabled { enabled: bool },
-    SetMcpPort { value: u16 },
-    SetPollSeconds { value: u64 },
-    SetTheme { value: Theme },
-    SetTerminal { value: String },
-    OpenMain { page: Page },
+    SetAutostart {
+        enabled: bool,
+    },
+    SetLightweight {
+        enabled: bool,
+    },
+    SetLogging {
+        enabled: bool,
+    },
+    SetMcpEnabled {
+        enabled: bool,
+    },
+    SetMcpPort {
+        value: u16,
+    },
+    SetPollSeconds {
+        value: u64,
+    },
+    SetTheme {
+        value: Theme,
+    },
+    SetTerminal {
+        value: String,
+    },
+    OpenMain {
+        page: Page,
+    },
 }
 
 #[cfg(test)]

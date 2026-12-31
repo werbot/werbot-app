@@ -166,6 +166,29 @@ fn orgs_state_serializes_camel_case() {
 }
 
 #[test]
+fn auth_state_serializes_camel_case_with_mode_and_org() {
+    let mut base = meta();
+    base.auth = Some(crate::login::Auth::switch(
+        "https://w.example.com",
+        "org-1",
+        Some("Acme".into()),
+    ));
+    let state = state_json(base, Snapshot::new(), vec![]);
+    assert_eq!(
+        state["auth"],
+        json!({
+            "server": "https://w.example.com",
+            "phase": "waiting",
+            "url": null,
+            "error": null,
+            "mode": "switch",
+            "org": "org-1",
+            "orgName": "Acme"
+        })
+    );
+}
+
+#[test]
 fn maps_server_states() {
     let mut expired = ok_server();
     expired.expired = true;

@@ -411,7 +411,7 @@ fn lightweight_save_failure_keeps_state() {
 }
 
 #[test]
-fn add_server_starts_cloud_login_immediately() {
+fn add_server_opens_prefilled_cloud_form() {
     let (mut app, _, _) = app("add-server");
     assert_eq!(
         app.dispatch(Action::AddServer).unwrap(),
@@ -419,7 +419,9 @@ fn add_server_starts_cloud_login_immediately() {
     );
     let auth = app.state().auth.unwrap();
     assert_eq!(auth.server, crate::login::CLOUD);
-    assert_eq!(auth.phase, crate::login::Phase::Waiting);
+    assert_eq!(auth.phase, crate::login::Phase::Form);
+    assert_eq!(auth.mode, crate::login::AuthMode::Add);
+    assert_eq!(auth.org, None);
     assert!(auth.url.is_none());
 }
 
@@ -433,6 +435,7 @@ fn custom_server_opens_an_empty_form() {
     let auth = app.state().auth.unwrap();
     assert_eq!(auth.server, "");
     assert_eq!(auth.phase, crate::login::Phase::Form);
+    assert_eq!(auth.mode, crate::login::AuthMode::Add);
 }
 
 #[test]
@@ -440,7 +443,8 @@ fn invalid_login_shows_an_error_in_the_dialog() {
     let (mut app, _, _) = app("login-invalid");
     assert_eq!(
         app.dispatch(Action::Login {
-            server: "ftp://x".into()
+            server: "ftp://x".into(),
+            org: None,
         })
         .unwrap(),
         Outcome::State
@@ -448,6 +452,146 @@ fn invalid_login_shows_an_error_in_the_dialog() {
     let auth = app.state().auth.unwrap();
     assert_eq!(auth.phase, crate::login::Phase::Error);
     assert!(auth.error.is_some());
+    assert_eq!(auth.mode, crate::login::AuthMode::Add);
+    assert_eq!(auth.org, None);
+}
+
+#[test]
+fn relogin_opens_prefilled_form() {
+    let (mut app, _, _) = app("relogin-form");
+    assert_eq!(
+        app.exec(Action::Relogin {
+            server: "https://w.example.com".into(),
+        }),
+        Outcome::OpenMain(Page::Servers)
+    );
+    let auth = app.state().auth.unwrap();
+    assert_eq!(auth.server, "https://w.example.com");
+    assert_eq!(auth.phase, crate::login::Phase::Form);
+    assert_eq!(auth.mode, crate::login::AuthMode::Relogin);
+}
+
+#[test]
+fn form_submit_starts_login_with_org() {
+    let (mut app, _, _) = app("login-submit");
+    app.dispatch(Action::AddServer).unwrap();
+    assert_eq!(
+        app.dispatch(Action::Login {
+            server: "https://self.example.com".into(),
+            org: Some("acme".into()),
+        })
+        .unwrap(),
+        Outcome::State
+    );
+    let auth = app.state().auth.unwrap();
+    assert_eq!(auth.phase, crate::login::Phase::Waiting);
+    assert_eq!(auth.mode, crate::login::AuthMode::Add);
+    assert_eq!(auth.org.as_deref(), Some("acme"));
+    assert_eq!(auth.server, "https://self.example.com");
+}
+
+#[test]
+fn relogin_submit_keeps_relogin_mode() {
+    let (mut app, _, _) = app("relogin-submit");
+    app.auth = Some(
+        crate::login::Auth::form("https://w.example.com")
+            .with_mode(crate::login::AuthMode::Relogin, None),
+    );
+    assert_eq!(
+        app.dispatch(Action::Login {
+            server: "https://w.example.com".into(),
+            org: Some("acme".into()),
+        })
+        .unwrap(),
+        Outcome::State
+    );
+    let auth = app.state().auth.unwrap();
+    assert_eq!(auth.phase, crate::login::Phase::Waiting);
+    assert_eq!(auth.mode, crate::login::AuthMode::Relogin);
+    assert_eq!(auth.org.as_deref(), Some("acme"));
+}
+
+#[test]
+fn switch_organization_starts_a_switch_login() {
+    let (mut app, _, _) = app("org-switch");
+    app.orgs = Some(crate::orgs::OrgsView::loaded(
+        "https://w.example.com",
+        organizations(),
+    ));
+    app.orgs_seq = 4;
+    assert_eq!(
+        app.exec(Action::SwitchOrganization {
+            server: "https://w.example.com".into(),
+            org: "org-1".into(),
+        }),
+        Outcome::State
+    );
+    let auth = app.state().auth.unwrap();
+    assert_eq!(auth.phase, crate::login::Phase::Waiting);
+    assert_eq!(auth.mode, crate::login::AuthMode::Switch);
+    assert_eq!(auth.server, "https://w.example.com");
+    assert_eq!(auth.org.as_deref(), Some("org-1"));
+    assert_eq!(auth.org_name.as_deref(), Some("Acme"));
+    assert!(app.state().orgs.is_none());
+    assert_eq!(app.orgs_seq, 5);
+}
+
+#[test]
+fn successful_switch_reports_the_organization() {
+    let (mut app, rx, _) = app("org-switch-ok");
+    app.auth = Some(crate::login::Auth::switch(
+        "https://w.example.com",
+        "org-1",
+        Some("Acme".into()),
+    ));
+    app.auth_seq = 9;
+
+    assert_eq!(
+        app.login_event(9, crate::login::Event::Done(Ok(()))),
+        Some(Outcome::Toast("Switched to organization Acme".into()))
+    );
+    assert!(app.state().auth.is_none());
+    assert_eq!(
+        rx.recv_timeout(Duration::from_secs(1)).unwrap(),
+        PollCommand::Wake
+    );
+}
+
+#[test]
+fn successful_switch_falls_back_to_the_org_id() {
+    let (mut app, _, _) = app("org-switch-fallback");
+    app.auth = Some(crate::login::Auth::switch(
+        "https://w.example.com",
+        "org-1",
+        None,
+    ));
+    app.auth_seq = 10;
+
+    assert_eq!(
+        app.login_event(10, crate::login::Event::Done(Ok(()))),
+        Some(Outcome::Toast("Switched to organization org-1".into()))
+    );
+}
+
+#[test]
+fn failed_switch_keeps_switch_mode() {
+    let (mut app, _, _) = app("org-switch-fail");
+    app.auth = Some(crate::login::Auth::switch(
+        "https://w.example.com",
+        "org-1",
+        Some("Acme".into()),
+    ));
+    app.auth_seq = 3;
+
+    assert_eq!(
+        app.login_event(3, crate::login::Event::Done(Err("denied".into()))),
+        Some(Outcome::State)
+    );
+    let auth = app.state().auth.unwrap();
+    assert_eq!(auth.phase, crate::login::Phase::Error);
+    assert_eq!(auth.mode, crate::login::AuthMode::Switch);
+    assert_eq!(auth.org.as_deref(), Some("org-1"));
+    assert_eq!(auth.org_name.as_deref(), Some("Acme"));
 }
 
 fn organizations() -> crate::cli::Organizations {
@@ -724,6 +868,11 @@ fn cli_actions_are_blocked_until_ready() {
         },
         Action::Login {
             server: "https://w.example.com".into(),
+            org: None,
+        },
+        Action::SwitchOrganization {
+            server: "https://w.example.com".into(),
+            org: "org-1".into(),
         },
         Action::OpenOrganizations {
             server: "https://w.example.com".into(),

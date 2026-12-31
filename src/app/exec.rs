@@ -72,11 +72,10 @@ impl App {
             }
             Action::CloseOrganizations => self.close_organizations(),
             Action::Relogin { server } => {
-                let Some(cli) = self.require_cli() else {
+                if self.require_cli().is_none() {
                     return Outcome::State;
-                };
-                self.start_login(&cli, &server);
-                Outcome::OpenMain(crate::action::Page::Servers)
+                }
+                self.open_login(&server, login::AuthMode::Relogin, None)
             }
             Action::Logout { server } => {
                 let Some(cli) = self.require_cli() else {
@@ -123,13 +122,12 @@ impl App {
             }
             Action::ClearHistory => self.clear_history(),
             Action::AddServer => {
-                let Some(cli) = self.require_cli() else {
+                if self.require_cli().is_none() {
                     return Outcome::State;
-                };
-                self.start_login(&cli, crate::login::CLOUD);
-                Outcome::OpenMain(crate::action::Page::Servers)
+                }
+                self.open_login(crate::login::CLOUD, login::AuthMode::Add, None)
             }
-            Action::AddServerCustom => self.open_login(""),
+            Action::AddServerCustom => self.open_login("", login::AuthMode::Add, None),
             Action::DownloadWerbot => self.start_download(),
             Action::CheckAppUpdate => {
                 if self.start_update_check(true) {
@@ -146,11 +144,17 @@ impl App {
                 self.open_url(crate::release::RELEASES_PAGE.to_string());
                 Outcome::None
             }
-            Action::Login { server } => {
+            Action::Login { server, org } => {
                 let Some(cli) = self.require_cli() else {
                     return Outcome::State;
                 };
-                self.start_login(&cli, &server)
+                self.start_login(&cli, &server, org)
+            }
+            Action::SwitchOrganization { server, org } => {
+                let Some(cli) = self.require_cli() else {
+                    return Outcome::State;
+                };
+                self.start_switch(&cli, &server, &org)
             }
             Action::CancelLogin => self.cancel_login(),
             Action::OpenLoginUrl => {

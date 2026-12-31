@@ -155,6 +155,21 @@ fn decodes_every_action() {
             json!({"type":"login","server":"https://self.example.com"}),
             Action::Login {
                 server: "https://self.example.com".into(),
+                org: None,
+            },
+        ),
+        (
+            json!({"type":"login","server":"https://self.example.com","org":"acme"}),
+            Action::Login {
+                server: "https://self.example.com".into(),
+                org: Some("acme".into()),
+            },
+        ),
+        (
+            json!({"type":"switch_organization","server":"https://w.example.com","org":"org-1"}),
+            Action::SwitchOrganization {
+                server: "https://w.example.com".into(),
+                org: "org-1".into(),
             },
         ),
         (json!({"type":"cancel_login"}), Action::CancelLogin),
@@ -254,6 +269,7 @@ fn rejects_unknown_or_missing_fields() {
     assert!(decode(r#"{"type":"open_main","page":"nope"}"#).is_err());
     assert!(decode(r#"{"type":"set_theme","value":"sepia"}"#).is_err());
     assert!(decode(r#"{"type":"reset_default_server"}"#).is_err());
+    assert!(decode(r#"{"type":"login","server":"x","org":null}"#).is_err());
     assert!(decode(r#"{"type":"quit"#).is_err());
     assert!(decode(r#"[]"#).is_err());
 }
@@ -324,6 +340,15 @@ fn accepts_tunnels_and_resources_that_exist() {
         Action::AddServerCustom,
         Action::Login {
             server: "https://self.example.com".into(),
+            org: None,
+        },
+        Action::Login {
+            server: "https://self.example.com".into(),
+            org: Some("acme".into()),
+        },
+        Action::SwitchOrganization {
+            server: "https://w.example.com".into(),
+            org: "org-1".into(),
         },
         Action::OpenRequests {
             server: "https://w.example.com".into(),
@@ -394,6 +419,24 @@ fn rejects_unavailable_server_states() {
 }
 
 #[test]
+fn rejects_empty_organization_switch() {
+    let snap = snapshot("ok");
+    for org in ["", "   "] {
+        let err = authorize(
+            Action::SwitchOrganization {
+                server: "https://w.example.com".into(),
+                org: org.into(),
+            },
+            &snap,
+            &[],
+            &[],
+        )
+        .unwrap_err();
+        assert_eq!(err.to_string(), "invalid organization");
+    }
+}
+
+#[test]
 fn rejects_unknown_targets() {
     let snap = snapshot("ok");
     let tunnels = [tunnel(1, Some("127.0.0.1:3999")), tunnel(2, None)];
@@ -412,6 +455,10 @@ fn rejects_unknown_targets() {
         },
         Action::OpenOrganizations {
             server: "https://other.example.com".into(),
+        },
+        Action::SwitchOrganization {
+            server: "https://other.example.com".into(),
+            org: "org-1".into(),
         },
         Action::StopTunnel { id: 9 },
         Action::StopSession { id: 9 },

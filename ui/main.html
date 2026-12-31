@@ -700,7 +700,7 @@
         data-no-drag
       >
         <h2 class="modal-title" id="login-title">Add server</h2>
-        <p class="muted">
+        <p class="muted" id="login-description">
           Sign in to werbot Cloud or your self-hosted server. The browser opens
           for authorization; werbot never sees your password.
         </p>
@@ -715,10 +715,21 @@
             placeholder="https://server.example.com"
           />
         </label>
+        <label class="modal-field" id="login-org-field">
+          <span>Organization (optional)</span>
+          <input
+            class="input"
+            id="login-org"
+            type="text"
+            spellcheck="false"
+            autocomplete="off"
+            placeholder="Name or ID"
+          />
+        </label>
         <p class="modal-error" id="login-error" role="alert" hidden></p>
         <p class="modal-wait" id="login-wait" hidden>
           <span class="modal-spinner" aria-hidden="true"></span>
-          Waiting for sign-in in your browser…
+          <span id="login-wait-text">Waiting for sign-in in your browser…</span>
         </p>
         <div class="modal-actions">
           <button
