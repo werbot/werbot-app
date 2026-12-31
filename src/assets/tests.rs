@@ -1416,6 +1416,24 @@ fn organizations_dialog_lists_and_switches() {
 }
 
 #[test]
+fn tunnel_rows_show_commands_and_copy_them() {
+    let view = std::str::from_utf8(VIEW_JS).unwrap();
+    for needle in [
+        "tunnel-command",
+        "Copy command",
+        "Copy address",
+        "tunnel.command",
+    ] {
+        assert!(view.contains(needle), "view.js is missing {needle}");
+    }
+    let css = std::str::from_utf8(COMPONENTS_CSS).unwrap();
+    assert!(
+        css.contains(".tunnel-command"),
+        "components.css is missing .tunnel-command"
+    );
+}
+
+#[test]
 fn login_modal_supports_org_and_modes() {
     let html = std::str::from_utf8(MAIN_HTML).unwrap();
     for needle in [

@@ -1143,6 +1143,33 @@ fn tunnel_stop_records_stopped_history_once() {
 
 #[cfg(unix)]
 #[test]
+fn tunnel_ready_event_stores_protocol_and_command() {
+    let (mut app, _, _) = ready_with_werbot("tunnel-ready-command", TUNNEL_STAYS);
+    app.dispatch(Action::Connect {
+        server: "https://w.example.com".into(),
+        resource: "web".into(),
+    })
+    .unwrap();
+    let id = app.state().tunnels[0].id;
+    let command = "curl -H \"X-Werbot-Session: x\" http://127.0.0.1:46100";
+
+    app.tunnel(TunnelEvent::Ready {
+        id,
+        addr: "http://127.0.0.1:46100".into(),
+        protocol: crate::tunnels::Protocol::Http,
+        command: Some(command.into()),
+    });
+    let state = app.state();
+    assert_eq!(
+        state.tunnels[0].addr.as_deref(),
+        Some("http://127.0.0.1:46100")
+    );
+    assert_eq!(state.tunnels[0].protocol, "http");
+    assert_eq!(state.tunnels[0].command.as_deref(), Some(command));
+}
+
+#[cfg(unix)]
+#[test]
 fn unexpected_tunnel_close_records_error() {
     let (mut app, _, _) = ready_with_werbot("history-tunnel-close", "#!/bin/sh\nexit 1\n");
     app.dispatch(Action::Connect {

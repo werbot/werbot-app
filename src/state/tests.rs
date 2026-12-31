@@ -6,7 +6,7 @@ use crate::config::Theme;
 use crate::poll::merge;
 use crate::sessions::{Session, SessionAction};
 use crate::setup::{Phase, WerbotView};
-use crate::tunnels::Tunnel;
+use crate::tunnels::{Protocol, Tunnel};
 use crate::update::{UpdatePhase, UpdateView};
 
 fn meta() -> Meta {
@@ -244,6 +244,8 @@ fn marks_resources_with_running_tunnels() {
         server: "https://w.example.com".into(),
         resource: "web".into(),
         addr: Some("127.0.0.1:3999".into()),
+        protocol: Protocol::Tcp,
+        command: None,
     }];
     let state = state_json(meta(), snap, tunnels);
     assert_eq!(
@@ -260,6 +262,8 @@ fn ignores_tunnels_on_other_servers() {
         server: "https://other.example.com".into(),
         resource: "web".into(),
         addr: None,
+        protocol: Protocol::Tcp,
+        command: None,
     }];
     let state = state_json(meta(), snap, tunnels);
     assert_eq!(
@@ -276,6 +280,8 @@ fn ignores_tunnels_for_other_resources() {
         server: "https://w.example.com".into(),
         resource: "pg".into(),
         addr: None,
+        protocol: Protocol::Tcp,
+        command: None,
     }];
     let state = state_json(meta(), snap, tunnels);
     assert_eq!(
@@ -292,17 +298,51 @@ fn tunnels_keep_null_addresses() {
             server: "https://w.example.com".into(),
             resource: "pg".into(),
             addr: None,
+            protocol: Protocol::Tcp,
+            command: None,
         },
         Tunnel {
             id: 2,
             server: "https://w.example.com".into(),
             resource: "web".into(),
             addr: Some("127.0.0.1:3999".into()),
+            protocol: Protocol::Tcp,
+            command: None,
         },
     ];
     let state = state_json(meta(), Snapshot::new(), tunnels);
     assert_eq!(state["tunnels"][0]["addr"], Value::Null);
     assert_eq!(state["tunnels"][1]["addr"], json!("127.0.0.1:3999"));
+}
+
+#[test]
+fn tunnels_serialize_protocol_and_command() {
+    let tunnels = vec![
+        Tunnel {
+            id: 1,
+            server: "https://w.example.com".into(),
+            resource: "pg".into(),
+            addr: None,
+            protocol: Protocol::Tcp,
+            command: None,
+        },
+        Tunnel {
+            id: 2,
+            server: "https://w.example.com".into(),
+            resource: "portal".into(),
+            addr: Some("http://127.0.0.1:46100".into()),
+            protocol: Protocol::Http,
+            command: Some("curl -H \"X-Werbot-Session: abc\" http://127.0.0.1:46100".into()),
+        },
+    ];
+    let state = state_json(meta(), Snapshot::new(), tunnels);
+    assert_eq!(state["tunnels"][0]["protocol"], json!("tcp"));
+    assert_eq!(state["tunnels"][0]["command"], Value::Null);
+    assert_eq!(state["tunnels"][1]["protocol"], json!("http"));
+    assert_eq!(
+        state["tunnels"][1]["command"],
+        json!("curl -H \"X-Werbot-Session: abc\" http://127.0.0.1:46100")
+    );
 }
 
 #[test]

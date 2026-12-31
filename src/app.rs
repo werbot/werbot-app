@@ -304,7 +304,7 @@ impl App {
     pub fn tunnel(&mut self, event: TunnelEvent) {
         let closed = self.tunnels.on_event(&event);
         match &event {
-            TunnelEvent::Ready { id, addr } => {
+            TunnelEvent::Ready { id, addr, .. } => {
                 crate::log::info(format!("tunnel {id} ready on {addr}"));
             }
             TunnelEvent::Closed { id, .. } => match closed {

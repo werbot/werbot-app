@@ -35,15 +35,20 @@ impl App {
                 Outcome::State
             }
             Action::CopyAddress { id } => {
-                let addr = self
+                let tunnel = self
                     .tunnels
                     .list()
                     .into_iter()
-                    .find(|tunnel| tunnel.id == id)
-                    .and_then(|tunnel| tunnel.addr);
-                match addr {
-                    Some(addr) => self.copy(&addr, "Address copied"),
-                    None => Outcome::None,
+                    .find(|tunnel| tunnel.id == id);
+                let Some(tunnel) = tunnel else {
+                    return Outcome::None;
+                };
+                if let Some(command) = tunnel.command {
+                    self.copy(&command, "Command copied")
+                } else if let Some(addr) = tunnel.addr {
+                    self.copy(&addr, "Address copied")
+                } else {
+                    Outcome::None
                 }
             }
             Action::StopTunnel { id } => {

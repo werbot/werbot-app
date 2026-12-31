@@ -130,6 +130,8 @@ pub struct TunnelView {
     pub server: String,
     pub resource: String,
     pub addr: Option<String>,
+    pub protocol: String,
+    pub command: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -184,6 +186,8 @@ pub fn build(meta: Meta, snap: &Snapshot, tunnels: &[Tunnel], sessions: &[Sessio
                 server: tunnel.server.clone(),
                 resource: tunnel.resource.clone(),
                 addr: tunnel.addr.clone(),
+                protocol: tunnel.protocol.as_str().to_string(),
+                command: tunnel.command.clone(),
             })
             .collect(),
         sessions: sessions

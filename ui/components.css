@@ -194,6 +194,7 @@
 }
 
 .tunnel-addr,
+.tunnel-command,
 .session-time {
   overflow: hidden;
   color: var(--text-2);

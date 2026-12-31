@@ -6,6 +6,7 @@ use crate::cli::Resource;
 use crate::config::Theme;
 use crate::poll::ServerState;
 use crate::sessions::{Session, SessionAction};
+use crate::tunnels::Protocol;
 
 fn server(state: &str) -> ServerState {
     ServerState {
@@ -55,6 +56,8 @@ fn tunnel(id: u64, addr: Option<&str>) -> Tunnel {
         server: "https://w.example.com".into(),
         resource: "web".into(),
         addr: addr.map(str::to_string),
+        protocol: Protocol::Tcp,
+        command: None,
     }
 }
 
