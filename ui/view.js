@@ -13,12 +13,16 @@ const ACTION_LABELS = {
   terminal: "Open",
   connect: "Tunnel",
   request: "Request",
+  open_web: "Open",
+  kube_login: "kubectl login",
 };
 
 const ACTION_TYPES = {
   terminal: "open_terminal",
   connect: "connect",
   request: "request_access",
+  open_web: "open_web",
+  kube_login: "kube_login",
 };
 
 export function actionButtons(resource, server, disabled, tunnels) {

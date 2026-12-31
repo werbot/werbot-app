@@ -183,6 +183,7 @@ export function tunnelRows(tunnels) {
 const SESSION_ACTIONS = {
   open: "Open",
   request: "Request",
+  kube_login: "Kubectl login",
 };
 
 function sessionTime(ts) {
@@ -290,6 +291,7 @@ const HISTORY_ACTIONS = {
   open: { label: "Open", icon: "terminal" },
   request: { label: "Request", icon: "terminal" },
   tunnel: { label: "Tunnel", icon: "tunnels" },
+  kube: { label: "Kubectl login", icon: "terminal" },
 };
 
 const HISTORY_STATUSES = {

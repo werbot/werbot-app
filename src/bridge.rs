@@ -102,6 +102,12 @@ pub fn authorize(
         Action::RequestAccess { server, resource } => {
             check_resource(snap, server, resource, ResourceAction::Request)?;
         }
+        Action::OpenWeb { server, resource } => {
+            check_resource(snap, server, resource, ResourceAction::OpenWeb)?;
+        }
+        Action::KubeLogin { server, resource } => {
+            check_resource(snap, server, resource, ResourceAction::KubeLogin)?;
+        }
         Action::CopyServerUrl { server }
         | Action::OpenRequests { server }
         | Action::OpenOrganizations { server }

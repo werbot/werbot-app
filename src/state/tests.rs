@@ -376,6 +376,14 @@ fn serializes_history_with_camel_case_times() {
             ended_at: 1_700_000_090,
             status: crate::history::Status::Error,
         },
+        crate::history::Entry {
+            server: "https://w.example.com".into(),
+            resource: "cluster".into(),
+            action: crate::history::Action::Kube,
+            started_at: 1_700_000_200,
+            ended_at: 1_700_000_260,
+            status: crate::history::Status::Completed,
+        },
     ];
     let state = state_json(meta, Snapshot::new(), vec![]);
     assert_eq!(
@@ -392,6 +400,8 @@ fn serializes_history_with_camel_case_times() {
     assert_eq!(state["history"][1]["action"], json!("tunnel"));
     assert_eq!(state["history"][1]["status"], json!("error"));
     assert_eq!(state["history"][1]["endedAt"], json!(1_700_000_090));
+    assert_eq!(state["history"][2]["action"], json!("kube"));
+    assert_eq!(state["history"][2]["resource"], json!("cluster"));
 }
 
 #[test]
@@ -411,6 +421,13 @@ fn serializes_sessions_with_camel_case_start_time() {
             action: SessionAction::Request,
             started_at: 1_700_000_060,
         },
+        Session {
+            id: 3,
+            server: "https://w.example.com".into(),
+            resource: "cluster".into(),
+            action: SessionAction::KubeLogin,
+            started_at: 1_700_000_120,
+        },
     ];
 
     let state = state_json_with_sessions(meta(), Snapshot::new(), vec![], sessions);
@@ -426,6 +443,8 @@ fn serializes_sessions_with_camel_case_start_time() {
     );
     assert_eq!(state["sessions"][1]["action"], json!("request"));
     assert_eq!(state["sessions"][1]["startedAt"], json!(1_700_000_060));
+    assert_eq!(state["sessions"][2]["action"], json!("kube_login"));
+    assert_eq!(state["sessions"][2]["resource"], json!("cluster"));
 }
 
 #[test]

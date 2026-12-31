@@ -1416,6 +1416,45 @@ fn organizations_dialog_lists_and_switches() {
 }
 
 #[test]
+fn web_and_kube_actions_are_wired() {
+    let view = std::str::from_utf8(VIEW_JS).unwrap();
+    for needle in [
+        r#"open_web: "Open""#,
+        r#"kube_login: "kubectl login""#,
+        r#"open_web: "open_web""#,
+        r#"kube_login: "kube_login""#,
+    ] {
+        assert!(view.contains(needle), "view.js is missing {needle}");
+    }
+    let main_view = std::str::from_utf8(MAIN_VIEW_JS).unwrap();
+    for needle in [
+        r#"kube_login: "Kubectl login""#,
+        "Kubectl login",
+        r#"kube: { label: "Kubectl login", icon: "terminal" }"#,
+    ] {
+        assert!(
+            main_view.contains(needle),
+            "main-view.js is missing {needle}"
+        );
+    }
+    let main_js = std::str::from_utf8(MAIN_JS).unwrap();
+    assert!(
+        main_js.contains(r#"kube: "Kubectl login""#),
+        "main.js is missing the kube history label"
+    );
+    let html = std::str::from_utf8(MAIN_HTML).unwrap();
+    assert!(
+        html.contains(r#"<option value="kube">Kubectl login</option>"#),
+        "main.html is missing the kube history filter"
+    );
+    let lists_css = std::str::from_utf8(MAIN_LISTS_CSS).unwrap();
+    assert!(
+        lists_css.contains(".history-action.kube"),
+        "main-lists.css is missing .history-action.kube"
+    );
+}
+
+#[test]
 fn tunnel_rows_show_commands_and_copy_them() {
     let view = std::str::from_utf8(VIEW_JS).unwrap();
     for needle in [

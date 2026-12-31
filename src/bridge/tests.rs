@@ -41,6 +41,30 @@ fn server(state: &str) -> ServerState {
                 resource_type: None,
                 gateway: None,
             },
+            Resource {
+                name: "portal".into(),
+                kinds: vec![],
+                access: "yes".into(),
+                requestable: false,
+                resource_type: Some("site".into()),
+                gateway: None,
+            },
+            Resource {
+                name: "cluster".into(),
+                kinds: vec![],
+                access: "yes".into(),
+                requestable: false,
+                resource_type: Some("kubernetes".into()),
+                gateway: None,
+            },
+            Resource {
+                name: "console".into(),
+                kinds: vec![],
+                access: "yes".into(),
+                requestable: false,
+                resource_type: Some("gcp_console".into()),
+                gateway: None,
+            },
         ],
         to_approve: vec![],
     }
@@ -111,6 +135,20 @@ fn decodes_every_action() {
             json!({"type":"copy_server_url","server":"https://w.example.com"}),
             Action::CopyServerUrl {
                 server: "https://w.example.com".into(),
+            },
+        ),
+        (
+            json!({"type":"open_web","server":"https://w.example.com","resource":"portal"}),
+            Action::OpenWeb {
+                server: "https://w.example.com".into(),
+                resource: "portal".into(),
+            },
+        ),
+        (
+            json!({"type":"kube_login","server":"https://w.example.com","resource":"cluster"}),
+            Action::KubeLogin {
+                server: "https://w.example.com".into(),
+                resource: "cluster".into(),
             },
         ),
         (
@@ -383,6 +421,50 @@ fn authorizes_stop_session_only_for_active_sessions() {
     );
     assert!(authorize(Action::StopSession { id: 5 }, &snap, &[], &sessions).is_err());
     assert!(authorize(Action::StopSession { id: 4 }, &snap, &[], &[]).is_err());
+}
+
+#[test]
+fn authorizes_web_and_kube_actions_only_for_matching_resources() {
+    let snap = snapshot("ok");
+    for action in [
+        Action::OpenWeb {
+            server: "https://w.example.com".into(),
+            resource: "portal".into(),
+        },
+        Action::KubeLogin {
+            server: "https://w.example.com".into(),
+            resource: "cluster".into(),
+        },
+    ] {
+        assert_eq!(authorize(action.clone(), &snap, &[], &[]).unwrap(), action);
+    }
+    for action in [
+        Action::OpenWeb {
+            server: "https://w.example.com".into(),
+            resource: "db".into(),
+        },
+        Action::KubeLogin {
+            server: "https://w.example.com".into(),
+            resource: "db".into(),
+        },
+        Action::OpenWeb {
+            server: "https://w.example.com".into(),
+            resource: "cluster".into(),
+        },
+        Action::KubeLogin {
+            server: "https://w.example.com".into(),
+            resource: "portal".into(),
+        },
+        Action::OpenWeb {
+            server: "https://other.example.com".into(),
+            resource: "portal".into(),
+        },
+    ] {
+        assert!(
+            authorize(action.clone(), &snap, &[], &[]).is_err(),
+            "{action:?}"
+        );
+    }
 }
 
 #[test]

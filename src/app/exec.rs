@@ -18,6 +18,27 @@ impl App {
                 self.open_session(&cli, &server, &resource, SessionAction::Request);
                 Outcome::StateAndHidePanel
             }
+            Action::OpenWeb { server, resource } => {
+                let kind = self
+                    .snap
+                    .get(&server)
+                    .and_then(|state| state.resources.iter().find(|r| r.name == resource))
+                    .and_then(|r| r.resource_type.as_deref());
+                if matches!(kind, Some("gcp_console" | "azure_portal")) {
+                    return Outcome::Toast(
+                        "Cloud consoles open only in the web interface".to_string(),
+                    );
+                }
+                self.open_url(format!("{}/resources", server.trim_end_matches('/')));
+                Outcome::None
+            }
+            Action::KubeLogin { server, resource } => {
+                let Some(cli) = self.require_cli() else {
+                    return Outcome::State;
+                };
+                self.open_session(&cli, &server, &resource, SessionAction::KubeLogin);
+                Outcome::StateAndHidePanel
+            }
             Action::Connect { server, resource } => {
                 let Some(cli) = self.require_cli() else {
                     return Outcome::State;
@@ -223,6 +244,7 @@ impl App {
         let history_action = match action {
             SessionAction::Open => crate::history::Action::Open,
             SessionAction::Request => crate::history::Action::Request,
+            SessionAction::KubeLogin => crate::history::Action::Kube,
         };
         let pending = Self::pending_history(server, resource, history_action);
         match self

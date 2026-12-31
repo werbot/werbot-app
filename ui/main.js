@@ -163,6 +163,7 @@ const HISTORY_ACTION_LABELS = {
   open: "Open",
   request: "Request",
   tunnel: "Tunnel",
+  kube: "Kubectl login",
 };
 
 const HISTORY_STATUS_LABELS = {

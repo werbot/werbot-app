@@ -918,6 +918,14 @@ fn resource_snapshot() -> Snapshot {
             resource_type: None,
             gateway: None,
         };
+    let typed = |name: &str, kind: &str| crate::cli::Resource {
+        name: name.into(),
+        kinds: vec![],
+        access: "yes".into(),
+        requestable: false,
+        resource_type: Some(kind.into()),
+        gateway: None,
+    };
     let state = ServerState {
         login: "alice".into(),
         organization: None,
@@ -928,6 +936,9 @@ fn resource_snapshot() -> Snapshot {
         resources: vec![
             resource("web", &["terminal", "stream"], "yes", false),
             resource("api", &[], "request", true),
+            typed("portal", "site"),
+            typed("cluster", "kubernetes"),
+            typed("console", "gcp_console"),
         ],
         to_approve: vec![],
     };
@@ -1139,6 +1150,48 @@ fn tunnel_stop_records_stopped_history_once() {
     });
     assert_eq!(app.state().history.len(), 1, "stop is recorded once");
     assert!(app.state().tunnels.is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn kube_login_starts_a_session_and_records_kube_history() {
+    let (mut app, _, _) = ready_with_sessions("kube-login");
+    assert_eq!(
+        app.dispatch(Action::KubeLogin {
+            server: "https://w.example.com".into(),
+            resource: "cluster".into(),
+        })
+        .unwrap(),
+        Outcome::StateAndHidePanel
+    );
+    let state = app.state();
+    assert_eq!(state.sessions.len(), 1);
+    assert_eq!(state.sessions[0].action, "kube_login");
+    assert_eq!(state.sessions[0].resource, "cluster");
+    assert!(state.history.is_empty());
+    let id = state.sessions[0].id;
+
+    app.session(SessionEvent::Ended { id });
+    let state = app.state();
+    assert_eq!(state.history.len(), 1);
+    assert_eq!(state.history[0].resource, "cluster");
+    assert_eq!(state.history[0].action, "kube");
+    assert_eq!(state.history[0].status, "completed");
+}
+
+#[cfg(unix)]
+#[test]
+fn open_web_console_shows_a_toast_without_history() {
+    let (mut app, _, _) = ready_with_sessions("open-web-console");
+    assert_eq!(
+        app.dispatch(Action::OpenWeb {
+            server: "https://w.example.com".into(),
+            resource: "console".into(),
+        })
+        .unwrap(),
+        Outcome::Toast("Cloud consoles open only in the web interface".into())
+    );
+    assert!(app.state().history.is_empty());
 }
 
 #[cfg(unix)]

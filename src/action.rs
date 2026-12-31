@@ -108,6 +108,14 @@ pub enum Action {
         server: String,
         resource: String,
     },
+    OpenWeb {
+        server: String,
+        resource: String,
+    },
+    KubeLogin {
+        server: String,
+        resource: String,
+    },
     CopyAddress {
         id: u64,
     },

@@ -70,6 +70,15 @@ fn persists_and_reloads() {
 }
 
 #[test]
+fn kube_action_serializes_and_labels() {
+    let text = serde_json::to_string(&Action::Kube).unwrap();
+    assert_eq!(text, "\"kube\"");
+    assert_eq!(Action::Kube.as_str(), "kube");
+    let parsed: Action = serde_json::from_str("\"kube\"").unwrap();
+    assert_eq!(parsed, Action::Kube);
+}
+
+#[test]
 fn load_missing_is_empty() {
     let dir = temp("missing");
     let history = History::load(dir.join("history.json")).unwrap();
