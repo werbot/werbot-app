@@ -156,6 +156,8 @@ export function postSharedAction(action, data) {
     case "open_terminal":
     case "connect":
     case "request_access":
+    case "open_web":
+    case "kube_login":
       post({ type: action, server: data.server, resource: data.resource });
       return true;
     case "copy_address":

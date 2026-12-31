@@ -1416,6 +1416,14 @@ fn organizations_dialog_lists_and_switches() {
 }
 
 #[test]
+fn web_and_kube_actions_are_posted() {
+    let lib = std::str::from_utf8(LIB_JS).unwrap();
+    for needle in [r#"case "open_web":"#, r#"case "kube_login":"#] {
+        assert!(lib.contains(needle), "lib.js is missing {needle}");
+    }
+}
+
+#[test]
 fn web_and_kube_actions_are_wired() {
     let view = std::str::from_utf8(VIEW_JS).unwrap();
     for needle in [
