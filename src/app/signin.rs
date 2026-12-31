@@ -58,7 +58,13 @@ impl App {
                     .iter()
                     .find(|org_view| org_view.id == org)
             })
-            .map(|org_view| org_view.name.clone());
+            .map(|org_view| org_view.name.clone())
+            .or_else(|| {
+                self.auth
+                    .as_ref()
+                    .filter(|auth| auth.org.as_deref() == Some(org))
+                    .and_then(|auth| auth.org_name.clone())
+            });
         self.orgs = None;
         self.orgs_seq += 1;
         self.auth_job = None;

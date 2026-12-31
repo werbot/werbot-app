@@ -69,7 +69,11 @@ export function renderAuth(next) {
       authOpen = false;
       authPhase = null;
       loginBackdrop.hidden = true;
-      if (authReturnFocus && authReturnFocus.isConnected) {
+      if (
+        authReturnFocus &&
+        authReturnFocus.isConnected &&
+        !authReturnFocus.closest("[hidden]")
+      ) {
         authReturnFocus.focus({ preventScroll: true });
       }
       authReturnFocus = null;

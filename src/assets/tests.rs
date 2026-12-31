@@ -1416,6 +1416,44 @@ fn organizations_dialog_lists_and_switches() {
 }
 
 #[test]
+fn modal_focus_stays_inside_and_returns_cleanly() {
+    let main_js = std::str::from_utf8(MAIN_JS).unwrap();
+    let orgs_at = main_js
+        .find("renderOrgs(state.orgs);")
+        .expect("main.js must render orgs");
+    let auth_at = main_js
+        .find("renderAuth(state.auth);")
+        .expect("main.js must render auth");
+    assert!(
+        orgs_at < auth_at,
+        "main.js must render orgs before auth so auth captures a visible return target"
+    );
+    for needle in [
+        "const hadModal = authIsOpen() || orgsIsOpen();",
+        "if (!hadModal && !authIsOpen() && !orgsIsOpen()) restoreFocus(key);",
+        "Tunnel, Open, Request and Kubectl login actions will appear here.",
+    ] {
+        assert!(main_js.contains(needle), "main.js is missing {needle}");
+    }
+
+    let orgs_js = std::fs::read_to_string(ui_dir().join("main-orgs.js")).unwrap();
+    for needle in [
+        "orgsList.replaceChildren();",
+        "closest(\"[hidden]\")",
+        "wasInList",
+        "active === orgsClose || wasInList",
+    ] {
+        assert!(orgs_js.contains(needle), "main-orgs.js is missing {needle}");
+    }
+
+    let auth_js = std::fs::read_to_string(ui_dir().join("main-auth.js")).unwrap();
+    assert!(
+        auth_js.contains("!authReturnFocus.closest(\"[hidden]\")"),
+        "main-auth.js must skip hidden return targets"
+    );
+}
+
+#[test]
 fn web_and_kube_actions_are_posted() {
     let lib = std::str::from_utf8(LIB_JS).unwrap();
     for needle in [r#"case "open_web":"#, r#"case "kube_login":"#] {

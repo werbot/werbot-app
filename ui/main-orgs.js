@@ -51,7 +51,12 @@ export function renderOrgs(next) {
     if (orgsOpen) {
       orgsOpen = false;
       orgsBackdrop.hidden = true;
-      if (orgsReturnFocus && orgsReturnFocus.isConnected) {
+      orgsList.replaceChildren();
+      if (
+        orgsReturnFocus &&
+        orgsReturnFocus.isConnected &&
+        !orgsReturnFocus.closest("[hidden]")
+      ) {
         orgsReturnFocus.focus({ preventScroll: true });
       }
       orgsReturnFocus = null;
@@ -68,6 +73,8 @@ export function renderOrgs(next) {
 
   const server = view.server || "";
   const organizations = view.organizations || [];
+  const active = document.activeElement;
+  const wasInList = Boolean(active && orgsList.contains(active));
   orgsServer.textContent = serverLabel(server);
   orgsWait.hidden = !view.loading;
   orgsError.hidden = !view.error;
@@ -77,10 +84,10 @@ export function renderOrgs(next) {
     ...organizations.map((org) => orgRow(server, org, view.restricted)),
   );
 
-  if (opening) {
-    const target =
-      orgsList.querySelector("button[data-action='switch_org']:not([disabled])") ||
-      orgsClose;
+  const target =
+    orgsList.querySelector("button[data-action='switch_org']:not([disabled])") ||
+    orgsClose;
+  if (opening || (target !== orgsClose && (active === orgsClose || wasInList))) {
     target.focus({ preventScroll: true });
   }
 }

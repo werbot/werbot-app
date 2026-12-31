@@ -230,7 +230,7 @@ function renderHistory() {
     entries.length === 0 ? "No history yet" : "No matches";
   historyEmptyText.textContent =
     entries.length === 0
-      ? "Tunnel, Open and Request actions will appear here."
+      ? "Tunnel, Open, Request and Kubectl login actions will appear here."
       : "Try a different search or filter.";
   historyClear.disabled = entries.length === 0;
   historySubtitle.textContent =
@@ -248,6 +248,7 @@ function renderLogs() {
 function render() {
   if (!state) return;
   const key = activeKey();
+  const hadModal = authIsOpen() || orgsIsOpen();
   applyTheme(state.theme, root);
   renderPage();
   renderSetup(state, pages);
@@ -259,9 +260,9 @@ function render() {
   renderHistory();
   renderLogs();
   renderSettings();
-  renderAuth(state.auth);
   renderOrgs(state.orgs);
-  restoreFocus(key);
+  renderAuth(state.auth);
+  if (!hadModal && !authIsOpen() && !orgsIsOpen()) restoreFocus(key);
 }
 
 function closeMenu(server) {

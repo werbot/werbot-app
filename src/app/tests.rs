@@ -594,6 +594,39 @@ fn failed_switch_keeps_switch_mode() {
     assert_eq!(auth.org_name.as_deref(), Some("Acme"));
 }
 
+#[test]
+fn retrying_failed_switch_keeps_the_organization_name() {
+    let (mut app, _, _) = app("org-switch-retry");
+    app.orgs = Some(crate::orgs::OrgsView::loaded(
+        "https://w.example.com",
+        organizations(),
+    ));
+    assert_eq!(
+        app.exec(Action::SwitchOrganization {
+            server: "https://w.example.com".into(),
+            org: "org-1".into(),
+        }),
+        Outcome::State
+    );
+    let seq = app.auth_seq;
+    assert_eq!(
+        app.login_event(seq, crate::login::Event::Done(Err("denied".into()))),
+        Some(Outcome::State)
+    );
+
+    assert_eq!(
+        app.exec(Action::SwitchOrganization {
+            server: "https://w.example.com".into(),
+            org: "org-1".into(),
+        }),
+        Outcome::State
+    );
+    let auth = app.state().auth.unwrap();
+    assert_eq!(auth.mode, crate::login::AuthMode::Switch);
+    assert_eq!(auth.org.as_deref(), Some("org-1"));
+    assert_eq!(auth.org_name.as_deref(), Some("Acme"));
+}
+
 fn organizations() -> crate::cli::Organizations {
     crate::cli::Organizations {
         organizations: vec![crate::cli::Organization {
