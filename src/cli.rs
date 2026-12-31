@@ -59,6 +59,25 @@ pub struct Request {
     pub status: String,
 }
 
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+pub struct Organization {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub role: String,
+    #[serde(default)]
+    pub state: String,
+    #[serde(default)]
+    pub current: bool,
+}
+
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+pub struct Organizations {
+    pub organizations: Vec<Organization>,
+    #[serde(default)]
+    pub restricted: bool,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum CliError {
     SessionExpired,
@@ -253,6 +272,11 @@ impl Cli {
     pub fn resources(&self, server: &str) -> Result<Vec<Resource>, CliError> {
         let out = self.run(Some(server), &["ls", "--json"])?;
         Ok(parse::<ResourcesDoc>(&out)?.resources)
+    }
+
+    pub fn organizations(&self, server: &str) -> Result<Organizations, CliError> {
+        let out = self.run(Some(server), &["org", "list", "--json"])?;
+        parse::<Organizations>(&out)
     }
 
     pub fn to_approve(&self, server: &str) -> Result<Vec<Request>, CliError> {

@@ -1,0 +1,12 @@
+{
+  "organizations": [
+    {
+      "id": "org-1",
+      "name": "Acme",
+      "role": "owner",
+      "state": "suspended",
+      "current": true
+    }
+  ],
+  "restricted": true
+}

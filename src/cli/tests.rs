@@ -62,6 +62,82 @@ fn parses_1_3_ls_fixture() {
 }
 
 #[test]
+fn parses_org_list_fixture() {
+    let doc: Organizations = parse(include_str!("../../tests/fixtures/org_list.json")).unwrap();
+    assert_eq!(
+        doc,
+        Organizations {
+            organizations: vec![
+                Organization {
+                    id: "org-1".into(),
+                    name: "Acme".into(),
+                    role: "owner".into(),
+                    state: "active".into(),
+                    current: true,
+                },
+                Organization {
+                    id: "org-2".into(),
+                    name: "Beta".into(),
+                    role: "member".into(),
+                    state: "active".into(),
+                    current: false,
+                },
+            ],
+            restricted: false,
+        }
+    );
+}
+
+#[test]
+fn parses_restricted_org_list_fixture() {
+    let doc: Organizations = parse(include_str!(
+        "../../tests/fixtures/org_list_restricted.json"
+    ))
+    .unwrap();
+    assert!(doc.restricted);
+    assert_eq!(doc.organizations.len(), 1);
+    assert_eq!(doc.organizations[0].state, "suspended");
+}
+
+#[test]
+fn organization_fields_default() {
+    let doc: Organizations = parse(r#"{"organizations":[{"id":"o","name":"N"}]}"#).unwrap();
+    assert_eq!(
+        doc,
+        Organizations {
+            organizations: vec![Organization {
+                id: "o".into(),
+                name: "N".into(),
+                role: String::new(),
+                state: String::new(),
+                current: false,
+            }],
+            restricted: false,
+        }
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn organizations_runs_org_list() {
+    let path = script(
+        "organizations",
+        "#!/bin/sh\n\
+if [ \"$1\" = org ] && [ \"$2\" = list ] && [ \"$3\" = --json ] && [ \"$WERBOT_SERVER\" = https://w.example.com ]; then\n\
+  printf '%s' '{\"organizations\":[{\"id\":\"org-1\",\"name\":\"Acme\",\"role\":\"owner\",\"state\":\"active\",\"current\":true}],\"restricted\":false}'\n\
+else\n\
+  echo 'werbot: bad args' >&2\n\
+  exit 1\n\
+fi\n",
+    );
+    let orgs = Cli::new(path)
+        .organizations("https://w.example.com")
+        .unwrap();
+    assert_eq!(orgs.organizations[0].name, "Acme");
+    assert!(orgs.organizations[0].current);
+}
+
+#[test]
 fn parses_requests_fixture() {
     let doc: RequestsDoc = parse(include_str!("../../tests/fixtures/requests.json")).unwrap();
     assert_eq!(
