@@ -198,6 +198,27 @@ fn classify_last_line() {
 }
 
 #[test]
+fn classify_profile_changed() {
+    assert_eq!(
+        classify(
+            "werbot: the saved profile now belongs to another organization or user (a login ran meanwhile); start the command again\n"
+        ),
+        CliError::Failed(
+            "the saved profile now belongs to another organization or user (a login ran meanwhile); start the command again"
+                .to_string()
+        )
+    );
+}
+
+#[test]
+fn classify_relay_error() {
+    assert_eq!(
+        classify("werbot: relay: connection refused\n"),
+        CliError::Failed("relay: connection refused".to_string())
+    );
+}
+
+#[test]
 fn check_version_rules() {
     let min = MIN_WERBOT;
     assert!(check_version("werbot 1.3.0 (commit x, built y)", min, false).is_ok());
