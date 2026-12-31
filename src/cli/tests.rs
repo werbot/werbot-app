@@ -27,6 +27,41 @@ fn parses_ls_fixture() {
 }
 
 #[test]
+fn parses_1_3_ls_fixture() {
+    let doc: ResourcesDoc = parse(include_str!("../../tests/fixtures/ls_1_3.json")).unwrap();
+    let entry = |name: &str, kind: &str, kinds: &[&str], access: &str, gateway: &str| Resource {
+        name: name.into(),
+        kinds: kinds.iter().map(|k| k.to_string()).collect(),
+        access: access.into(),
+        requestable: false,
+        resource_type: Some(kind.into()),
+        gateway: Some(gateway.into()),
+    };
+    assert_eq!(
+        doc.resources,
+        vec![
+            entry(
+                "portal",
+                "site",
+                &["http", "stream"],
+                "yes",
+                "gw.example.com:443"
+            ),
+            entry(
+                "prod",
+                "kubernetes",
+                &["http", "stream"],
+                "yes",
+                "gw.example.com:443"
+            ),
+            entry("gcp", "gcp_console", &[], "yes", ""),
+            entry("azure", "azure_portal", &[], "yes", ""),
+            entry("web", "site", &["http", "stream"], "no", ""),
+        ]
+    );
+}
+
+#[test]
 fn parses_requests_fixture() {
     let doc: RequestsDoc = parse(include_str!("../../tests/fixtures/requests.json")).unwrap();
     assert_eq!(

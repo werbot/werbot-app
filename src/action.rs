@@ -40,6 +40,8 @@ pub enum ResourceAction {
     Terminal,
     Connect,
     Request,
+    OpenWeb,
+    KubeLogin,
 }
 
 impl ResourceAction {
@@ -48,6 +50,8 @@ impl ResourceAction {
             Self::Terminal => "terminal",
             Self::Connect => "connect",
             Self::Request => "request",
+            Self::OpenWeb => "open_web",
+            Self::KubeLogin => "kube_login",
         }
     }
 }
@@ -58,6 +62,16 @@ pub fn resource_actions(resource: &Resource) -> Vec<ResourceAction> {
     }
     match resource.access.as_str() {
         "yes" => {
+            if let Some(kind) = resource.resource_type.as_deref() {
+                match kind {
+                    "site" => return vec![ResourceAction::Connect, ResourceAction::OpenWeb],
+                    "kubernetes" => {
+                        return vec![ResourceAction::Connect, ResourceAction::KubeLogin];
+                    }
+                    "gcp_console" | "azure_portal" => return vec![ResourceAction::OpenWeb],
+                    _ => {}
+                }
+            }
             let mut actions = Vec::new();
             if has_kind(resource, &["stream", "datagram"]) {
                 actions.push(ResourceAction::Connect);
