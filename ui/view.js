@@ -13,12 +13,16 @@ const ACTION_LABELS = {
   terminal: "Open",
   connect: "Tunnel",
   request: "Request",
+  open_web: "Open",
+  kube_login: "kubectl login",
 };
 
 const ACTION_TYPES = {
   terminal: "open_terminal",
   connect: "connect",
   request: "request_access",
+  open_web: "open_web",
+  kube_login: "kube_login",
 };
 
 export function actionButtons(resource, server, disabled, tunnels) {
@@ -96,6 +100,8 @@ export function requestsButton(server, className) {
 export function tunnelParts(tunnel, pendingAddr) {
   const server = serverLabel(tunnel.server);
   const addr = tunnel.addr || pendingAddr;
+  const command = tunnel.command || "";
+  const copyLabel = command ? "Copy command" : "Copy address";
   return [
     h("span", { class: "row-icon", "aria-hidden": "true" }, icon("tunnels")),
     h(
@@ -108,7 +114,13 @@ export function tunnelParts(tunnel, pendingAddr) {
       }),
       h("span", { class: "tunnel-server", title: server, text: server }),
     ),
-    h("span", { class: "tunnel-addr", title: addr, text: addr }),
+    command
+      ? h("span", {
+          class: "tunnel-command",
+          title: command,
+          text: command,
+        })
+      : h("span", { class: "tunnel-addr", title: addr, text: addr }),
     h(
       "div",
       { class: "tunnel-actions" },
@@ -117,8 +129,8 @@ export function tunnelParts(tunnel, pendingAddr) {
         {
           type: "button",
           class: "icon-btn",
-          "aria-label": `Copy address for ${tunnel.resource}`,
-          title: "Copy address",
+          "aria-label": `${copyLabel} for ${tunnel.resource}`,
+          title: copyLabel,
           disabled: tunnel.addr ? undefined : true,
           dataset: {
             action: "copy_address",

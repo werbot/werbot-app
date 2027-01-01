@@ -26,6 +26,7 @@ pub struct Meta {
     pub logging: bool,
     pub mcp: McpView,
     pub auth: Option<crate::login::Auth>,
+    pub orgs: Option<crate::orgs::OrgsView>,
     pub app_update: UpdateView,
 }
 
@@ -50,6 +51,7 @@ pub struct UiState {
     pub logging: bool,
     pub mcp: McpView,
     pub auth: Option<crate::login::Auth>,
+    pub orgs: Option<crate::orgs::OrgsView>,
     pub app_update: UpdateView,
     pub servers: Vec<ServerView>,
     pub tunnels: Vec<TunnelView>,
@@ -128,6 +130,8 @@ pub struct TunnelView {
     pub server: String,
     pub resource: String,
     pub addr: Option<String>,
+    pub protocol: String,
+    pub command: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -169,6 +173,7 @@ pub fn build(meta: Meta, snap: &Snapshot, tunnels: &[Tunnel], sessions: &[Sessio
         logging: meta.logging,
         mcp: meta.mcp,
         auth: meta.auth,
+        orgs: meta.orgs,
         app_update: meta.app_update,
         servers: snap
             .iter()
@@ -181,6 +186,8 @@ pub fn build(meta: Meta, snap: &Snapshot, tunnels: &[Tunnel], sessions: &[Sessio
                 server: tunnel.server.clone(),
                 resource: tunnel.resource.clone(),
                 addr: tunnel.addr.clone(),
+                protocol: tunnel.protocol.as_str().to_string(),
+                command: tunnel.command.clone(),
             })
             .collect(),
         sessions: sessions

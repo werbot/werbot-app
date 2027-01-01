@@ -6,6 +6,7 @@ use crate::cli::Resource;
 use crate::config::Theme;
 use crate::poll::ServerState;
 use crate::sessions::{Session, SessionAction};
+use crate::tunnels::Protocol;
 
 fn server(state: &str) -> ServerState {
     ServerState {
@@ -40,6 +41,30 @@ fn server(state: &str) -> ServerState {
                 resource_type: None,
                 gateway: None,
             },
+            Resource {
+                name: "portal".into(),
+                kinds: vec![],
+                access: "yes".into(),
+                requestable: false,
+                resource_type: Some("site".into()),
+                gateway: None,
+            },
+            Resource {
+                name: "cluster".into(),
+                kinds: vec![],
+                access: "yes".into(),
+                requestable: false,
+                resource_type: Some("kubernetes".into()),
+                gateway: None,
+            },
+            Resource {
+                name: "console".into(),
+                kinds: vec![],
+                access: "yes".into(),
+                requestable: false,
+                resource_type: Some("gcp_console".into()),
+                gateway: None,
+            },
         ],
         to_approve: vec![],
     }
@@ -55,6 +80,8 @@ fn tunnel(id: u64, addr: Option<&str>) -> Tunnel {
         server: "https://w.example.com".into(),
         resource: "web".into(),
         addr: addr.map(str::to_string),
+        protocol: Protocol::Tcp,
+        command: None,
     }
 }
 
@@ -111,6 +138,20 @@ fn decodes_every_action() {
             },
         ),
         (
+            json!({"type":"open_web","server":"https://w.example.com","resource":"portal"}),
+            Action::OpenWeb {
+                server: "https://w.example.com".into(),
+                resource: "portal".into(),
+            },
+        ),
+        (
+            json!({"type":"kube_login","server":"https://w.example.com","resource":"cluster"}),
+            Action::KubeLogin {
+                server: "https://w.example.com".into(),
+                resource: "cluster".into(),
+            },
+        ),
+        (
             json!({"type":"open_requests","server":"https://w.example.com"}),
             Action::OpenRequests {
                 server: "https://w.example.com".into(),
@@ -155,10 +196,35 @@ fn decodes_every_action() {
             json!({"type":"login","server":"https://self.example.com"}),
             Action::Login {
                 server: "https://self.example.com".into(),
+                org: None,
+            },
+        ),
+        (
+            json!({"type":"login","server":"https://self.example.com","org":"acme"}),
+            Action::Login {
+                server: "https://self.example.com".into(),
+                org: Some("acme".into()),
+            },
+        ),
+        (
+            json!({"type":"switch_organization","server":"https://w.example.com","org":"org-1"}),
+            Action::SwitchOrganization {
+                server: "https://w.example.com".into(),
+                org: "org-1".into(),
             },
         ),
         (json!({"type":"cancel_login"}), Action::CancelLogin),
         (json!({"type":"open_login_url"}), Action::OpenLoginUrl),
+        (
+            json!({"type":"open_organizations","server":"https://w.example.com"}),
+            Action::OpenOrganizations {
+                server: "https://w.example.com".into(),
+            },
+        ),
+        (
+            json!({"type":"close_organizations"}),
+            Action::CloseOrganizations,
+        ),
         (json!({"type":"refresh"}), Action::Refresh),
         (json!({"type":"hide_panel"}), Action::HidePanel),
         (json!({"type":"quit"}), Action::Quit),
@@ -244,6 +310,7 @@ fn rejects_unknown_or_missing_fields() {
     assert!(decode(r#"{"type":"open_main","page":"nope"}"#).is_err());
     assert!(decode(r#"{"type":"set_theme","value":"sepia"}"#).is_err());
     assert!(decode(r#"{"type":"reset_default_server"}"#).is_err());
+    assert!(decode(r#"{"type":"login","server":"x","org":null}"#).is_err());
     assert!(decode(r#"{"type":"quit"#).is_err());
     assert!(decode(r#"[]"#).is_err());
 }
@@ -314,10 +381,23 @@ fn accepts_tunnels_and_resources_that_exist() {
         Action::AddServerCustom,
         Action::Login {
             server: "https://self.example.com".into(),
+            org: None,
+        },
+        Action::Login {
+            server: "https://self.example.com".into(),
+            org: Some("acme".into()),
+        },
+        Action::SwitchOrganization {
+            server: "https://w.example.com".into(),
+            org: "org-1".into(),
         },
         Action::OpenRequests {
             server: "https://w.example.com".into(),
         },
+        Action::OpenOrganizations {
+            server: "https://w.example.com".into(),
+        },
+        Action::CloseOrganizations,
         Action::CopyAddress { id: 1 },
         Action::StopTunnel { id: 2 },
         Action::StopSession { id: 1 },
@@ -341,6 +421,50 @@ fn authorizes_stop_session_only_for_active_sessions() {
     );
     assert!(authorize(Action::StopSession { id: 5 }, &snap, &[], &sessions).is_err());
     assert!(authorize(Action::StopSession { id: 4 }, &snap, &[], &[]).is_err());
+}
+
+#[test]
+fn authorizes_web_and_kube_actions_only_for_matching_resources() {
+    let snap = snapshot("ok");
+    for action in [
+        Action::OpenWeb {
+            server: "https://w.example.com".into(),
+            resource: "portal".into(),
+        },
+        Action::KubeLogin {
+            server: "https://w.example.com".into(),
+            resource: "cluster".into(),
+        },
+    ] {
+        assert_eq!(authorize(action.clone(), &snap, &[], &[]).unwrap(), action);
+    }
+    for action in [
+        Action::OpenWeb {
+            server: "https://w.example.com".into(),
+            resource: "db".into(),
+        },
+        Action::KubeLogin {
+            server: "https://w.example.com".into(),
+            resource: "db".into(),
+        },
+        Action::OpenWeb {
+            server: "https://w.example.com".into(),
+            resource: "cluster".into(),
+        },
+        Action::KubeLogin {
+            server: "https://w.example.com".into(),
+            resource: "portal".into(),
+        },
+        Action::OpenWeb {
+            server: "https://other.example.com".into(),
+            resource: "portal".into(),
+        },
+    ] {
+        assert!(
+            authorize(action.clone(), &snap, &[], &[]).is_err(),
+            "{action:?}"
+        );
+    }
 }
 
 #[test]
@@ -380,6 +504,24 @@ fn rejects_unavailable_server_states() {
 }
 
 #[test]
+fn rejects_empty_organization_switch() {
+    let snap = snapshot("ok");
+    for org in ["", "   "] {
+        let err = authorize(
+            Action::SwitchOrganization {
+                server: "https://w.example.com".into(),
+                org: org.into(),
+            },
+            &snap,
+            &[],
+            &[],
+        )
+        .unwrap_err();
+        assert_eq!(err.to_string(), "invalid organization");
+    }
+}
+
+#[test]
 fn rejects_unknown_targets() {
     let snap = snapshot("ok");
     let tunnels = [tunnel(1, Some("127.0.0.1:3999")), tunnel(2, None)];
@@ -395,6 +537,13 @@ fn rejects_unknown_targets() {
         },
         Action::CopyServerUrl {
             server: "https://other.example.com".into(),
+        },
+        Action::OpenOrganizations {
+            server: "https://other.example.com".into(),
+        },
+        Action::SwitchOrganization {
+            server: "https://other.example.com".into(),
+            org: "org-1".into(),
         },
         Action::StopTunnel { id: 9 },
         Action::StopSession { id: 9 },

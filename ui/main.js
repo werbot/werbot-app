@@ -11,6 +11,7 @@ import {
   showToast,
 } from "./lib.js";
 import { authIsOpen, renderAuth, submitLogin } from "./main-auth.js";
+import { orgsIsOpen, renderOrgs } from "./main-orgs.js";
 import {
   renderSettings,
   saveMcpPort,
@@ -162,6 +163,7 @@ const HISTORY_ACTION_LABELS = {
   open: "Open",
   request: "Request",
   tunnel: "Tunnel",
+  kube: "Kubectl login",
 };
 
 const HISTORY_STATUS_LABELS = {
@@ -228,7 +230,7 @@ function renderHistory() {
     entries.length === 0 ? "No history yet" : "No matches";
   historyEmptyText.textContent =
     entries.length === 0
-      ? "Tunnel, Open and Request actions will appear here."
+      ? "Tunnel, Open, Request and Kubectl login actions will appear here."
       : "Try a different search or filter.";
   historyClear.disabled = entries.length === 0;
   historySubtitle.textContent =
@@ -246,6 +248,7 @@ function renderLogs() {
 function render() {
   if (!state) return;
   const key = activeKey();
+  const hadModal = authIsOpen() || orgsIsOpen();
   applyTheme(state.theme, root);
   renderPage();
   renderSetup(state, pages);
@@ -257,8 +260,9 @@ function render() {
   renderHistory();
   renderLogs();
   renderSettings();
+  renderOrgs(state.orgs);
   renderAuth(state.auth);
-  restoreFocus(key);
+  if (!hadModal && !authIsOpen() && !orgsIsOpen()) restoreFocus(key);
 }
 
 function closeMenu(server) {
@@ -357,6 +361,22 @@ document.addEventListener("click", (event) => {
       post({ type: action, server: element.dataset.server });
       closeMenu(element.dataset.server);
       return;
+    case "open_organizations": {
+      const server = element.dataset.server;
+      post({ type: "open_organizations", server });
+      closeMenu(server);
+      return;
+    }
+    case "close_organizations":
+      post({ type: "close_organizations" });
+      return;
+    case "switch_org":
+      post({
+        type: "switch_organization",
+        server: element.dataset.server,
+        org: element.dataset.org,
+      });
+      return;
     case "login":
       submitLogin();
       return;
@@ -388,6 +408,12 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && authIsOpen()) {
     event.preventDefault();
     post({ type: "cancel_login" });
+    return;
+  }
+
+  if (event.key === "Escape" && orgsIsOpen()) {
+    event.preventDefault();
+    post({ type: "close_organizations" });
     return;
   }
 

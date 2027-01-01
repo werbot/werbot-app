@@ -1,0 +1,19 @@
+{
+  "organizations": [
+    {
+      "id": "org-1",
+      "name": "Acme",
+      "role": "owner",
+      "state": "active",
+      "current": true
+    },
+    {
+      "id": "org-2",
+      "name": "Beta",
+      "role": "member",
+      "state": "active",
+      "current": false
+    }
+  ],
+  "restricted": false
+}

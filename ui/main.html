@@ -267,6 +267,7 @@
               <option value="open">Open</option>
               <option value="request">Request</option>
               <option value="tunnel">Tunnel</option>
+              <option value="kube">Kubectl login</option>
             </select>
             <select
               class="history-filter"
@@ -700,7 +701,7 @@
         data-no-drag
       >
         <h2 class="modal-title" id="login-title">Add server</h2>
-        <p class="muted">
+        <p class="muted" id="login-description">
           Sign in to werbot Cloud or your self-hosted server. The browser opens
           for authorization; werbot never sees your password.
         </p>
@@ -715,10 +716,21 @@
             placeholder="https://server.example.com"
           />
         </label>
+        <label class="modal-field" id="login-org-field">
+          <span>Organization (optional)</span>
+          <input
+            class="input"
+            id="login-org"
+            type="text"
+            spellcheck="false"
+            autocomplete="off"
+            placeholder="Name or ID"
+          />
+        </label>
         <p class="modal-error" id="login-error" role="alert" hidden></p>
         <p class="modal-wait" id="login-wait" hidden>
           <span class="modal-spinner" aria-hidden="true"></span>
-          Waiting for sign-in in your browser…
+          <span id="login-wait-text">Waiting for sign-in in your browser…</span>
         </p>
         <div class="modal-actions">
           <button
@@ -745,6 +757,43 @@
             data-action="login"
           >
             Continue
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-backdrop" id="orgs-backdrop" hidden>
+      <div
+        class="modal-drag-strip"
+        data-drag-region
+        aria-hidden="true"
+      ></div>
+      <div
+        class="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="orgs-title"
+        data-no-drag
+      >
+        <h2 class="modal-title" id="orgs-title">Organizations</h2>
+        <p class="muted" id="orgs-server"></p>
+        <p class="modal-wait" id="orgs-wait" hidden>
+          <span class="modal-spinner" aria-hidden="true"></span>
+          Loading organizations…
+        </p>
+        <p class="modal-error" id="orgs-error" role="alert" hidden></p>
+        <p class="orgs-note" id="orgs-note" hidden>
+          Your account can view this list but cannot switch organizations.
+        </p>
+        <div class="orgs-list" id="orgs-list"></div>
+        <div class="modal-actions">
+          <button
+            type="button"
+            class="btn"
+            id="orgs-close"
+            data-action="close_organizations"
+          >
+            Close
           </button>
         </div>
       </div>

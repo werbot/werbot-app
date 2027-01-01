@@ -155,7 +155,7 @@ fn download_installs_a_verified_binary() {
 
     let found = run(&plan, &test_agent(), |path| {
         assert_eq!(path, probe_path);
-        Ok("werbot 1.2.0 (commit x)".into())
+        Ok("werbot 1.3.0 (commit x)".into())
     })
     .unwrap();
 
@@ -163,7 +163,7 @@ fn download_installs_a_verified_binary() {
         found,
         Detected {
             path: final_path.clone(),
-            version: "werbot 1.2.0 (commit x)".into(),
+            version: "werbot 1.3.0 (commit x)".into(),
         }
     );
     assert_eq!(fs::read(&final_path).unwrap(), PAYLOAD);

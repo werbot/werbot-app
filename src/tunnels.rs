@@ -11,17 +11,73 @@ const PORT_MIN: u16 = 46100;
 const PORT_MAX: u16 = 46999;
 const PORT_ATTEMPTS: usize = 64;
 
-pub fn parse_ready(line: &str) -> Option<(String, String)> {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Protocol {
+    Tcp,
+    Udp,
+    Http,
+    Kubernetes,
+}
+
+impl Protocol {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Tcp => "tcp",
+            Self::Udp => "udp",
+            Self::Http => "http",
+            Self::Kubernetes => "kubernetes",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Ready {
+    pub resource: String,
+    pub addr: String,
+    pub protocol: Protocol,
+    pub command: Option<String>,
+}
+
+fn loopback_port(addr: &str) -> bool {
+    addr.strip_prefix("127.0.0.1:")
+        .and_then(|port| port.parse::<u16>().ok())
+        .is_some_and(|port| port > 0)
+}
+
+pub fn parse_ready(line: &str) -> Option<Ready> {
     let (resource, rest) = line.trim().split_once(" → ")?;
     if !term::valid_name(resource) {
         return None;
     }
-    let addr = rest
-        .strip_suffix(" (tcp)")
-        .or_else(|| rest.strip_suffix(" (udp)"))?;
-    let port = addr.strip_prefix("127.0.0.1:")?;
-    port.parse::<u16>().ok().filter(|port| *port > 0)?;
-    Some((resource.to_string(), addr.to_string()))
+    let (addr, protocol) = if let Some(addr) = rest.strip_suffix(" (http)") {
+        let host = addr.strip_prefix("http://")?;
+        if !loopback_port(host) {
+            return None;
+        }
+        (addr, Protocol::Http)
+    } else {
+        let (addr, protocol) = rest
+            .strip_suffix(" (kubernetes)")
+            .map(|addr| (addr, Protocol::Kubernetes))
+            .or_else(|| {
+                rest.strip_suffix(" (tcp)")
+                    .map(|addr| (addr, Protocol::Tcp))
+            })
+            .or_else(|| {
+                rest.strip_suffix(" (udp)")
+                    .map(|addr| (addr, Protocol::Udp))
+            })?;
+        if !loopback_port(addr) {
+            return None;
+        }
+        (addr, protocol)
+    };
+    Some(Ready {
+        resource: resource.to_string(),
+        addr: addr.to_string(),
+        protocol,
+        command: None,
+    })
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -30,12 +86,22 @@ pub struct Tunnel {
     pub server: String,
     pub resource: String,
     pub addr: Option<String>,
+    pub protocol: Protocol,
+    pub command: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum TunnelEvent {
-    Ready { id: u64, addr: String },
-    Closed { id: u64, last_stderr: String },
+    Ready {
+        id: u64,
+        addr: String,
+        protocol: Protocol,
+        command: Option<String>,
+    },
+    Closed {
+        id: u64,
+        last_stderr: String,
+    },
 }
 
 struct Entry {
@@ -92,6 +158,8 @@ impl Tunnels {
                     server: server.to_string(),
                     resource: resource.to_string(),
                     addr: None,
+                    protocol: Protocol::Tcp,
+                    command: None,
                 },
                 child,
                 stopping: false,
@@ -113,12 +181,32 @@ impl Tunnels {
         let send = Arc::clone(&self.send);
         std::thread::spawn(move || {
             if let Some(stdout) = stdout {
-                let mut ready = false;
-                for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-                    if !ready && let Some((_, addr)) = parse_ready(&line) {
-                        ready = true;
-                        send(TunnelEvent::Ready { id, addr });
+                let mut lines = BufReader::new(stdout).lines().map_while(Result::ok);
+                while let Some(line) = lines.next() {
+                    let Some(mut ready) = parse_ready(&line) else {
+                        continue;
+                    };
+                    if matches!(ready.protocol, Protocol::Http | Protocol::Kubernetes)
+                        && let Some(next) = lines.next()
+                    {
+                        let next = next.trim();
+                        let wanted = match ready.protocol {
+                            Protocol::Http => next.starts_with("curl -H \"X-Werbot-Session: "),
+                            Protocol::Kubernetes => next.starts_with("kubectl --kubeconfig \""),
+                            _ => false,
+                        };
+                        if wanted {
+                            ready.command = Some(next.to_string());
+                        }
                     }
+                    send(TunnelEvent::Ready {
+                        id,
+                        addr: ready.addr,
+                        protocol: ready.protocol,
+                        command: ready.command,
+                    });
+                    for _ in lines.by_ref() {}
+                    break;
                 }
             }
             let last_stderr = stderr_thread.join().unwrap_or_default();
@@ -150,9 +238,16 @@ impl Tunnels {
 
     pub fn on_event(&mut self, ev: &TunnelEvent) -> Option<(String, String)> {
         match ev {
-            TunnelEvent::Ready { id, addr } => {
+            TunnelEvent::Ready {
+                id,
+                addr,
+                protocol,
+                command,
+            } => {
                 if let Some(entry) = self.tunnels.get_mut(id) {
                     entry.tunnel.addr = Some(addr.clone());
+                    entry.tunnel.protocol = *protocol;
+                    entry.tunnel.command = command.clone();
                 }
                 None
             }

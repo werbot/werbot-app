@@ -131,6 +131,11 @@ mod tests {
             "Tunnel pg closed: werbot: boom"
         );
         assert_eq!(tunnel_closed("pg", ""), "Tunnel pg closed");
+        let profile = "the saved profile now belongs to another organization or user (a login ran meanwhile); start the command again";
+        assert_eq!(
+            tunnel_closed("cluster", profile),
+            format!("Tunnel cluster closed: {profile}")
+        );
     }
 
     #[test]

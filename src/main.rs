@@ -19,6 +19,7 @@ mod log;
 mod login;
 mod mcp;
 mod notify;
+mod orgs;
 mod poll;
 mod release;
 mod sessions;
@@ -209,6 +210,24 @@ fn main() {
             }
             Event::UserEvent(UserEvent::Login { seq, event }) => {
                 let outcome = app.login_event(seq, event);
+                if let (Some(outcome), Some(ui)) = (outcome, ui.as_mut()) {
+                    apply(
+                        outcome,
+                        View::Main,
+                        ui,
+                        target,
+                        || app.state(),
+                        control_flow,
+                        &send,
+                    );
+                }
+            }
+            Event::UserEvent(UserEvent::Organizations {
+                seq,
+                server,
+                result,
+            }) => {
+                let outcome = app.organizations_event(seq, server, result);
                 if let (Some(outcome), Some(ui)) = (outcome, ui.as_mut()) {
                     apply(
                         outcome,

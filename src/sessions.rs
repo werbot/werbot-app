@@ -17,6 +17,7 @@ const TOKEN_ATTEMPTS: usize = 16;
 pub enum SessionAction {
     Open,
     Request,
+    KubeLogin,
 }
 
 impl SessionAction {
@@ -24,6 +25,7 @@ impl SessionAction {
         match self {
             Self::Open => "open",
             Self::Request => "request",
+            Self::KubeLogin => "kube_login",
         }
     }
 }
@@ -103,9 +105,10 @@ impl Sessions {
         let token = session_token(&self.root)?;
         let marker = self.root.join(format!("{token}.marker"));
         let pid = self.root.join(format!("{token}.pid"));
-        let args = match action {
-            SessionAction::Open => ["ssh", resource],
-            SessionAction::Request => ["request", resource],
+        let args: Vec<&str> = match action {
+            SessionAction::Open => vec!["ssh", resource],
+            SessionAction::Request => vec!["request", resource],
+            SessionAction::KubeLogin => vec!["kube", "login", resource],
         };
 
         let (script, extra, written) = if cfg!(windows) {

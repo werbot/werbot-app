@@ -14,6 +14,7 @@ pub enum Action {
     Open,
     Request,
     Tunnel,
+    Kube,
 }
 
 impl Action {
@@ -22,6 +23,7 @@ impl Action {
             Self::Open => "open",
             Self::Request => "request",
             Self::Tunnel => "tunnel",
+            Self::Kube => "kube",
         }
     }
 }

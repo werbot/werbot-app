@@ -1,0 +1,44 @@
+{
+  "resources": [
+    {
+      "name": "portal",
+      "type": "site",
+      "kinds": ["http", "stream"],
+      "gateway": "gw.example.com:443",
+      "access": "yes",
+      "requestable": false
+    },
+    {
+      "name": "prod",
+      "type": "kubernetes",
+      "kinds": ["http", "stream"],
+      "gateway": "gw.example.com:443",
+      "access": "yes",
+      "requestable": false
+    },
+    {
+      "name": "gcp",
+      "type": "gcp_console",
+      "kinds": [],
+      "gateway": "",
+      "access": "yes",
+      "requestable": false
+    },
+    {
+      "name": "azure",
+      "type": "azure_portal",
+      "kinds": [],
+      "gateway": "",
+      "access": "yes",
+      "requestable": false
+    },
+    {
+      "name": "web",
+      "type": "site",
+      "kinds": ["http", "stream"],
+      "gateway": "",
+      "access": "no",
+      "requestable": false
+    }
+  ]
+}

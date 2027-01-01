@@ -411,7 +411,7 @@ fn lightweight_save_failure_keeps_state() {
 }
 
 #[test]
-fn add_server_starts_cloud_login_immediately() {
+fn add_server_opens_prefilled_cloud_form() {
     let (mut app, _, _) = app("add-server");
     assert_eq!(
         app.dispatch(Action::AddServer).unwrap(),
@@ -419,7 +419,9 @@ fn add_server_starts_cloud_login_immediately() {
     );
     let auth = app.state().auth.unwrap();
     assert_eq!(auth.server, crate::login::CLOUD);
-    assert_eq!(auth.phase, crate::login::Phase::Waiting);
+    assert_eq!(auth.phase, crate::login::Phase::Form);
+    assert_eq!(auth.mode, crate::login::AuthMode::Add);
+    assert_eq!(auth.org, None);
     assert!(auth.url.is_none());
 }
 
@@ -433,6 +435,7 @@ fn custom_server_opens_an_empty_form() {
     let auth = app.state().auth.unwrap();
     assert_eq!(auth.server, "");
     assert_eq!(auth.phase, crate::login::Phase::Form);
+    assert_eq!(auth.mode, crate::login::AuthMode::Add);
 }
 
 #[test]
@@ -440,7 +443,8 @@ fn invalid_login_shows_an_error_in_the_dialog() {
     let (mut app, _, _) = app("login-invalid");
     assert_eq!(
         app.dispatch(Action::Login {
-            server: "ftp://x".into()
+            server: "ftp://x".into(),
+            org: None,
         })
         .unwrap(),
         Outcome::State
@@ -448,6 +452,282 @@ fn invalid_login_shows_an_error_in_the_dialog() {
     let auth = app.state().auth.unwrap();
     assert_eq!(auth.phase, crate::login::Phase::Error);
     assert!(auth.error.is_some());
+    assert_eq!(auth.mode, crate::login::AuthMode::Add);
+    assert_eq!(auth.org, None);
+}
+
+#[test]
+fn relogin_opens_prefilled_form() {
+    let (mut app, _, _) = app("relogin-form");
+    assert_eq!(
+        app.exec(Action::Relogin {
+            server: "https://w.example.com".into(),
+        }),
+        Outcome::OpenMain(Page::Servers)
+    );
+    let auth = app.state().auth.unwrap();
+    assert_eq!(auth.server, "https://w.example.com");
+    assert_eq!(auth.phase, crate::login::Phase::Form);
+    assert_eq!(auth.mode, crate::login::AuthMode::Relogin);
+}
+
+#[test]
+fn form_submit_starts_login_with_org() {
+    let (mut app, _, _) = app("login-submit");
+    app.dispatch(Action::AddServer).unwrap();
+    assert_eq!(
+        app.dispatch(Action::Login {
+            server: "https://self.example.com".into(),
+            org: Some("acme".into()),
+        })
+        .unwrap(),
+        Outcome::State
+    );
+    let auth = app.state().auth.unwrap();
+    assert_eq!(auth.phase, crate::login::Phase::Waiting);
+    assert_eq!(auth.mode, crate::login::AuthMode::Add);
+    assert_eq!(auth.org.as_deref(), Some("acme"));
+    assert_eq!(auth.server, "https://self.example.com");
+}
+
+#[test]
+fn relogin_submit_keeps_relogin_mode() {
+    let (mut app, _, _) = app("relogin-submit");
+    app.auth = Some(
+        crate::login::Auth::form("https://w.example.com")
+            .with_mode(crate::login::AuthMode::Relogin, None),
+    );
+    assert_eq!(
+        app.dispatch(Action::Login {
+            server: "https://w.example.com".into(),
+            org: Some("acme".into()),
+        })
+        .unwrap(),
+        Outcome::State
+    );
+    let auth = app.state().auth.unwrap();
+    assert_eq!(auth.phase, crate::login::Phase::Waiting);
+    assert_eq!(auth.mode, crate::login::AuthMode::Relogin);
+    assert_eq!(auth.org.as_deref(), Some("acme"));
+}
+
+#[test]
+fn switch_organization_starts_a_switch_login() {
+    let (mut app, _, _) = app("org-switch");
+    app.orgs = Some(crate::orgs::OrgsView::loaded(
+        "https://w.example.com",
+        organizations(),
+    ));
+    app.orgs_seq = 4;
+    assert_eq!(
+        app.exec(Action::SwitchOrganization {
+            server: "https://w.example.com".into(),
+            org: "org-1".into(),
+        }),
+        Outcome::State
+    );
+    let auth = app.state().auth.unwrap();
+    assert_eq!(auth.phase, crate::login::Phase::Waiting);
+    assert_eq!(auth.mode, crate::login::AuthMode::Switch);
+    assert_eq!(auth.server, "https://w.example.com");
+    assert_eq!(auth.org.as_deref(), Some("org-1"));
+    assert_eq!(auth.org_name.as_deref(), Some("Acme"));
+    assert!(app.state().orgs.is_none());
+    assert_eq!(app.orgs_seq, 5);
+}
+
+#[test]
+fn successful_switch_reports_the_organization() {
+    let (mut app, rx, _) = app("org-switch-ok");
+    app.auth = Some(crate::login::Auth::switch(
+        "https://w.example.com",
+        "org-1",
+        Some("Acme".into()),
+    ));
+    app.auth_seq = 9;
+
+    assert_eq!(
+        app.login_event(9, crate::login::Event::Done(Ok(()))),
+        Some(Outcome::Toast("Switched to organization Acme".into()))
+    );
+    assert!(app.state().auth.is_none());
+    assert_eq!(
+        rx.recv_timeout(Duration::from_secs(1)).unwrap(),
+        PollCommand::Wake
+    );
+}
+
+#[test]
+fn successful_switch_falls_back_to_the_org_id() {
+    let (mut app, _, _) = app("org-switch-fallback");
+    app.auth = Some(crate::login::Auth::switch(
+        "https://w.example.com",
+        "org-1",
+        None,
+    ));
+    app.auth_seq = 10;
+
+    assert_eq!(
+        app.login_event(10, crate::login::Event::Done(Ok(()))),
+        Some(Outcome::Toast("Switched to organization org-1".into()))
+    );
+}
+
+#[test]
+fn failed_switch_keeps_switch_mode() {
+    let (mut app, _, _) = app("org-switch-fail");
+    app.auth = Some(crate::login::Auth::switch(
+        "https://w.example.com",
+        "org-1",
+        Some("Acme".into()),
+    ));
+    app.auth_seq = 3;
+
+    assert_eq!(
+        app.login_event(3, crate::login::Event::Done(Err("denied".into()))),
+        Some(Outcome::State)
+    );
+    let auth = app.state().auth.unwrap();
+    assert_eq!(auth.phase, crate::login::Phase::Error);
+    assert_eq!(auth.mode, crate::login::AuthMode::Switch);
+    assert_eq!(auth.org.as_deref(), Some("org-1"));
+    assert_eq!(auth.org_name.as_deref(), Some("Acme"));
+}
+
+#[test]
+fn retrying_failed_switch_keeps_the_organization_name() {
+    let (mut app, _, _) = app("org-switch-retry");
+    app.orgs = Some(crate::orgs::OrgsView::loaded(
+        "https://w.example.com",
+        organizations(),
+    ));
+    assert_eq!(
+        app.exec(Action::SwitchOrganization {
+            server: "https://w.example.com".into(),
+            org: "org-1".into(),
+        }),
+        Outcome::State
+    );
+    let seq = app.auth_seq;
+    assert_eq!(
+        app.login_event(seq, crate::login::Event::Done(Err("denied".into()))),
+        Some(Outcome::State)
+    );
+
+    assert_eq!(
+        app.exec(Action::SwitchOrganization {
+            server: "https://w.example.com".into(),
+            org: "org-1".into(),
+        }),
+        Outcome::State
+    );
+    let auth = app.state().auth.unwrap();
+    assert_eq!(auth.mode, crate::login::AuthMode::Switch);
+    assert_eq!(auth.org.as_deref(), Some("org-1"));
+    assert_eq!(auth.org_name.as_deref(), Some("Acme"));
+}
+
+fn organizations() -> crate::cli::Organizations {
+    crate::cli::Organizations {
+        organizations: vec![crate::cli::Organization {
+            id: "org-1".into(),
+            name: "Acme".into(),
+            role: "owner".into(),
+            state: "active".into(),
+            current: true,
+        }],
+        restricted: false,
+    }
+}
+
+#[test]
+fn organizations_event_updates_view() {
+    let (mut app, _, _) = app("orgs-loaded");
+    app.orgs = Some(crate::orgs::OrgsView::loading("https://w.example.com"));
+    app.orgs_seq = 3;
+
+    assert_eq!(
+        app.organizations_event(3, "https://w.example.com".into(), Ok(organizations())),
+        Some(Outcome::State)
+    );
+    let view = app.state().orgs.unwrap();
+    assert!(!view.loading);
+    assert_eq!(view.server, "https://w.example.com");
+    assert_eq!(
+        view.organizations,
+        vec![crate::orgs::OrgView {
+            id: "org-1".into(),
+            name: "Acme".into(),
+            role: "owner".into(),
+            current: true,
+        }]
+    );
+    assert!(!view.restricted);
+}
+
+#[test]
+fn organizations_event_failure_shows_error() {
+    let (mut app, _, _) = app("orgs-error");
+    app.orgs = Some(crate::orgs::OrgsView::loading("https://w.example.com"));
+    app.orgs_seq = 2;
+
+    assert_eq!(
+        app.organizations_event(2, "https://w.example.com".into(), Err("denied".into())),
+        Some(Outcome::State)
+    );
+    let view = app.state().orgs.unwrap();
+    assert!(!view.loading);
+    assert_eq!(view.error.as_deref(), Some("denied"));
+    assert!(view.organizations.is_empty());
+}
+
+#[test]
+fn stale_or_foreign_organizations_events_are_ignored() {
+    let (mut app, _, _) = app("orgs-stale");
+    app.orgs = Some(crate::orgs::OrgsView::loading("https://w.example.com"));
+    app.orgs_seq = 5;
+
+    assert_eq!(
+        app.organizations_event(4, "https://w.example.com".into(), Ok(organizations())),
+        None
+    );
+    assert_eq!(
+        app.organizations_event(5, "https://other.example.com".into(), Ok(organizations())),
+        None
+    );
+    assert!(app.state().orgs.unwrap().loading);
+}
+
+#[test]
+fn open_organizations_shows_loading_and_closes_login() {
+    let (mut app, _, _) = app("orgs-open");
+    app.auth = Some(crate::login::Auth::waiting("https://w.example.com".into()));
+    app.auth_seq = 2;
+    let before = app.orgs_seq;
+
+    assert_eq!(
+        app.exec(Action::OpenOrganizations {
+            server: "https://w.example.com".into(),
+        }),
+        Outcome::State
+    );
+    let view = app.state().orgs.unwrap();
+    assert_eq!(view.server, "https://w.example.com");
+    assert!(view.loading);
+    assert!(view.organizations.is_empty());
+    assert!(app.auth.is_none());
+    assert!(app.orgs_seq > before);
+}
+
+#[test]
+fn close_organizations_clears_view() {
+    let (mut app, _, _) = app("orgs-close");
+    app.orgs = Some(crate::orgs::OrgsView::loading("https://w.example.com"));
+    app.orgs_seq = 1;
+
+    assert_eq!(app.exec(Action::CloseOrganizations), Outcome::State);
+    assert!(app.state().orgs.is_none());
+    assert!(app.orgs_seq > 1);
 }
 
 #[test]
@@ -621,6 +901,14 @@ fn cli_actions_are_blocked_until_ready() {
         },
         Action::Login {
             server: "https://w.example.com".into(),
+            org: None,
+        },
+        Action::SwitchOrganization {
+            server: "https://w.example.com".into(),
+            org: "org-1".into(),
+        },
+        Action::OpenOrganizations {
+            server: "https://w.example.com".into(),
         },
     ];
 
@@ -663,6 +951,14 @@ fn resource_snapshot() -> Snapshot {
             resource_type: None,
             gateway: None,
         };
+    let typed = |name: &str, kind: &str| crate::cli::Resource {
+        name: name.into(),
+        kinds: vec![],
+        access: "yes".into(),
+        requestable: false,
+        resource_type: Some(kind.into()),
+        gateway: None,
+    };
     let state = ServerState {
         login: "alice".into(),
         organization: None,
@@ -673,6 +969,9 @@ fn resource_snapshot() -> Snapshot {
         resources: vec![
             resource("web", &["terminal", "stream"], "yes", false),
             resource("api", &[], "request", true),
+            typed("portal", "site"),
+            typed("cluster", "kubernetes"),
+            typed("console", "gcp_console"),
         ],
         to_approve: vec![],
     };
@@ -884,6 +1183,75 @@ fn tunnel_stop_records_stopped_history_once() {
     });
     assert_eq!(app.state().history.len(), 1, "stop is recorded once");
     assert!(app.state().tunnels.is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn kube_login_starts_a_session_and_records_kube_history() {
+    let (mut app, _, _) = ready_with_sessions("kube-login");
+    assert_eq!(
+        app.dispatch(Action::KubeLogin {
+            server: "https://w.example.com".into(),
+            resource: "cluster".into(),
+        })
+        .unwrap(),
+        Outcome::StateAndHidePanel
+    );
+    let state = app.state();
+    assert_eq!(state.sessions.len(), 1);
+    assert_eq!(state.sessions[0].action, "kube_login");
+    assert_eq!(state.sessions[0].resource, "cluster");
+    assert!(state.history.is_empty());
+    let id = state.sessions[0].id;
+
+    app.session(SessionEvent::Ended { id });
+    let state = app.state();
+    assert_eq!(state.history.len(), 1);
+    assert_eq!(state.history[0].resource, "cluster");
+    assert_eq!(state.history[0].action, "kube");
+    assert_eq!(state.history[0].status, "completed");
+}
+
+#[cfg(unix)]
+#[test]
+fn open_web_console_shows_a_toast_without_history() {
+    let (mut app, _, _) = ready_with_sessions("open-web-console");
+    assert_eq!(
+        app.dispatch(Action::OpenWeb {
+            server: "https://w.example.com".into(),
+            resource: "console".into(),
+        })
+        .unwrap(),
+        Outcome::Toast("Cloud consoles open only in the web interface".into())
+    );
+    assert!(app.state().history.is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn tunnel_ready_event_stores_protocol_and_command() {
+    let (mut app, _, _) = ready_with_werbot("tunnel-ready-command", TUNNEL_STAYS);
+    app.dispatch(Action::Connect {
+        server: "https://w.example.com".into(),
+        resource: "web".into(),
+    })
+    .unwrap();
+    let id = app.state().tunnels[0].id;
+    let command = "curl -H \"X-Werbot-Session: x\" http://127.0.0.1:46100";
+
+    app.tunnel(TunnelEvent::Ready {
+        id,
+        addr: "http://127.0.0.1:46100".into(),
+        protocol: crate::tunnels::Protocol::Http,
+        command: Some(command.into()),
+    });
+    let state = app.state();
+    assert_eq!(
+        state.tunnels[0].addr.as_deref(),
+        Some("http://127.0.0.1:46100")
+    );
+    assert_eq!(state.tunnels[0].protocol, "http");
+    assert_eq!(state.tunnels[0].command.as_deref(), Some(command));
 }
 
 #[cfg(unix)]

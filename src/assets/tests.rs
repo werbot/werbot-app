@@ -1348,6 +1348,219 @@ fn connect_action_is_labeled_tunnel() {
 }
 
 #[test]
+fn organizations_dialog_lists_and_switches() {
+    let html = std::str::from_utf8(MAIN_HTML).unwrap();
+    for needle in [
+        r#"id="orgs-backdrop""#,
+        r#"id="orgs-title""#,
+        r#"id="orgs-server""#,
+        r#"id="orgs-wait""#,
+        r#"id="orgs-error""#,
+        r#"id="orgs-note""#,
+        r#"id="orgs-list""#,
+        r#"id="orgs-close""#,
+        r#"aria-labelledby="orgs-title""#,
+        r#"data-action="close_organizations""#,
+    ] {
+        assert!(html.contains(needle), "main.html is missing {needle}");
+    }
+
+    let orgs_js =
+        std::fs::read_to_string(ui_dir().join("main-orgs.js")).expect("ui/main-orgs.js must exist");
+    for needle in [
+        "export function orgsIsOpen()",
+        "export function renderOrgs(",
+        "switch_org",
+        "org-row",
+        "org-main",
+        "org-name",
+        "org-meta",
+        "org-current",
+        "orgs-list",
+        "serverLabel",
+        "restricted",
+    ] {
+        assert!(orgs_js.contains(needle), "main-orgs.js is missing {needle}");
+    }
+
+    let view_js = std::str::from_utf8(MAIN_VIEW_JS).unwrap();
+    for needle in ["Organizations…", "open_organizations"] {
+        assert!(view_js.contains(needle), "main-view.js is missing {needle}");
+    }
+
+    let main_js = std::str::from_utf8(MAIN_JS).unwrap();
+    for needle in [
+        r#"from "./main-orgs.js""#,
+        "renderOrgs(state.orgs)",
+        r#"case "open_organizations":"#,
+        r#"post({ type: "open_organizations", server });"#,
+        r#"case "close_organizations":"#,
+        r#"post({ type: "close_organizations" });"#,
+        "orgsIsOpen()",
+    ] {
+        assert!(main_js.contains(needle), "main.js is missing {needle}");
+    }
+
+    let css = std::str::from_utf8(MAIN_LOGIN_CSS).unwrap();
+    for needle in [
+        ".orgs-list",
+        ".org-row",
+        ".org-main",
+        ".org-name",
+        ".org-meta",
+        ".org-current",
+        ".orgs-note",
+    ] {
+        assert!(css.contains(needle), "main-login.css is missing {needle}");
+    }
+}
+
+#[test]
+fn modal_focus_stays_inside_and_returns_cleanly() {
+    let main_js = std::str::from_utf8(MAIN_JS).unwrap();
+    let orgs_at = main_js
+        .find("renderOrgs(state.orgs);")
+        .expect("main.js must render orgs");
+    let auth_at = main_js
+        .find("renderAuth(state.auth);")
+        .expect("main.js must render auth");
+    assert!(
+        orgs_at < auth_at,
+        "main.js must render orgs before auth so auth captures a visible return target"
+    );
+    for needle in [
+        "const hadModal = authIsOpen() || orgsIsOpen();",
+        "if (!hadModal && !authIsOpen() && !orgsIsOpen()) restoreFocus(key);",
+        "Tunnel, Open, Request and Kubectl login actions will appear here.",
+    ] {
+        assert!(main_js.contains(needle), "main.js is missing {needle}");
+    }
+
+    let orgs_js = std::fs::read_to_string(ui_dir().join("main-orgs.js")).unwrap();
+    for needle in [
+        "orgsList.replaceChildren();",
+        "closest(\"[hidden]\")",
+        "wasInList",
+        "active === orgsClose || wasInList",
+    ] {
+        assert!(orgs_js.contains(needle), "main-orgs.js is missing {needle}");
+    }
+
+    let auth_js = std::fs::read_to_string(ui_dir().join("main-auth.js")).unwrap();
+    assert!(
+        auth_js.contains("!authReturnFocus.closest(\"[hidden]\")"),
+        "main-auth.js must skip hidden return targets"
+    );
+}
+
+#[test]
+fn web_and_kube_actions_are_posted() {
+    let lib = std::str::from_utf8(LIB_JS).unwrap();
+    for needle in [r#"case "open_web":"#, r#"case "kube_login":"#] {
+        assert!(lib.contains(needle), "lib.js is missing {needle}");
+    }
+}
+
+#[test]
+fn web_and_kube_actions_are_wired() {
+    let view = std::str::from_utf8(VIEW_JS).unwrap();
+    for needle in [
+        r#"open_web: "Open""#,
+        r#"kube_login: "kubectl login""#,
+        r#"open_web: "open_web""#,
+        r#"kube_login: "kube_login""#,
+    ] {
+        assert!(view.contains(needle), "view.js is missing {needle}");
+    }
+    let main_view = std::str::from_utf8(MAIN_VIEW_JS).unwrap();
+    for needle in [
+        r#"kube_login: "Kubectl login""#,
+        "Kubectl login",
+        r#"kube: { label: "Kubectl login", icon: "terminal" }"#,
+    ] {
+        assert!(
+            main_view.contains(needle),
+            "main-view.js is missing {needle}"
+        );
+    }
+    let main_js = std::str::from_utf8(MAIN_JS).unwrap();
+    assert!(
+        main_js.contains(r#"kube: "Kubectl login""#),
+        "main.js is missing the kube history label"
+    );
+    let html = std::str::from_utf8(MAIN_HTML).unwrap();
+    assert!(
+        html.contains(r#"<option value="kube">Kubectl login</option>"#),
+        "main.html is missing the kube history filter"
+    );
+    let lists_css = std::str::from_utf8(MAIN_LISTS_CSS).unwrap();
+    assert!(
+        lists_css.contains(".history-action.kube"),
+        "main-lists.css is missing .history-action.kube"
+    );
+}
+
+#[test]
+fn tunnel_rows_show_commands_and_copy_them() {
+    let view = std::str::from_utf8(VIEW_JS).unwrap();
+    for needle in [
+        "tunnel-command",
+        "Copy command",
+        "Copy address",
+        "tunnel.command",
+    ] {
+        assert!(view.contains(needle), "view.js is missing {needle}");
+    }
+    let css = std::str::from_utf8(COMPONENTS_CSS).unwrap();
+    assert!(
+        css.contains(".tunnel-command"),
+        "components.css is missing .tunnel-command"
+    );
+}
+
+#[test]
+fn login_modal_supports_org_and_modes() {
+    let html = std::str::from_utf8(MAIN_HTML).unwrap();
+    for needle in [
+        r#"id="login-title""#,
+        r#"id="login-description""#,
+        r#"id="login-org""#,
+        r#"id="login-org-field""#,
+        r#"id="login-wait-text""#,
+        "Organization (optional)",
+    ] {
+        assert!(html.contains(needle), "main.html is missing {needle}");
+    }
+
+    let auth_js =
+        std::fs::read_to_string(ui_dir().join("main-auth.js")).expect("ui/main-auth.js must exist");
+    for needle in [
+        "loginTitle",
+        "loginDescription",
+        "loginOrg",
+        "loginOrgField",
+        "loginWaitText",
+        "Add server",
+        "Re-login",
+        "Switch organization",
+        "switch_organization",
+        r#"auth.mode || "add""#,
+        r#"auth?.mode === "switch""#,
+        "loginOrg.value",
+    ] {
+        assert!(auth_js.contains(needle), "main-auth.js is missing {needle}");
+    }
+
+    let main_js = std::str::from_utf8(MAIN_JS).unwrap();
+    for needle in ["switch_org", "switch_organization"] {
+        assert!(main_js.contains(needle), "main.js is missing {needle}");
+    }
+
+    let css = std::str::from_utf8(MAIN_LOGIN_CSS).unwrap();
+    assert!(css.contains(".modal-field + .modal-field"));
+}
+
+#[test]
 fn cloud_server_shows_the_saas_label() {
     let lib = std::str::from_utf8(LIB_JS).unwrap();
     for needle in [

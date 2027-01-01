@@ -18,6 +18,27 @@ impl App {
                 self.open_session(&cli, &server, &resource, SessionAction::Request);
                 Outcome::StateAndHidePanel
             }
+            Action::OpenWeb { server, resource } => {
+                let kind = self
+                    .snap
+                    .get(&server)
+                    .and_then(|state| state.resources.iter().find(|r| r.name == resource))
+                    .and_then(|r| r.resource_type.as_deref());
+                if matches!(kind, Some("gcp_console" | "azure_portal")) {
+                    return Outcome::Toast(
+                        "Cloud consoles open only in the web interface".to_string(),
+                    );
+                }
+                self.open_url(format!("{}/resources", server.trim_end_matches('/')));
+                Outcome::None
+            }
+            Action::KubeLogin { server, resource } => {
+                let Some(cli) = self.require_cli() else {
+                    return Outcome::State;
+                };
+                self.open_session(&cli, &server, &resource, SessionAction::KubeLogin);
+                Outcome::StateAndHidePanel
+            }
             Action::Connect { server, resource } => {
                 let Some(cli) = self.require_cli() else {
                     return Outcome::State;
@@ -35,15 +56,20 @@ impl App {
                 Outcome::State
             }
             Action::CopyAddress { id } => {
-                let addr = self
+                let tunnel = self
                     .tunnels
                     .list()
                     .into_iter()
-                    .find(|tunnel| tunnel.id == id)
-                    .and_then(|tunnel| tunnel.addr);
-                match addr {
-                    Some(addr) => self.copy(&addr, "Address copied"),
-                    None => Outcome::None,
+                    .find(|tunnel| tunnel.id == id);
+                let Some(tunnel) = tunnel else {
+                    return Outcome::None;
+                };
+                if let Some(command) = tunnel.command {
+                    self.copy(&command, "Command copied")
+                } else if let Some(addr) = tunnel.addr {
+                    self.copy(&addr, "Address copied")
+                } else {
+                    Outcome::None
                 }
             }
             Action::StopTunnel { id } => {
@@ -64,12 +90,18 @@ impl App {
                 self.open_url(requests_url(&server));
                 Outcome::None
             }
-            Action::Relogin { server } => {
+            Action::OpenOrganizations { server } => {
                 let Some(cli) = self.require_cli() else {
                     return Outcome::State;
                 };
-                self.start_login(&cli, &server);
-                Outcome::OpenMain(crate::action::Page::Servers)
+                self.open_organizations(&cli, &server)
+            }
+            Action::CloseOrganizations => self.close_organizations(),
+            Action::Relogin { server } => {
+                if self.require_cli().is_none() {
+                    return Outcome::State;
+                }
+                self.open_login(&server, login::AuthMode::Relogin, None)
             }
             Action::Logout { server } => {
                 let Some(cli) = self.require_cli() else {
@@ -116,13 +148,12 @@ impl App {
             }
             Action::ClearHistory => self.clear_history(),
             Action::AddServer => {
-                let Some(cli) = self.require_cli() else {
+                if self.require_cli().is_none() {
                     return Outcome::State;
-                };
-                self.start_login(&cli, crate::login::CLOUD);
-                Outcome::OpenMain(crate::action::Page::Servers)
+                }
+                self.open_login(crate::login::CLOUD, login::AuthMode::Add, None)
             }
-            Action::AddServerCustom => self.open_login(""),
+            Action::AddServerCustom => self.open_login("", login::AuthMode::Add, None),
             Action::DownloadWerbot => self.start_download(),
             Action::CheckAppUpdate => {
                 if self.start_update_check(true) {
@@ -139,11 +170,17 @@ impl App {
                 self.open_url(crate::release::RELEASES_PAGE.to_string());
                 Outcome::None
             }
-            Action::Login { server } => {
+            Action::Login { server, org } => {
                 let Some(cli) = self.require_cli() else {
                     return Outcome::State;
                 };
-                self.start_login(&cli, &server)
+                self.start_login(&cli, &server, org)
+            }
+            Action::SwitchOrganization { server, org } => {
+                let Some(cli) = self.require_cli() else {
+                    return Outcome::State;
+                };
+                self.start_switch(&cli, &server, &org)
             }
             Action::CancelLogin => self.cancel_login(),
             Action::OpenLoginUrl => {
@@ -207,6 +244,7 @@ impl App {
         let history_action = match action {
             SessionAction::Open => crate::history::Action::Open,
             SessionAction::Request => crate::history::Action::Request,
+            SessionAction::KubeLogin => crate::history::Action::Kube,
         };
         let pending = Self::pending_history(server, resource, history_action);
         match self

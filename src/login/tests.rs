@@ -59,16 +59,55 @@ fn parses_both_sign_in_lines() {
 }
 
 #[test]
+fn mode_args() {
+    assert_eq!(Mode::Login { org: None }.args(), vec!["login"]);
+    assert_eq!(
+        Mode::Login {
+            org: Some("acme".into())
+        }
+        .args(),
+        vec!["login", "--org", "acme"]
+    );
+    assert_eq!(
+        Mode::Switch {
+            org: "org-1".into()
+        }
+        .args(),
+        vec!["org", "switch", "org-1"]
+    );
+}
+
+#[test]
 fn auth_transitions() {
     let mut auth = Auth::form(CLOUD);
     assert_eq!(auth.phase, Phase::Form);
+    assert_eq!(auth.mode, AuthMode::Add);
+    assert_eq!(auth.org, None);
+    assert_eq!(auth.org_name, None);
+
+    auth = auth.with_mode(AuthMode::Relogin, Some("  acme  ".into()));
+    assert_eq!(auth.mode, AuthMode::Relogin);
+    assert_eq!(auth.org.as_deref(), Some("acme"));
+    auth = auth.with_mode(AuthMode::Add, Some("   ".into()));
+    assert_eq!(auth.mode, AuthMode::Add);
+    assert_eq!(auth.org, None);
+
     auth.fail("denied");
     assert_eq!(auth.phase, Phase::Error);
     assert_eq!(auth.error.as_deref(), Some("denied"));
+    assert_eq!(auth.mode, AuthMode::Add);
 
     let auth = Auth::waiting("https://w.example.com".into());
     assert_eq!(auth.phase, Phase::Waiting);
     assert_eq!(auth.server, "https://w.example.com");
+    assert_eq!(auth.mode, AuthMode::Add);
+    assert_eq!(auth.org, None);
+
+    let auth = Auth::switch("https://w.example.com", "org-1", Some("Acme".into()));
+    assert_eq!(auth.phase, Phase::Waiting);
+    assert_eq!(auth.mode, AuthMode::Switch);
+    assert_eq!(auth.org.as_deref(), Some("org-1"));
+    assert_eq!(auth.org_name.as_deref(), Some("Acme"));
 }
 
 #[cfg(unix)]
@@ -80,9 +119,14 @@ fn reports_url_then_success() {
         "echo 'Opening the browser to log in: https://w.example.com/oauth/authorize?x=1'",
     );
     let (tx, rx) = mpsc::channel();
-    let job = spawn(cli, "https://w.example.com".into(), move |event| {
-        tx.send(event).unwrap();
-    });
+    let job = spawn(
+        cli,
+        "https://w.example.com".into(),
+        Mode::Login { org: None },
+        move |event| {
+            tx.send(event).unwrap();
+        },
+    );
     assert_eq!(
         rx.recv_timeout(Duration::from_secs(5)).unwrap(),
         Event::Url("https://w.example.com/oauth/authorize?x=1".into())
@@ -100,12 +144,100 @@ fn reports_cli_failure() {
     let dir = temp("fail");
     let cli = stub(&dir, "echo 'werbot: login failed: denied' >&2; exit 1");
     let (tx, rx) = mpsc::channel();
-    let job = spawn(cli, "https://w.example.com".into(), move |event| {
-        tx.send(event).unwrap();
-    });
+    let job = spawn(
+        cli,
+        "https://w.example.com".into(),
+        Mode::Login { org: None },
+        move |event| {
+            tx.send(event).unwrap();
+        },
+    );
     assert_eq!(
         rx.recv_timeout(Duration::from_secs(5)).unwrap(),
         Event::Done(Err("login failed: denied".into()))
+    );
+    drop(job);
+}
+
+#[cfg(unix)]
+#[test]
+fn login_with_org_passes_the_org_flag() {
+    let dir = temp("org-args");
+    let cli = stub(
+        &dir,
+        "printf '%s ' \"$@\" > \"$(dirname \"$0\")/args\"; echo 'Opening the browser to log in: https://w.example.com/oauth/authorize?org=acme'",
+    );
+    let (tx, rx) = mpsc::channel();
+    let job = spawn(
+        cli,
+        "https://w.example.com".into(),
+        Mode::Login {
+            org: Some("acme".into()),
+        },
+        move |event| {
+            tx.send(event).unwrap();
+        },
+    );
+    assert_eq!(
+        rx.recv_timeout(Duration::from_secs(5)).unwrap(),
+        Event::Url("https://w.example.com/oauth/authorize?org=acme".into())
+    );
+    assert_eq!(
+        rx.recv_timeout(Duration::from_secs(5)).unwrap(),
+        Event::Done(Ok(()))
+    );
+    drop(job);
+    let args = std::fs::read_to_string(dir.join("args")).unwrap();
+    assert_eq!(args.trim(), "login --org acme");
+}
+
+#[cfg(unix)]
+#[test]
+fn switch_runs_org_switch() {
+    let dir = temp("switch");
+    let cli = stub(&dir, "printf '%s ' \"$@\" > \"$(dirname \"$0\")/args\"");
+    let (tx, rx) = mpsc::channel();
+    let job = spawn(
+        cli,
+        "https://w.example.com".into(),
+        Mode::Switch {
+            org: "org-1".into(),
+        },
+        move |event| {
+            tx.send(event).unwrap();
+        },
+    );
+    assert_eq!(
+        rx.recv_timeout(Duration::from_secs(5)).unwrap(),
+        Event::Done(Ok(()))
+    );
+    drop(job);
+    let args = std::fs::read_to_string(dir.join("args")).unwrap();
+    assert_eq!(args.trim(), "org switch org-1");
+}
+
+#[cfg(unix)]
+#[test]
+fn switch_failure_reports_cli_message() {
+    let dir = temp("switch-fail");
+    let cli = stub(
+        &dir,
+        "echo 'werbot: cannot switch organization' >&2; exit 1",
+    );
+    let (tx, rx) = mpsc::channel();
+    let job = spawn(
+        cli,
+        "https://w.example.com".into(),
+        Mode::Switch {
+            org: "org-1".into(),
+        },
+        move |event| {
+            tx.send(event).unwrap();
+        },
+    );
+    assert_eq!(
+        rx.recv_timeout(Duration::from_secs(5)).unwrap(),
+        Event::Done(Err("cannot switch organization".into()))
     );
     drop(job);
 }
@@ -116,9 +248,14 @@ fn cancel_stops_the_child_without_done() {
     let dir = temp("cancel");
     let cli = stub(&dir, "sleep 10");
     let (tx, rx) = mpsc::channel();
-    let job = spawn(cli, "https://w.example.com".into(), move |event| {
-        tx.send(event).unwrap();
-    });
+    let job = spawn(
+        cli,
+        "https://w.example.com".into(),
+        Mode::Login { org: None },
+        move |event| {
+            tx.send(event).unwrap();
+        },
+    );
     std::thread::sleep(Duration::from_millis(150));
     drop(job);
     assert!(rx.recv_timeout(Duration::from_millis(500)).is_err());
@@ -133,6 +270,7 @@ fn timeout_kills_the_child_and_reports() {
     let job = spawn_with_timeout(
         cli,
         "https://w.example.com".into(),
+        Mode::Login { org: None },
         Duration::from_millis(150),
         move |event| {
             tx.send(event).unwrap();

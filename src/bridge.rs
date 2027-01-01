@@ -102,10 +102,23 @@ pub fn authorize(
         Action::RequestAccess { server, resource } => {
             check_resource(snap, server, resource, ResourceAction::Request)?;
         }
+        Action::OpenWeb { server, resource } => {
+            check_resource(snap, server, resource, ResourceAction::OpenWeb)?;
+        }
+        Action::KubeLogin { server, resource } => {
+            check_resource(snap, server, resource, ResourceAction::KubeLogin)?;
+        }
         Action::CopyServerUrl { server }
         | Action::OpenRequests { server }
+        | Action::OpenOrganizations { server }
         | Action::Relogin { server }
         | Action::Logout { server } => check_server(snap, server)?,
+        Action::SwitchOrganization { server, org } => {
+            check_server(snap, server)?;
+            if org.trim().is_empty() {
+                return Err(BridgeError::new("invalid organization"));
+            }
+        }
         Action::CopyAddress { id } => {
             let tunnel = tunnels
                 .iter()

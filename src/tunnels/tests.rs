@@ -49,11 +49,20 @@ fn local_port_available_rejects_a_bound_port() {
     assert!(!local_port_available(port));
 }
 
+fn ready(resource: &str, addr: &str, protocol: Protocol) -> Ready {
+    Ready {
+        resource: resource.to_string(),
+        addr: addr.to_string(),
+        protocol,
+        command: None,
+    }
+}
+
 #[test]
 fn parse_ready_tcp() {
     assert_eq!(
         parse_ready("pg → 127.0.0.1:5432 (tcp)"),
-        Some(("pg".to_string(), "127.0.0.1:5432".to_string()))
+        Some(ready("pg", "127.0.0.1:5432", Protocol::Tcp))
     );
 }
 
@@ -61,7 +70,24 @@ fn parse_ready_tcp() {
 fn parse_ready_udp() {
     assert_eq!(
         parse_ready("pg → 127.0.0.1:5432 (udp)"),
-        Some(("pg".to_string(), "127.0.0.1:5432".to_string()))
+        Some(ready("pg", "127.0.0.1:5432", Protocol::Udp))
+    );
+}
+
+#[test]
+fn parse_ready_http() {
+    assert_eq!(
+        parse_ready("portal → http://127.0.0.1:46100 (http)"),
+        Some(ready("portal", "http://127.0.0.1:46100", Protocol::Http))
+    );
+    assert_eq!(parse_ready("portal → 127.0.0.1:46100 (http)"), None);
+}
+
+#[test]
+fn parse_ready_kubernetes() {
+    assert_eq!(
+        parse_ready("cluster → 127.0.0.1:46200 (kubernetes)"),
+        Some(ready("cluster", "127.0.0.1:46200", Protocol::Kubernetes))
     );
 }
 
@@ -71,8 +97,11 @@ fn parse_ready_garbage() {
 }
 
 #[test]
-fn parse_ready_missing_port() {
+fn parse_ready_rejects_bad_ports_and_protocols() {
     assert_eq!(parse_ready("pg → 127.0.0.1 (tcp)"), None);
+    assert_eq!(parse_ready("pg → 127.0.0.1:0 (tcp)"), None);
+    assert_eq!(parse_ready("portal → http://127.0.0.1:0 (http)"), None);
+    assert_eq!(parse_ready("pg → 127.0.0.1:5432 (sctp)"), None);
 }
 
 #[cfg(unix)]
@@ -165,9 +194,16 @@ fn ready_then_stop() {
 
     let id = tunnels.start(&cli, "https://w.example.com", "pg").unwrap();
     match recv(&events) {
-        TunnelEvent::Ready { id: ready_id, addr } => {
+        TunnelEvent::Ready {
+            id: ready_id,
+            addr,
+            protocol,
+            command,
+        } => {
             assert_eq!(ready_id, id);
             assert_eq!(addr, "127.0.0.1:5432");
+            assert_eq!(protocol, Protocol::Tcp);
+            assert_eq!(command, None);
         }
         other => panic!("expected Ready, got {other:?}"),
     }
@@ -233,6 +269,98 @@ fn allows_distinct_tunnels() {
     tunnels.start(&cli, "https://a.example.com", "web").unwrap();
 
     assert_eq!(tunnels.list().len(), 3);
+    tunnels.stop_all();
+}
+
+#[cfg(unix)]
+#[test]
+fn http_tunnel_captures_the_curl_command() {
+    let cli = cli(
+        "http",
+        "#!/bin/sh\necho 'portal → http://127.0.0.1:46100 (http)'\necho 'curl -H \"X-Werbot-Session: abc\" http://127.0.0.1:46100'\ntrap 'exit 0' INT\nwhile true; do sleep 0.1; done\n",
+    );
+    let (sender, events) = channel();
+    let mut tunnels = Tunnels::new(move |event| sender.send(event).unwrap());
+
+    tunnels
+        .start(&cli, "https://w.example.com", "portal")
+        .unwrap();
+    let event = recv(&events);
+    match &event {
+        TunnelEvent::Ready {
+            addr,
+            protocol,
+            command,
+            ..
+        } => {
+            assert_eq!(addr, "http://127.0.0.1:46100");
+            assert_eq!(*protocol, Protocol::Http);
+            assert_eq!(
+                command.as_deref(),
+                Some("curl -H \"X-Werbot-Session: abc\" http://127.0.0.1:46100")
+            );
+        }
+        other => panic!("expected Ready, got {other:?}"),
+    }
+    assert_eq!(tunnels.on_event(&event), None);
+    let tunnel = tunnels.list().pop().unwrap();
+    assert_eq!(tunnel.protocol, Protocol::Http);
+    assert_eq!(
+        tunnel.command.as_deref(),
+        Some("curl -H \"X-Werbot-Session: abc\" http://127.0.0.1:46100")
+    );
+    tunnels.stop_all();
+}
+
+#[cfg(unix)]
+#[test]
+fn kubernetes_tunnel_captures_the_kubectl_command() {
+    let cli = cli(
+        "k8s",
+        "#!/bin/sh\necho 'cluster → 127.0.0.1:46200 (kubernetes)'\necho 'kubectl --kubeconfig \"/tmp/werbot.kubeconfig\" get pods'\ntrap 'exit 0' INT\nwhile true; do sleep 0.1; done\n",
+    );
+    let (sender, events) = channel();
+    let mut tunnels = Tunnels::new(move |event| sender.send(event).unwrap());
+
+    tunnels
+        .start(&cli, "https://w.example.com", "cluster")
+        .unwrap();
+    match recv(&events) {
+        TunnelEvent::Ready {
+            addr,
+            protocol,
+            command,
+            ..
+        } => {
+            assert_eq!(addr, "127.0.0.1:46200");
+            assert_eq!(protocol, Protocol::Kubernetes);
+            assert_eq!(
+                command.as_deref(),
+                Some("kubectl --kubeconfig \"/tmp/werbot.kubeconfig\" get pods")
+            );
+        }
+        other => panic!("expected Ready, got {other:?}"),
+    }
+    tunnels.stop_all();
+}
+
+#[cfg(unix)]
+#[test]
+fn http_tunnel_ignores_a_later_or_unrelated_command_line() {
+    let cli = cli(
+        "http-later",
+        "#!/bin/sh\necho 'portal → http://127.0.0.1:46100 (http)'\necho 'not a command'\necho 'curl -H \"X-Werbot-Session: abc\" http://127.0.0.1:46100'\ntrap 'exit 0' INT\nwhile true; do sleep 0.1; done\n",
+    );
+    let (sender, events) = channel();
+    let mut tunnels = Tunnels::new(move |event| sender.send(event).unwrap());
+
+    tunnels
+        .start(&cli, "https://w.example.com", "portal")
+        .unwrap();
+    match recv(&events) {
+        TunnelEvent::Ready { command, .. } => assert_eq!(command, None),
+        other => panic!("expected Ready, got {other:?}"),
+    }
     tunnels.stop_all();
 }
 

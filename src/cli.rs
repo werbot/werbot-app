@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
-pub const MIN_WERBOT: (u32, u32, u32) = (1, 2, 0);
+pub const MIN_WERBOT: (u32, u32, u32) = (1, 3, 0);
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(60);
 // `status --all` bounds each server to 15 s, so the total grows with the
@@ -57,6 +57,25 @@ pub struct Request {
     pub resource: String,
     pub requester: String,
     pub status: String,
+}
+
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+pub struct Organization {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub role: String,
+    #[serde(default)]
+    pub state: String,
+    #[serde(default)]
+    pub current: bool,
+}
+
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+pub struct Organizations {
+    pub organizations: Vec<Organization>,
+    #[serde(default)]
+    pub restricted: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -253,6 +272,11 @@ impl Cli {
     pub fn resources(&self, server: &str) -> Result<Vec<Resource>, CliError> {
         let out = self.run(Some(server), &["ls", "--json"])?;
         Ok(parse::<ResourcesDoc>(&out)?.resources)
+    }
+
+    pub fn organizations(&self, server: &str) -> Result<Organizations, CliError> {
+        let out = self.run(Some(server), &["org", "list", "--json"])?;
+        parse::<Organizations>(&out)
     }
 
     pub fn to_approve(&self, server: &str) -> Result<Vec<Request>, CliError> {

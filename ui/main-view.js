@@ -31,6 +31,7 @@ function serverMenu(server) {
     "div",
     { class: "menu", role: "menu" },
     menuItem("Copy server URL", "copy_server_url", server),
+    menuItem("Organizations…", "open_organizations", server),
     menuItem("Re-login", "relogin", server),
     menuItem("Log out", "logout", server),
   );
@@ -182,6 +183,7 @@ export function tunnelRows(tunnels) {
 const SESSION_ACTIONS = {
   open: "Open",
   request: "Request",
+  kube_login: "Kubectl login",
 };
 
 function sessionTime(ts) {
@@ -289,6 +291,7 @@ const HISTORY_ACTIONS = {
   open: { label: "Open", icon: "terminal" },
   request: { label: "Request", icon: "terminal" },
   tunnel: { label: "Tunnel", icon: "tunnels" },
+  kube: { label: "Kubectl login", icon: "terminal" },
 };
 
 const HISTORY_STATUSES = {

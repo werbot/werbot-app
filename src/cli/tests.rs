@@ -27,6 +27,117 @@ fn parses_ls_fixture() {
 }
 
 #[test]
+fn parses_1_3_ls_fixture() {
+    let doc: ResourcesDoc = parse(include_str!("../../tests/fixtures/ls_1_3.json")).unwrap();
+    let entry = |name: &str, kind: &str, kinds: &[&str], access: &str, gateway: &str| Resource {
+        name: name.into(),
+        kinds: kinds.iter().map(|k| k.to_string()).collect(),
+        access: access.into(),
+        requestable: false,
+        resource_type: Some(kind.into()),
+        gateway: Some(gateway.into()),
+    };
+    assert_eq!(
+        doc.resources,
+        vec![
+            entry(
+                "portal",
+                "site",
+                &["http", "stream"],
+                "yes",
+                "gw.example.com:443"
+            ),
+            entry(
+                "prod",
+                "kubernetes",
+                &["http", "stream"],
+                "yes",
+                "gw.example.com:443"
+            ),
+            entry("gcp", "gcp_console", &[], "yes", ""),
+            entry("azure", "azure_portal", &[], "yes", ""),
+            entry("web", "site", &["http", "stream"], "no", ""),
+        ]
+    );
+}
+
+#[test]
+fn parses_org_list_fixture() {
+    let doc: Organizations = parse(include_str!("../../tests/fixtures/org_list.json")).unwrap();
+    assert_eq!(
+        doc,
+        Organizations {
+            organizations: vec![
+                Organization {
+                    id: "org-1".into(),
+                    name: "Acme".into(),
+                    role: "owner".into(),
+                    state: "active".into(),
+                    current: true,
+                },
+                Organization {
+                    id: "org-2".into(),
+                    name: "Beta".into(),
+                    role: "member".into(),
+                    state: "active".into(),
+                    current: false,
+                },
+            ],
+            restricted: false,
+        }
+    );
+}
+
+#[test]
+fn parses_restricted_org_list_fixture() {
+    let doc: Organizations = parse(include_str!(
+        "../../tests/fixtures/org_list_restricted.json"
+    ))
+    .unwrap();
+    assert!(doc.restricted);
+    assert_eq!(doc.organizations.len(), 1);
+    assert_eq!(doc.organizations[0].state, "suspended");
+}
+
+#[test]
+fn organization_fields_default() {
+    let doc: Organizations = parse(r#"{"organizations":[{"id":"o","name":"N"}]}"#).unwrap();
+    assert_eq!(
+        doc,
+        Organizations {
+            organizations: vec![Organization {
+                id: "o".into(),
+                name: "N".into(),
+                role: String::new(),
+                state: String::new(),
+                current: false,
+            }],
+            restricted: false,
+        }
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn organizations_runs_org_list() {
+    let path = script(
+        "organizations",
+        "#!/bin/sh\n\
+if [ \"$1\" = org ] && [ \"$2\" = list ] && [ \"$3\" = --json ] && [ \"$WERBOT_SERVER\" = https://w.example.com ]; then\n\
+  printf '%s' '{\"organizations\":[{\"id\":\"org-1\",\"name\":\"Acme\",\"role\":\"owner\",\"state\":\"active\",\"current\":true}],\"restricted\":false}'\n\
+else\n\
+  echo 'werbot: bad args' >&2\n\
+  exit 1\n\
+fi\n",
+    );
+    let orgs = Cli::new(path)
+        .organizations("https://w.example.com")
+        .unwrap();
+    assert_eq!(orgs.organizations[0].name, "Acme");
+    assert!(orgs.organizations[0].current);
+}
+
+#[test]
 fn parses_requests_fixture() {
     let doc: RequestsDoc = parse(include_str!("../../tests/fixtures/requests.json")).unwrap();
     assert_eq!(
@@ -87,13 +198,36 @@ fn classify_last_line() {
 }
 
 #[test]
+fn classify_profile_changed() {
+    assert_eq!(
+        classify(
+            "werbot: the saved profile now belongs to another organization or user (a login ran meanwhile); start the command again\n"
+        ),
+        CliError::Failed(
+            "the saved profile now belongs to another organization or user (a login ran meanwhile); start the command again"
+                .to_string()
+        )
+    );
+}
+
+#[test]
+fn classify_relay_error() {
+    assert_eq!(
+        classify("werbot: relay: connection refused\n"),
+        CliError::Failed("relay: connection refused".to_string())
+    );
+}
+
+#[test]
 fn check_version_rules() {
     let min = MIN_WERBOT;
-    assert!(check_version("werbot 1.2.0 (commit x, built y)", min, false).is_ok());
+    assert!(check_version("werbot 1.3.0 (commit x, built y)", min, false).is_ok());
     assert!(check_version("werbot v1.3.1 (commit x)", min, false).is_ok());
-    assert!(check_version("werbot 1.2.0-rc.1 (commit x)", min, false).is_ok());
+    assert!(check_version("werbot 1.3.0-rc.1 (commit x)", min, false).is_ok());
+    let err = check_version("werbot 1.2.0 (commit x)", min, false).unwrap_err();
+    assert!(err.contains("1.3.0"), "{err}");
     let err = check_version("werbot 1.1.1 (commit x)", min, false).unwrap_err();
-    assert!(err.contains("1.2.0"), "{err}");
+    assert!(err.contains("1.3.0"), "{err}");
     assert!(check_version("werbot dev (commit x)", min, true).is_ok());
     assert!(check_version("werbot dev (commit x)", min, false).is_err());
     assert!(check_version("garbage", min, false).is_err());

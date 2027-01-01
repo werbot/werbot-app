@@ -206,7 +206,8 @@
   color: var(--warning-text);
 }
 
-.history-action.tunnel {
+.history-action.tunnel,
+.history-action.kube {
   background: var(--tone-2-bg);
   color: var(--tone-2-text);
 }

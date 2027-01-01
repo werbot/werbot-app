@@ -36,6 +36,11 @@ pub enum UserEvent {
         seq: u64,
         event: login::Event,
     },
+    Organizations {
+        seq: u64,
+        server: String,
+        result: Result<crate::cli::Organizations, String>,
+    },
     Done(String),
     #[cfg(target_os = "macos")]
     Quit,
@@ -86,6 +91,8 @@ pub struct App {
     auth: Option<login::Auth>,
     auth_job: Option<login::Job>,
     auth_seq: u64,
+    orgs: Option<crate::orgs::OrgsView>,
+    orgs_seq: u64,
 }
 
 impl App {
@@ -133,6 +140,8 @@ impl App {
             auth: None,
             auth_job: None,
             auth_seq: 0,
+            orgs: None,
+            orgs_seq: 0,
         };
         app.sync_mcp();
         app
@@ -231,6 +240,7 @@ impl App {
                 logging: self.cfg.logging,
                 mcp: self.mcp.view(self.cfg.mcp_enabled, self.cfg.mcp_port),
                 auth: self.auth.clone(),
+                orgs: self.orgs.clone(),
                 app_update: self.update.view(),
             },
             &self.snap,
@@ -294,7 +304,7 @@ impl App {
     pub fn tunnel(&mut self, event: TunnelEvent) {
         let closed = self.tunnels.on_event(&event);
         match &event {
-            TunnelEvent::Ready { id, addr } => {
+            TunnelEvent::Ready { id, addr, .. } => {
                 crate::log::info(format!("tunnel {id} ready on {addr}"));
             }
             TunnelEvent::Closed { id, .. } => match closed {
@@ -383,5 +393,6 @@ mod tests;
 
 mod exec;
 mod history;
+mod orgs;
 mod settings;
 mod signin;

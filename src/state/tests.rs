@@ -6,7 +6,7 @@ use crate::config::Theme;
 use crate::poll::merge;
 use crate::sessions::{Session, SessionAction};
 use crate::setup::{Phase, WerbotView};
-use crate::tunnels::Tunnel;
+use crate::tunnels::{Protocol, Tunnel};
 use crate::update::{UpdatePhase, UpdateView};
 
 fn meta() -> Meta {
@@ -41,6 +41,7 @@ fn meta() -> Meta {
             error: None,
         },
         auth: None,
+        orgs: None,
         app_update: UpdateView {
             state: UpdatePhase::Idle,
             version: None,
@@ -113,6 +114,7 @@ fn serializes_camel_case_keys() {
     );
     assert!(state.get("defaultServer").is_none());
     assert_eq!(state["auth"], Value::Null);
+    assert_eq!(state["orgs"], Value::Null);
     assert_eq!(state["werbot"]["state"], json!("ready"));
     assert_eq!(state["werbot"]["path"], json!("/opt/werbot"));
     assert_eq!(state["werbot"]["version"], json!("werbot 1.2.0 (commit x)"));
@@ -129,6 +131,60 @@ fn serializes_camel_case_keys() {
     assert_eq!(
         server["resources"][0]["actions"],
         json!(["connect", "terminal"])
+    );
+}
+
+#[test]
+fn orgs_state_serializes_camel_case() {
+    let mut base = meta();
+    base.orgs = Some(crate::orgs::OrgsView::loaded(
+        "https://w.example.com",
+        crate::cli::Organizations {
+            organizations: vec![crate::cli::Organization {
+                id: "org-1".into(),
+                name: "Acme".into(),
+                role: "owner".into(),
+                state: "active".into(),
+                current: true,
+            }],
+            restricted: true,
+        },
+    ));
+    let state = state_json(base, Snapshot::new(), vec![]);
+    assert_eq!(
+        state["orgs"],
+        json!({
+            "server": "https://w.example.com",
+            "loading": false,
+            "restricted": true,
+            "error": null,
+            "organizations": [
+                {"id": "org-1", "name": "Acme", "role": "owner", "current": true}
+            ]
+        })
+    );
+}
+
+#[test]
+fn auth_state_serializes_camel_case_with_mode_and_org() {
+    let mut base = meta();
+    base.auth = Some(crate::login::Auth::switch(
+        "https://w.example.com",
+        "org-1",
+        Some("Acme".into()),
+    ));
+    let state = state_json(base, Snapshot::new(), vec![]);
+    assert_eq!(
+        state["auth"],
+        json!({
+            "server": "https://w.example.com",
+            "phase": "waiting",
+            "url": null,
+            "error": null,
+            "mode": "switch",
+            "org": "org-1",
+            "orgName": "Acme"
+        })
     );
 }
 
@@ -188,6 +244,8 @@ fn marks_resources_with_running_tunnels() {
         server: "https://w.example.com".into(),
         resource: "web".into(),
         addr: Some("127.0.0.1:3999".into()),
+        protocol: Protocol::Tcp,
+        command: None,
     }];
     let state = state_json(meta(), snap, tunnels);
     assert_eq!(
@@ -204,6 +262,8 @@ fn ignores_tunnels_on_other_servers() {
         server: "https://other.example.com".into(),
         resource: "web".into(),
         addr: None,
+        protocol: Protocol::Tcp,
+        command: None,
     }];
     let state = state_json(meta(), snap, tunnels);
     assert_eq!(
@@ -220,6 +280,8 @@ fn ignores_tunnels_for_other_resources() {
         server: "https://w.example.com".into(),
         resource: "pg".into(),
         addr: None,
+        protocol: Protocol::Tcp,
+        command: None,
     }];
     let state = state_json(meta(), snap, tunnels);
     assert_eq!(
@@ -236,17 +298,51 @@ fn tunnels_keep_null_addresses() {
             server: "https://w.example.com".into(),
             resource: "pg".into(),
             addr: None,
+            protocol: Protocol::Tcp,
+            command: None,
         },
         Tunnel {
             id: 2,
             server: "https://w.example.com".into(),
             resource: "web".into(),
             addr: Some("127.0.0.1:3999".into()),
+            protocol: Protocol::Tcp,
+            command: None,
         },
     ];
     let state = state_json(meta(), Snapshot::new(), tunnels);
     assert_eq!(state["tunnels"][0]["addr"], Value::Null);
     assert_eq!(state["tunnels"][1]["addr"], json!("127.0.0.1:3999"));
+}
+
+#[test]
+fn tunnels_serialize_protocol_and_command() {
+    let tunnels = vec![
+        Tunnel {
+            id: 1,
+            server: "https://w.example.com".into(),
+            resource: "pg".into(),
+            addr: None,
+            protocol: Protocol::Tcp,
+            command: None,
+        },
+        Tunnel {
+            id: 2,
+            server: "https://w.example.com".into(),
+            resource: "portal".into(),
+            addr: Some("http://127.0.0.1:46100".into()),
+            protocol: Protocol::Http,
+            command: Some("curl -H \"X-Werbot-Session: abc\" http://127.0.0.1:46100".into()),
+        },
+    ];
+    let state = state_json(meta(), Snapshot::new(), tunnels);
+    assert_eq!(state["tunnels"][0]["protocol"], json!("tcp"));
+    assert_eq!(state["tunnels"][0]["command"], Value::Null);
+    assert_eq!(state["tunnels"][1]["protocol"], json!("http"));
+    assert_eq!(
+        state["tunnels"][1]["command"],
+        json!("curl -H \"X-Werbot-Session: abc\" http://127.0.0.1:46100")
+    );
 }
 
 #[test]
@@ -280,6 +376,14 @@ fn serializes_history_with_camel_case_times() {
             ended_at: 1_700_000_090,
             status: crate::history::Status::Error,
         },
+        crate::history::Entry {
+            server: "https://w.example.com".into(),
+            resource: "cluster".into(),
+            action: crate::history::Action::Kube,
+            started_at: 1_700_000_200,
+            ended_at: 1_700_000_260,
+            status: crate::history::Status::Completed,
+        },
     ];
     let state = state_json(meta, Snapshot::new(), vec![]);
     assert_eq!(
@@ -296,6 +400,8 @@ fn serializes_history_with_camel_case_times() {
     assert_eq!(state["history"][1]["action"], json!("tunnel"));
     assert_eq!(state["history"][1]["status"], json!("error"));
     assert_eq!(state["history"][1]["endedAt"], json!(1_700_000_090));
+    assert_eq!(state["history"][2]["action"], json!("kube"));
+    assert_eq!(state["history"][2]["resource"], json!("cluster"));
 }
 
 #[test]
@@ -315,6 +421,13 @@ fn serializes_sessions_with_camel_case_start_time() {
             action: SessionAction::Request,
             started_at: 1_700_000_060,
         },
+        Session {
+            id: 3,
+            server: "https://w.example.com".into(),
+            resource: "cluster".into(),
+            action: SessionAction::KubeLogin,
+            started_at: 1_700_000_120,
+        },
     ];
 
     let state = state_json_with_sessions(meta(), Snapshot::new(), vec![], sessions);
@@ -330,6 +443,8 @@ fn serializes_sessions_with_camel_case_start_time() {
     );
     assert_eq!(state["sessions"][1]["action"], json!("request"));
     assert_eq!(state["sessions"][1]["startedAt"], json!(1_700_000_060));
+    assert_eq!(state["sessions"][2]["action"], json!("kube_login"));
+    assert_eq!(state["sessions"][2]["resource"], json!("cluster"));
 }
 
 #[test]

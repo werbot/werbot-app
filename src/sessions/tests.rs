@@ -209,6 +209,46 @@ fn start_uses_unique_hash_file_names() {
 }
 
 #[test]
+fn session_actions_use_expected_args_and_labels() {
+    let dir = temp("kube-args");
+    let root = dir.join("sessions");
+    let mut sessions = Sessions::new(root.clone(), |_| {});
+    let cli = Cli::new(dir.join("werbot"));
+
+    assert_eq!(SessionAction::Open.as_str(), "open");
+    assert_eq!(SessionAction::Request.as_str(), "request");
+    assert_eq!(SessionAction::KubeLogin.as_str(), "kube_login");
+
+    let id = sessions
+        .start_with(
+            &cli,
+            "https://w.example.com",
+            "cluster",
+            SessionAction::KubeLogin,
+            |_| Ok(()),
+        )
+        .unwrap();
+    let entry = sessions.entries.get(&id).unwrap();
+    let script = entry
+        .files
+        .iter()
+        .find(|path| {
+            matches!(
+                path.extension().and_then(|ext| ext.to_str()),
+                Some("sh" | "ps1")
+            )
+        })
+        .expect("session script");
+    let text = std::fs::read_to_string(script).unwrap();
+    assert!(
+        text.contains("'kube' 'login' 'cluster'"),
+        "kube login args missing:\n{text}"
+    );
+    assert_eq!(sessions.list()[0].action, SessionAction::KubeLogin);
+    sessions.stop(id);
+}
+
+#[test]
 fn start_rejects_invalid_server_and_resource() {
     let dir = temp("invalid");
     let mut sessions = Sessions::new(dir.join("sessions"), |_| {});

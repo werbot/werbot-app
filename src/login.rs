@@ -22,12 +22,40 @@ pub enum Phase {
     Error,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AuthMode {
+    Add,
+    Relogin,
+    Switch,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Mode {
+    Login { org: Option<String> },
+    Switch { org: String },
+}
+
+impl Mode {
+    pub fn args(&self) -> Vec<&str> {
+        match self {
+            Self::Login { org: Some(org) } => vec!["login", "--org", org],
+            Self::Login { org: None } => vec!["login"],
+            Self::Switch { org } => vec!["org", "switch", org],
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Auth {
     pub server: String,
     pub phase: Phase,
     pub url: Option<String>,
     pub error: Option<String>,
+    pub mode: AuthMode,
+    pub org: Option<String>,
+    pub org_name: Option<String>,
 }
 
 impl Auth {
@@ -37,6 +65,9 @@ impl Auth {
             phase: Phase::Form,
             url: None,
             error: None,
+            mode: AuthMode::Add,
+            org: None,
+            org_name: None,
         }
     }
 
@@ -46,7 +77,34 @@ impl Auth {
             phase: Phase::Waiting,
             url: None,
             error: None,
+            mode: AuthMode::Add,
+            org: None,
+            org_name: None,
         }
+    }
+
+    pub fn switch(
+        server: impl Into<String>,
+        org: impl Into<String>,
+        org_name: Option<String>,
+    ) -> Self {
+        Self {
+            server: server.into(),
+            phase: Phase::Waiting,
+            url: None,
+            error: None,
+            mode: AuthMode::Switch,
+            org: Some(org.into()),
+            org_name,
+        }
+    }
+
+    pub fn with_mode(mut self, mode: AuthMode, org: Option<String>) -> Self {
+        self.mode = mode;
+        self.org = org
+            .map(|org| org.trim().to_string())
+            .filter(|org| !org.is_empty());
+        self
     }
 
     pub fn fail(&mut self, error: impl Into<String>) {
@@ -93,32 +151,39 @@ impl Drop for Job {
     }
 }
 
-pub fn spawn<F>(cli: Cli, server: String, send: F) -> Job
+pub fn spawn<F>(cli: Cli, server: String, mode: Mode, send: F) -> Job
 where
     F: Fn(Event) + Send + Sync + 'static,
 {
-    spawn_with_timeout(cli, server, TIMEOUT, send)
+    spawn_with_timeout(cli, server, mode, TIMEOUT, send)
 }
 
-fn spawn_with_timeout<F>(cli: Cli, server: String, timeout: Duration, send: F) -> Job
+fn spawn_with_timeout<F>(cli: Cli, server: String, mode: Mode, timeout: Duration, send: F) -> Job
 where
     F: Fn(Event) + Send + Sync + 'static,
 {
     let (cancel, cancelled) = mpsc::channel();
     let send = Arc::new(send);
-    let worker = std::thread::spawn(move || run(cli, server, cancelled, send, timeout));
+    let worker = std::thread::spawn(move || run(cli, server, mode, cancelled, send, timeout));
     Job {
         cancel,
         worker: Some(worker),
     }
 }
 
-fn run<F>(cli: Cli, server: String, cancelled: Receiver<()>, send: Arc<F>, timeout: Duration)
-where
+fn run<F>(
+    cli: Cli,
+    server: String,
+    mode: Mode,
+    cancelled: Receiver<()>,
+    send: Arc<F>,
+    timeout: Duration,
+) where
     F: Fn(Event) + Send + Sync + 'static,
 {
+    let args = mode.args();
     let mut child = match cli
-        .command(Some(&server), &["login"])
+        .command(Some(&server), &args)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
